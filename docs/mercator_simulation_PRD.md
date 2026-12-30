@@ -1,16 +1,19 @@
 # Mercator: simulating a circuit with instruments on the schematic — PRD and plan
 
-**Status (2026-12-30):** investigated; nothing is built. The questions of §5 are open. Every decision in §4 is Claude's proposal until the owner answers.
+**Status (2026-12-30):** investigated, and the main questions answered by the owner (§5). Nothing is built. The decisions marked "owner" are the owner's; the others are
+Claude's proposals, open to the owner's override.
 
 This file is both the PRD and the plan. It builds on `docs/mercator_pcb_PRD.md` ("PCB") and `docs/mercator_multi_board_PRD.md` ("MB"). Both put simulation out of
-scope (PCB §1 and §6, on the owner's word of 2026-12-16; MB §9). The owner's request below reopens it. Those lines are corrected in M1, once this plan is accepted.
+scope (PCB §1 and §6, on the owner's word of 2026-12-16; MB §9). The owner's request below reopens it. Those lines are corrected in P3 (§7).
 
 ## 0. Resume here
 
-- **NEXT:** the owner answers §5. Then M0, the spikes (§6).
-- **The one result to know:** ngspice, compiled to WebAssembly, can pause a run, take a changed part, and go on with the circuit's state intact (§2.3, E5). So
-  Multisim's way of working, turning a knob while it runs, is possible in the browser. The existing npm package does not offer it; our own build has to.
-- **The one trap to know:** an ammeter in series cuts a net in two. Without care, the board gets an open circuit where the meter stood (D4).
+- **NEXT:** P1, our own simulation engine as packages (§7), starting with the rest of S2. It is a pull request of its own, from master.
+- **The order:** P1 the engine, P2 the analogue parts, then P3, the whole simulation in Mercator in **one** pull request (#964, which holds this file and stays a draft until then).
+- **The one result to know:** we can write the engine ourselves. A test solver of 160 lines gave ngspice's answers within 0.1 % on three circuits, took a changed part while
+  running, and was faster on small circuits (§2.3, E14 to E16).
+- **The one trap to know:** a multimeter that measures current stands in series and cuts a net in two. Without care, the board gets an open circuit where the
+  meter stood (D4).
 
 ## 1. Goal
 
@@ -96,30 +99,30 @@ per part (KiCad).
 | E12 | **"1M" is a thousandth.** A 1M resistor at 1 mA gives 1 µV, not 1000 V, without any warning. | Measured |
 | E13 | **An oscillator may not start.** A symmetrical oscillator stays at 0 V forever; with a capacitor charged to 0.1 V at the start it swings from −5 to +5 V. | Measured |
 
-**The other engines:**
+**Can we write it ourselves?** (the owner's question, 2026-12-30.) A test solver in JavaScript: modified nodal analysis, Newton with SPICE's junction limiting, the
+trapezoidal rule, a fixed step of 10 µs, and a plain matrix. The parts: R, C, voltage source, diode, NPN transistor. Beside ngspice, 100 ms of circuit time:
 
-- **Xyce** is GPL 3 and **CircuitJS1** (Falstad) is GPL 2 or later. Mercator's D1 excludes GPL, so no code comes from either.
-- **Our own solver** in Polyglot would be small and easy to change while running. It would not read vendors' models, and every transistor model would have to be written
-  and proved. It stays the fallback for the live mode only (S2).
+| # | Finding | How sure |
+|---|---|---|
+| E14 | **The answers agree.** A diode's operating point: 0.69289 V in both. A rectifier feeding 1, 5 and 20 transistor stages: the ripple's ends differ by at most 0.6 mV on 2.4 to 5.8 V. | Measured |
+| E15 | **Changing a part while it runs is simply setting a number.** The source falls from 5 V to 0, later the resistor goes from 1 kΩ to 100 Ω, and the charge is kept. Just after the fall it is 0.6 % off (1.5997 V, theory 1.5905): a jump needs a small first step, which the test did not have. | Measured |
+| E16 | **Fast when small, slow when large, with a plain matrix:** 9 unknowns 74 ms (ngspice 154), 21 unknowns 241 ms (312), 66 unknowns 3,450 ms (561). A sparse matrix is needed, as every SPICE has. Newton took 2.4 rounds a step at every size. | Measured, once each |
+
+**What this does not show:** automatic time steps, circuits that hardly converge, coils and transformers, MOSFETs, charge inside transistors, and vendors' models. That is where
+the work is, and S2 and S5 measure it.
+
+**The other engines:** **Xyce** is GPL 3 and **CircuitJS1** (Falstad) is GPL 2 or later. Mercator's D1 excludes GPL, so no code comes from either.
 
 ### 2.4 Licences
 
-- **ngspice** is modified BSD, with exceptions (its `COPYING`, read):
-
-  | Part | Licence | For us |
-  |---|---|---|
-  | `xspice/icm/table` | GPL 2 or later | **Left out of the build** |
-  | `frontend/numparam` | LGPL 2 or later | Allowed by D1, behind an interface in a separate package |
-  | `maths/KLU` | LGPL 2 | Left out, unless S2 needs its speed |
-  | `osdi` | MPL 2.0 | Left out |
-  | The rest of `xspice` | public domain | Digital parts (M4) |
-
-- **What LGPL asks:** a separate, replaceable file, the notices, and the exact source and build script published. `occt-import-js` is the precedent (PCB D20). This is
-  Claude's reading, not legal advice.
+- **Our own engine has no licence of others in it.** It is written from the published theory (Nagel's SPICE2 report, and the textbook equations of the Shockley diode, Gummel-Poon and
+  Shichman-Hodges models). No code is taken over from ngspice, Xyce or CircuitJS1, also not translated.
+- **ngspice is a measuring stick only.** Its answers on the reference circuits are recorded as test data. It is not shipped and not a dependency. (It is modified BSD, with an LGPL
+  part, `frontend/numparam`, and a GPL part, `xspice/icm/table`; that would have asked for a build without the latter and a separate package.)
 - **Vendors' models may mostly not be passed on.** The header of at least one TI model forbids it. Analog Devices allows its own models to be included, but not the
   third parties' in the same library (an old copy of the terms; Search). For onsemi and Infineon no terms were found.
 - **The large collections are no way round it.** `KiCad-Spice-Library` holds about 50,000 models under a GPL label, but they come from the manufacturers.
-- **So:** Mercator ships models it wrote itself. A user adds a vendor's model to their own design or library.
+- **So:** Mercator ships models we wrote. A user adds a vendor's model to their own design or library.
 - Encrypted models (some of TI's) run only in the vendor's simulator.
 
 ## 3. The shape of it
@@ -127,21 +130,21 @@ per part (KiCad).
 ```
  sheets ──► designSchematic ──► netlist ──┬──► board, checks, parts list, files   (instruments not in it)
                                           │
-              instruments ────────────────┴──► SPICE netlister ──► engine worker ──► samples
-              models, values, ground          (Polyglot, pure)     (ngspice WASM)      │
+              instruments ────────────────┴──► circuit builder ──► engine worker ──► samples
+              models, values, ground          (Polyglot, pure)     (our own)           │
                       ▲                                                                ▼
                       └────────── switches, knobs, generators ◄──── front panels, scope, marks on the sheet
 ```
 
 Three pieces with a narrow edge between them:
 
-1. **The netlister** turns the design into a `SimulationPlan`: the SPICE text, plus which node is which net and which element is which part. It is a pure function, in
-   Polyglot like the rest of the PCB core (PCB D16).
-2. **The engine** knows SPICE text and samples, and nothing of Mercator. Its interface is small, and nothing about ngspice shows in it:
-   `load(netlist)`, `advance(seconds)`, `change(element, value)`, `analyse(kind)`, `stop()`.
+1. **The circuit builder** turns the design into a `SimulationPlan`: the engine's elements, plus which node is which net and which element is which part. It is a pure
+   function, in Polyglot like the rest of the PCB core (PCB D16).
+2. **The engine** knows elements, nodes and samples, and nothing of Mercator. Its interface is small: `load(circuit)`, `advance(seconds)`, `change(element, value)`,
+   `analyse(kind)`. Matrices, time steps and convergence stay inside.
 3. **The instruments** read samples and draw. An oscilloscope does not know which engine made them.
 
-## 4. Decisions (proposals)
+## 4. Decisions
 
 ### 4.1 Instruments
 
@@ -151,14 +154,19 @@ Three pieces with a narrow edge between them:
     somebody's parts list.
   - An object of its own is in none of those places, because `isPlacedGate` does not see it. The mistake cannot be made.
   - The cost: moving, copying, properties, drawing and export each need the new object, as `PcbLabel` did (named in 14 source files). S3 counts them.
-- **D3: one invariant, held by a test.** For every sample design: add instruments (an ammeter in the place of a piece of wire), and the netlist for the board, the ERC, the DRC, the parts list and the files for the
+- **D3: one invariant, held by a test.** For every sample design: add instruments (a multimeter that measures current in the place of a piece of wire), and the netlist for the board, the ERC, the DRC, the parts list and the files for the
   maker are byte for byte the same.
-- **D4: an ammeter in series counts as a wire for the board.**
-  - Measuring current in series cuts the net in two. On the board that would be an open circuit, found only after the board is made.
-  - So `addSheet` adds a wire between an ammeter's two terminals, as for a board connection symbol (F6). Only the simulation sees two nets.
-  - An instrument is always in series or never: **the ammeter and the multimeter are two instruments**. If a switch from V to A on one meter changed that, turning a
-    knob would change the board's nets.
-  - Mostly nobody needs the ammeter: clicking a pin gives its current (D11), without cutting anything.
+- **D4 (owner, 2026-12-30: "As in multisim, a single component, user chooses voltage/current/resistance/... at design-time. When the simulation is running, it cannot change"): one
+  multimeter, whose function is chosen while drawing.**
+  - The functions: voltage and current, each DC or AC (RMS), and resistance. The function is a setting of the instrument, with undo, and shown on its symbol (V, A, Ω).
+  - **It is locked while the simulation runs.** The panel shows it greyed out, with the reason. What only changes the picture, such as an oscilloscope's time base, stays free.
+  - **For the board, a multimeter that measures current is a wire** between its two terminals, as a board connection symbol is (F6). In the other functions it is nothing at all.
+    Without this, a meter in series would leave an open circuit on the made board.
+  - So choosing "current" joins two nets on the board, and choosing "voltage" parts them again. The panel says which nets it joins at the moment of choosing.
+  - A current meter across a supply is a short circuit, on the board too. The ERC already reports a net with two names (`multipleNames`), and the check before the run (D23) names
+    the meter.
+  - Resistance is measured with the circuit's supplies off, as with a real meter; the app says so when one is on.
+  - Mostly nobody needs a meter in series: clicking a pin gives its current (D11), without cutting anything.
 - **D5: supplies and generators are instruments too.** They are not on the board. The board still needs a way in for its power: when a net is fed only by an instrument
   and has no connector, the simulation window says so, with "Add a connector". The ERC keeps its error for a power input that nothing drives (F7): an instrument
   does not silence it.
@@ -166,12 +174,14 @@ Three pieces with a narrow edge between them:
   reported as unconnected, because on the board it is.
 - **D7: the instruments, in order:**
 
-  | Milestone | Instruments |
+  | | Instruments |
   |---|---|
-  | M1 | DC supply, multimeter (V, Ω), ammeter, voltage probe |
-  | M2 | Oscilloscope (2 and 4 channels), function generator, AC and pulse source |
-  | M3 | Bode plotter, wattmeter |
-  | M4 | Logic analyser, digital clock and word generator |
+  | First | DC supply, multimeter, voltage probe |
+  | Then | Oscilloscope (2 and 4 channels), function generator, AC and pulse source |
+  | Then | Bode plotter, wattmeter |
+  | Last | Logic analyser, digital clock and word generator |
+
+  All of them are in the one pull request (§7).
 
 - **D8: an instrument's settings are in the design; its readings are not.** Settings (time base, volts per division, frequency) are edits with undo, saved with the
   sheet. Samples stay in the tab that ran.
@@ -214,117 +224,140 @@ Three pieces with a narrow edge between them:
   - It reads `.model` and `.subckt`. The app proposes the pin map and the user confirms it on the drawn symbol, because a wrong order gives a wrong answer without
     an error.
   - It stays private to the user, and the app says that sharing it is subject to the vendor's terms. When sharing comes (#849), model texts need their own decision.
-  - The PSpice and LTspice dialects go through ngspice's compatibility modes; S5 measures how well.
+  - Our own reader takes SPICE's basic form first, then what S5 finds most often in the PSpice and LTspice dialects.
+  - A model of a kind the engine does not have (BSIM, used for chips rather than separate parts) is refused by name.
   - An encrypted model is recognised and refused, with the reason.
-- **D21: values are parsed once, in one place, in Mercator's own meaning.** "4k7", "100n", "10µF 50V", "2R2". **"1M" is a million** (E12). The netlister writes plain
-  numbers, never the user's text. A value that cannot be read is listed with its part (D18).
+- **D21: values are parsed once, in one place, in Mercator's own meaning.** "4k7", "100n", "10µF 50V", "2R2". **"1M" is a million** (E12). The engine gets plain
+  numbers, never the user's text. Inside a vendor's model text SPICE's own meaning holds, where M is a thousandth. A value that cannot be read is listed with its part (D18).
 
 ### 4.4 Correct and safe
 
 - **D22: ground is explicit.** `SheetLabel` keeps the power port's style, and node 0 is the net with a Ground port. With several grounds (GND, AGND) the user picks the
   reference once, and the others stay separate nets. Without a ground the run does not start, and "Add ground" is offered.
-- **D23: our own check before the run, in plain words.** ngspice is not asked to explain itself:
+- **D23: our own check before the run, in plain words.** The engine is not asked to explain it afterwards:
   - no ground; a part of the circuit without a DC path to ground (E11); voltage sources in a loop;
   - hidden power pins that are not connected; a part without a model; an unreadable value.
 
   Each points at its place, as the ERC's markers do.
-- **D24: errors are translated.** "Timestep too small" becomes "The simulation got stuck at 3.2 ms, near net OUT", with a button "Try more tolerant settings". ngspice's own
-  text is behind "Details".
+- **D24: errors are for people.** The engine says where and why it got stuck, not only that it did: "The simulation got stuck at 3.2 ms, near net OUT", with a button "Try more tolerant
+  settings". Because the engine is ours, it can name the part that kept it from converging.
 - **D25: oscillators get a push.** The option "Start from zero" is on in Run, as if the power is switched on at that moment, and a small unbalance is added (E13).
-- **D26: the text given to ngspice is never the user's text.**
-  - Nets and parts get generated names (`n12`, `r7`), and the plan maps them back. A name with a newline can therefore add nothing.
-  - In a model text only the lines a model may have are let through (`.model`, `.subckt`, `.ends`, `.param`, `.func` and elements). `.control`, `.include` and the
-    rest are refused by name.
-  - The engine runs in a worker that is ended when it stops answering, so a bad model never hangs the page.
+- **D26: a vendor's model text is data.** The reader knows `.model`, `.subckt`, `.ends`, `.param`, `.func` and elements, and refuses every other command by name. There is nothing in
+  the engine that can open a file or run a command. It runs in a worker that is ended when it stops answering, so a bad model never hangs the page.
 - **D27: the app says what a simulation is not.** Once per design with a source above 50 V: a simulation says nothing about safety, isolation, heat or creepage.
 
 ### 4.5 The engine and its delivery
 
-- **D28: ngspice, in our own WASM build, in a package of its own.** `@mintplayer/ngspice-wasm`: the shared library with a thin C layer for D9's slices, one thread, so no
-  COOP/COEP (F9). Without `icm/table`, KLU, OSDI and the technology cards.
-- **D29: it is built by its own workflow, started by hand,** and published to npm with its source, build script and notices. It changes a few times a year, so it adds
-  nothing to a pull request's 20 jobs. It has no Angular dependency, so it has its own version (`1.0.0`). No built file is committed.
-- **D30: the app loads it at the first Run,** as it loads OCCT. The target is under 2 MB with brotli. S2 measures it.
+- **D28 (owner, 2026-12-30: "Can we write all of the code ourself?"): the engine is our own, written in Polyglot,** as the router and the checks are. E14 to E16 say it can be done.
+  - **Solving:** modified nodal analysis, a sparse matrix that keeps its order between steps, Newton with limiting, and gmin and source stepping when the start is hard to find.
+  - **Time:** the trapezoidal rule and Gear's, a step that follows the error, and a small step after every jump (E15).
+  - **Parts:** R, C, L and coupled coils; sources, also controlled and by formula; switches; diode, bipolar transistor (Gummel-Poon), MOSFET (levels 1 and 3, and power MOSFETs), JFET.
+  - **Digital:** its own small event-driven part beside the analogue one, joined at the pins.
+- **D29 (owner, 2026-12-30: "publish as seperate packages, from this repository"): the engine is published from here, as separate packages.** The names are Claude's proposal:
+
+  | npm | NuGet (the same source) | What |
+  |---|---|---|
+  | `@mintplayer/circuit-solver` | `MintPlayer.Circuits` | The engine: elements, solving, analyses |
+  | `@mintplayer/circuit-spice` | `MintPlayer.Circuits.Spice` | Reads SPICE model texts and values |
+  | `@mintplayer/circuit-models` | `MintPlayer.Circuits.Models` | Our generic models (D19) |
+
+  - None depends on Angular or on Mercator. The npm packages have their own version from `1.0.0`; the NuGet packages follow .NET's major, as the repository's rule says.
+  - The versioning engine gives them their versions. The TypeScript twins are generated and not committed.
+- **D30: the app loads the engine at the first Run,** in a worker. One thread is enough, so no COOP/COEP (F9). The target is under 150 kB with gzip; S2 measures it.
 - **D31: the pieces live in:**
 
   | What | Where |
   |---|---|
-  | Netlister, value parser, checks, plan | `libs/mercator/pcb/Mercator.Pcb/pg/` (Polyglot) |
+  | The three packages | `libs/circuits/` (new; Polyglot) |
+  | Circuit builder, checks before the run | `libs/mercator/pcb/Mercator.Pcb/pg/` (Polyglot) |
   | `PcbInstrument`, `PcbSimulation` | `libs/mercator/cad/Mercator.Cad/pg/pcb/` |
-  | Engine interface and worker, sample buffers, measuring | `libs/mercator/simulate` (new; TypeScript, no framework) |
+  | Worker, sample buffers, measuring | `libs/mercator/simulate` (new; TypeScript, no framework) |
   | Windows, front panels, commands | `V simulate/` |
 
-- **D32: samples go into ring buffers** in the worker, reduced to a minimum and maximum per pixel for the window. ngspice's own history is thrown away between slices, or a run
-  of an hour fills the memory (S2).
+- **D32: samples go into ring buffers** in the worker, reduced to a minimum and maximum per pixel for the window, so a run of an hour does not fill the memory.
 - **D33: the oscilloscope draws on a canvas of our own** (F10): two or four channels, trigger, cursors, XY mode, and saving as PNG and CSV. The readings are also there as text,
   for screen readers.
 
 ## 5. Questions for the owner
 
+**Answered (owner, 2026-12-30):**
+
+| Question | Answer | Recorded |
+|---|---|---|
+| Live or single answers first? How is it delivered? | **"Everything in one pull-request."** Live, analyses and digital come together. | §7 |
+| A separate ammeter, or one multimeter? | **"As in multisim, a single component, user chooses voltage/current/resistance/... at design-time. When the simulation is running, it cannot change."** | D4 |
+| Analogue before digital? | **"Yes, that can be a first seperate pull-request(s) before the simulation."** | §7, P1 and P2 |
+| Our own build of ngspice, public on npm? | **"Can we write all of the code ourself? And yes, publish as seperate packages, from this repository."** Yes, we can (E14 to E16). | D28, D29 |
+
+**Still open.** None of them holds up P1:
+
 | # | Question | Claude's recommendation |
 |---|---|---|
-| Q1 | **Live or batch first?** Multisim's way is live. Batch (press Run, get a graph) can be built on the existing npm package without our own build. | **Live from M2, with M1 on single answers.** The multimeter in M1 needs only the operating point. E5 took away the largest risk of live. |
-| Q2 | **The ammeter:** a separate instrument that the board sees as a wire (D4), or one multimeter as in Multisim, with a warning when it stands in series? | **Separate.** The other way, a knob on a meter changes the board. |
-| Q3 | **Supplies:** always an instrument, or may a connector on the board also be told "in the simulation, 12 V comes in here"? | **Both.** The second is what the real board has, and it is one setting on the connector. |
-| Q4 | **Which parts matter most to you?** Analogue (op-amps, transistors, supplies) or digital (74xx, 4000 series)? | **Analogue first,** digital in M4. |
-| Q5 | **Microcontrollers** cannot be simulated with SPICE. Is it enough that each pin can be set to high, low, open or a pulse? | **Yes.** Running firmware is out of scope. |
-| Q6 | **Vendors' models:** only what a user uploads (D20), or do you want to ask vendors for permission? | **Upload only.** Ask later, when it is clear which are missed. |
-| Q7 | **Our own ngspice package:** in this repository, public on npm? LGPL asks that its source is available. | **Yes.** Useful to others too. |
-| Q8 | **Phones:** Mercator's D5 asks full editing on a phone. Is running and reading there enough, with the front panels one at a time? | **Yes,** S8 measures. |
-| Q9 | **Delivery:** one pull request per milestone, as for the boards, with the first one a draft that holds this file until M1 is done? | **Yes.** |
+| Q1 | **Supplies:** always an instrument, or may a connector on the board also be told "in the simulation, 12 V comes in here"? | **Both.** The second is what the real board has, and it is one setting on the connector. |
+| Q2 | **Microcontrollers** cannot be simulated with SPICE. Is it enough that each pin can be set to high, low, open or a pulse? | **Yes.** Running firmware is out of scope. |
+| Q3 | **Vendors' models:** only what a user uploads (D20), or do you want to ask vendors for permission? | **Upload only.** Ask later, when it is clear which are missed. |
+| Q4 | **Phones:** Mercator's D5 asks full editing on a phone. Is running and reading there enough, with the front panels one at a time? | **Yes,** S8 measures. |
 
 ## 6. Spikes
 
-Each answers one question with numbers, before the decision it serves is built on. S1 to S5 are M0.
+Each answers one question with numbers, before the decision it serves is built on.
 
 | # | Question | Done when | Otherwise | Serves |
 |---|---|---|---|---|
-| **S1** | **From sheet to answer.** A throw-away netlister on `netlist()`, with the npm package: does a real design from the editor (hierarchy, several sheets, an IC with several gates, swapped pins, a variant with parts left out) give the right netlist? | Three designs give the right voltages at every net, and each voltage is traced back to its wire on the sheet. | Name what `designSchematic` lacks, and add it there. | D1, D16, D22 |
-| **S2** | **The live engine.** Build ngspice's shared library with Emscripten, one thread. Measure the size; the cost of a slice of 1, 5 and 20 ms; `change` on a source, R, C and a switch; memory after 10 minutes; whether `stop()` answers within 50 ms, also on a circuit that hardly converges. | Under 2 MB brotli; slices cost under 25 % extra; memory is flat after the first minute; a change shows within 100 ms. | (a) Threads, with COOP/COEP: check what that does to sign-in and to pictures from other sites. (b) Restart from saved voltages. (c) Our own solver for live, ngspice for analyses. | D9, D14, D28–D32 |
-| **S3** | **The instrument as an object.** Add `PcbInstrument` with two terminals: draw, move, rotate, copy, undo, save, read back, DXF and DWG export. Count the files. Does D3 hold on the sample designs, with an ammeter in series too? | Every item works, and the D3 test passes. | A part with a `simulationOnly` flag, filtered in `designSchematic`, `pcbBom`, the annotation and the KiCad export. | D2–D6 |
+| **S1** | **From sheet to answer.** A throw-away circuit builder on `netlist()`, with the engine of P1: does a real design from the editor (hierarchy, several sheets, an IC with several gates, swapped pins, a variant with parts left out) give the right netlist? | Three designs give the right voltages at every net, and each voltage is traced back to its wire on the sheet. | Name what `designSchematic` lacks, and add it there. | D1, D16, D22 |
+| **S2** | **Our own engine.** Half answered (E14 to E16). What is left: the same solver in Polyglot, with a sparse matrix, its own time steps, coils and a MOSFET. How fast is the generated TypeScript beside hand-written? How large? Does it converge on ten circuits known to be hard (a Schmitt trigger, a buck converter, a crystal oscillator)? Does a change show within 100 ms? | 66 unknowns as fast as ngspice (about 560 ms for E16's circuit), 200 unknowns usable; 9 of the 10 hard circuits run; under 150 kB gzip. | The inner loops by hand in TypeScript behind the same interface. If the hard circuits fail: ngspice in WebAssembly behind it, which §2.3 shows works. | D9, D14, D28–D32 |
+| **S3** | **The instrument as an object.** Add `PcbInstrument` with two terminals: draw, move, rotate, copy, undo, save, read back, DXF and DWG export. Count the files. Does D3 hold on the sample designs, with a multimeter measuring current too, and when its function changes? | Every item works, and the D3 test passes. | A part with a `simulationOnly` flag, filtered in `designSchematic`, `pcbBom`, the annotation and the KiCad export. | D2–D6 |
 | **S4** | **Which built-in parts simulate on day one?** Of the KiCad and LibrePCB packs: how many are R, C or L with a readable value, and how many fit a generic model through the symbol they derive from and their pin names? (`Sim.*` is answered: 75, F12.) | A table per family; the 100 most used parts each have a model or a reason why not. | Generic models by hand for the top 100. | D16–D19 |
-| **S5** | **Vendors' models.** 20 real ones (op-amps, MOSFETs, regulators, PSpice and LTspice dialect) downloaded by hand from the vendors' sites, kept out of the repository: how many load and converge? Is the proposed pin map right? | At least 15 of 20 run; each failure has a message a user understands. | Say which dialects work, and refuse the rest by name. | D20, D24, D26 |
+| **S5** | **Vendors' models.** 20 real ones (op-amps, MOSFETs, regulators, PSpice and LTspice dialect) downloaded by hand from the vendors' sites, kept out of the repository: which statements and kinds of part do they use, and how many load and converge in our engine? Is the proposed pin map right? | At least 15 of 20 run; each failure has a message a user understands. | Say which dialects work, and refuse the rest by name. | D20, D24, D26 |
 | **S6** | **The oscilloscope's drawing.** 4 channels of 1 million samples: zoom, trigger, and 60 frames a second while it runs; the editor beside it stays as fast as before. | 60 frames a second on desktop, 30 on a phone. | WebGL2, as for the drawing itself. | D32, D33 |
-| **S7** | **Is it right?** 15 circuits with an answer from theory: divider, RC, RLC resonance, rectifier, Zener, common emitter, op-amp gain and bandwidth, 555, astable, buck converter, and so on. | Within 1 % for passive circuits and 5 % for the others, or a written reason. They stay as tests. | Correct our models; correct the time step chosen. | D9, D19, D25 |
+| **S7** | **Is it right?** 15 circuits with an answer from theory: divider, RC, RLC resonance, rectifier, Zener, common emitter, op-amp gain and bandwidth, 555, astable, buck converter, and so on. | Within 1 % for passive circuits and 5 % for the others, and within 1 % of ngspice's recorded answers, or a written reason. They stay as tests. | Correct our models; correct the time step chosen. | D9, D19, D25 |
 | **S8** | **On a phone.** Run, turn a potentiometer and read the oscilloscope at 390 px, on the owner's phone. Speed and battery over 10 minutes. | The owner finds it usable. | Single answers and probes only on phones. | Q8 |
-| **S9** | **Digital.** XSPICE's digital parts in our build: a 74HC00, a flip-flop and a counter with an analogue RC on the clock. The size and speed it costs. | A 4-bit counter runs at 1 kHz, faster than half of real time. | Logic as analogue switches, for small circuits. | M4 |
+| **S9** | **Digital.** Our event-driven part beside the analogue one: a 74HC00, a flip-flop and a counter with an analogue RC on the clock. The size and speed it costs. | A 4-bit counter runs at 1 kHz, faster than half of real time. | Logic as analogue switches, for small circuits. | P3, step 5 |
 
-S6 and S7 come at the start of M2 (S7's DC circuits in M1), S8 at its end, S9 at the start of M4.
+**When:** S2, S5 and S7 in P1; S4 in P2; S1 and S3 at the start of P3, S6 before its oscilloscope, S9 before its digital step, S8 before it is ready.
 
-## 7. Milestones
+## 7. Pull requests
 
-| | What | Spikes | Size |
-|---|---|---|---|
-| **M0** | The spikes that decide the foundation. §4 is revised from their answers | S1–S5 | M |
-| **M1** | **One answer, end to end.** `PcbInstrument` and `PcbSimulation`; the netlister, value parser and ground; the checks before the run (D23). DC supply, multimeter, ammeter, probe. The operating point, with voltages on the sheet. R, C, L, diode, LED, Zener, NPN, PNP. The PCB PRDs' "no simulation" corrected | S7 (DC) | L |
-| **M2** | **Live.** Run, stop and pace; oscilloscope and function generator; switches, buttons and potentiometers; click to measure; MOSFET, op-amp, comparator, regulator, 555 | S6, S7, S8 | L |
-| **M3** | **Analyses and vendors' models.** AC and DC sweeps, Bode plotter, wattmeter; adding a vendor's model with its pin map; KiCad's `Sim.*`; current and voltage shown on the wires | | L |
-| **M4** | **Digital.** Logic parts, logic analyser, clock and word generator | S9 | M |
+| | What | Spikes | Size | Pull request |
+|---|---|---|---|---|
+| **P1** | **The engine,** as the three packages of D29: solving, analogue parts, operating point, transient, AC and DC sweep, changing while running, the SPICE reader and the value parser. Proved on the reference circuits. Nothing changes in Mercator | S2, S5, S7 | L | its own, first |
+| **P2** | **The analogue parts in Mercator:** `PcbSimulation` on components and placed parts with its pin map, the generic models on the packs' families, a vendor's model added by the user, the ground's identity (D22). A part's properties show its model | S4 | L | its own, second |
+| **P3** | **The simulation, all of it** | S1, S3, S6, S8, S9 | XL | **#964, one pull request** |
 
-**Every milestone ends with:** translations (en, nl, fr), the model and security synchronize where the model changed, the E2E for its scenarios, a check by hand on a desktop
+**P3's steps,** each finished and tried before the next, all in #964:
+
+1. `PcbInstrument`, the multimeter and the DC supply, the circuit builder, the checks before the run, and the operating point on the sheet.
+2. Live: run, stop and pace; oscilloscope and generators; switches, buttons and potentiometers; click to measure.
+3. Analyses: Bode plotter, wattmeter, AC and DC sweeps.
+4. Current and voltage shown on the wires.
+5. Digital: logic parts, logic analyser, clock and word generator.
+6. The guide's chapter, and "no simulation" corrected in the PCB PRDs.
+
+#964 is rebased onto master when P1 and P2 are in it. It is long-lived, so it is rebased often.
+
+**Every pull request ends with:** translations (en, nl, fr), the model and security synchronize where the model changed, the E2E for its scenarios, a check by hand on a desktop
 and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on the owner's machine; the pull request's checks are the test run.
 
-**A later milestone, if wanted:** sweeping a value over a range, tolerances (Monte Carlo), noise, Fourier, and exporting the SPICE netlist.
+**Later, if wanted:** sweeping a value over a range, tolerances (Monte Carlo), noise, Fourier, and exporting the SPICE netlist.
 
 ## 8. Plan
 
 - [x] Research by three agents, and the experiments of §2.3 (2026-12-30).
 - [x] This file.
-- [ ] The owner answers §5; the answers go into §4.
-- [ ] M0:
-  - [ ] S1, S3 and S4 (independent of each other).
-  - [ ] S2, the build of ngspice. It decides Q1 for good.
-  - [ ] S5.
-  - [ ] §4 revised.
-- [ ] M1:
+- [x] The owner's answers of 2026-12-30, in §4 and §5. The test solver (E14 to E16).
+- [ ] P1, the engine:
+  - [ ] The rest of S2: Polyglot, sparse matrix, time steps, coil, MOSFET.
+  - [ ] What a new npm and NuGet package needs for its first publication from this repository.
+  - [ ] The parts of D28, each with its reference circuit; ngspice's answers recorded as test data.
+  - [ ] AC and DC sweep.
+  - [ ] The value parser (D21) and the SPICE reader; S5.
+  - [ ] The generic models (D19).
+- [ ] P2, the analogue parts:
+  - [ ] S4.
   - [ ] `SheetLabel` keeps the power port's style (D22).
-  - [ ] The value parser, with its table of examples (D21).
-  - [ ] `PcbInstrument`, its drawing, its place in `addSheet` and the ERC; the test of D3.
   - [ ] `PcbSimulation` on the component, the library's `PcbComponent`, the packs, and the migration.
-  - [ ] The netlister and the checks before the run.
-  - [ ] The engine's interface and worker; the operating point.
-  - [ ] The Simulation window, the toolbar's buttons, the instruments' panels.
-- [ ] M2, M3 and M4: planned in detail when the one before is done.
+  - [ ] The model in the part's properties, the pin map, and adding a vendor's model.
+- [ ] P3, the simulation: the six steps of §7, planned in detail when P2 is done.
 
 ## 9. Out of scope
 
@@ -341,15 +374,20 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
 - **A wrong answer that looks right** is the worst outcome, because somebody builds a board on it. Its causes are a swapped pin map, "1M", a floating node, and a generic model
   used outside its range. D18, D20, D21 and D23 are aimed at it, and S7 keeps it measured.
 - **An instrument that reaches the board.** D2 makes it impossible by construction, D3 tests it, and D4 covers the one case where leaving it out is itself the fault.
-- **S2 is the project's hinge.** E5 was measured through commands in a netlist, not through our own interface. If our build cannot do it, M2 changes.
-- **Convergence.** Switching supplies and vendors' models get stuck in every SPICE. The message and the "more tolerant" settings matter as much as the engine.
+- **Our own engine is our own responsibility.** ngspice has decades of hard circuits behind it, ours has none. The reference circuits, ngspice's recorded answers and the hard circuits of S2
+  are what stands against it. The interface of §3 keeps ngspice possible as a fallback.
+- **Convergence.** Switching supplies and vendors' models get stuck in every SPICE, and ours will be worse at first. The message and the "more tolerant" settings matter as much as the engine.
 - **Most parts have no model.** A user who draws with chips from the packs meets the list of D18 at once. KiCad's own data does not help (F12). S4 says how often it happens. If it is most designs, the generic models come before
   the oscilloscope.
-- **Keeping a C build alive.** Emscripten and ngspice both move. The build is pinned, runs by hand and changes only when there is a reason.
-- **The size of it.** M1 and M2 together are comparable to the board's own first milestones. Each milestone is useful alone, so it can stop after any of them.
+- **Vendors' models are written for other simulators.** Our reader will meet statements it does not know. S5 says how many; the message names the line.
+- **One large pull request.** #964 lives for long, beside other work in the same files. Its steps are finished one at a time, and P1 and P2 take the largest parts out of it beforehand.
+- **A meter can change the board** (D4). Choosing "current" joins two nets. The panel says so, the ERC sees two names on one net, and undo brings it back.
 - **Mercator is production.** A new object type in stored designs must open in a tab that still runs the old version. S3 checks this.
 
 ## 11. Log
 
 - **2026-12-30:** the owner's request. Three investigators looked at the code, the engines, and the instruments and models of other tools. Claude checked the code's main claims
   itself and measured F12, E3, E5, E6, E8 and E11 to E13. The scripts are not kept in the repository; S1 and S2 start from what §2.3 records.
+- **2026-12-30, later:** the owner's answers (§5): one pull request for the simulation with the analogue parts before it, one multimeter whose function is fixed while running, and our own code,
+  published as packages. On the question whether we can write it all ourselves, Claude wrote a test solver and ran it beside ngspice (E14 to E16). The answer is yes, so ngspice is no longer
+  part of the product. Its proposals of the same day (our own WebAssembly build, a separate ammeter, a pull request per milestone) are replaced.
