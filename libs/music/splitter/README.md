@@ -1,0 +1,31 @@
+# @mintplayer/music-splitter
+
+What a program needs around a network that splits music into voice, bass, drums and the rest, written once in Polyglot
+(`MintPlayer.MusicSplitter/pg`) for .NET and the browser, and the training of such a network. Why and how well:
+docs/mintbeats_notes_and_tracks_PRD.md, §7.2 (S33).
+
+| Where | What it is |
+| --- | --- |
+| `MintPlayer.MusicSplitter/pg/spectrum.pg` | `Spectrum`: the two pictures of 5.9 seconds of sound that the network gets, and the way back from its answer to sound; `SplitWindows`: a recording in windows |
+| `MintPlayer.MusicSplitter.Training` | The network, the mixer of its practice examples, and the program that trains it on the graphics card, with MintPlayer.AI |
+| `src/split.ts`, `src/worker.ts` | `split`: a whole recording in several workers at once |
+| `assets/splitter.bin` | the trained network, an ONNX file. The app serves it under `/models` |
+| `fixtures`, `tools` | What the C# and the TypeScript are compared with, and what writes that |
+
+The network reads how loud each spot is, says which share of it each part has, and multiplies the plain spectrum with that. The four pictures of that
+spectrum are **real left, real right, imaginary left, imaginary right**, for the mix and for each part. In another order the shares land on the wrong
+numbers, and nothing reports it.
+
+After a change in `MintPlayer.MusicSplitter/pg`, run `npx nx run @mintplayer/music-splitter:generate`.
+
+## Training
+
+```powershell
+# <songs> holds songs.json and <id>.pcm of each song (see SplitSongs.cs); the same command continues a stopped run
+dotnet run -c Release --project libs/music/splitter/MintPlayer.MusicSplitter.Training -- train --songs <songs> --data data/splitter --half --nvidia <folder of cuBLAS and cuDNN>
+dotnet run -c Release --project libs/music/splitter/MintPlayer.MusicSplitter.Training -- bench   # time and memory of a step
+```
+
+`tools/practice-songs.py` adds songs that a computer plays, made from the clips of `note-hearing/tools/practice-music.mjs`.
+
+The songs are not in the repository, and neither is `data/splitter`.

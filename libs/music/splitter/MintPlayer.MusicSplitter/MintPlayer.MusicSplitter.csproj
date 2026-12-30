@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!-- What a program needs around a network that splits music into its parts (docs/mintbeats_notes_and_tracks_PRD.md S33), written once in Polyglot:
+	     pg/**/*.pg is transpiled to C# into obj/ on every build. The public C# API is MusicSplitter.cs; the generated code is internal. Not
+	     published: only this repository uses it. -->
+	<PropertyGroup>
+		<TargetFramework>net11.0</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<IsPackable>false</IsPackable>
+		<RootNamespace>MintPlayer.MusicSplitter</RootNamespace>
+		<PolyglotTargets>csharp</PolyglotTargets>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="MintPlayer.Polyglot.MSBuild" Version="0.12.0" PrivateAssets="all" />
+	</ItemGroup>
+
+</Project>

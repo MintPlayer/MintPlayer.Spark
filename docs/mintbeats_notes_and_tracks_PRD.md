@@ -6,8 +6,9 @@ Started 2026-12-29. It continues stage 7 of [mintbeats_PRD.md](mintbeats_PRD.md)
 
 ## 0. Resume here
 
-- **State (2026-12-29):** S24, S25 and S26 are done. Milestones 1 and 2 (§8) are on master (#962) and on the live site. Milestone 3, a track per instrument, is on branch `feat/mintbeats-track-per-instrument`; nothing of it is built yet.
-- **Now: S33** (§7.2), a splitter of our own that learns from SCNet and Mel-Band RoFormer. The songs are being split and recordings of one instrument downloaded, both outside the repository. Next: the network and its training in MintPlayer.AI, a short run to see that it learns and how fast a browser runs it, then a night of training.
+- **State (2026-12-30):** S24, S25 and S26 are done. Milestones 1 and 2 (§8) are on master (#962) and on the live site. Milestone 3, a track per instrument, is on branch `feat/mintbeats-track-per-instrument`: the library of the splitter (`libs/music/splitter`) and **Split audio** in the popup are built; the network is being trained.
+- **Now: S33** (§7.2), a splitter of our own that learns from SCNet and Mel-Band RoFormer, trained with MintPlayer.AI 10.3.0. The long run of 2026-12-29 gives 90.3 % of the notes to the right group (SCNet: 91.3 %), but its bass is weak. A fourth round, with a finer look at the low tones, another loss and also music that a computer plays, runs since 2026-12-30. When it stopped, the same command continues it: `train --songs <songs> --data data/splitter/b2c32a160 --blocks 2 --apart 160 --half --nvidia <folder> --threads 6 --hours 11 --steps 58000`.
+- **Then:** the exam (`own/exam.py`, `live/assign2.py`) against what §7.2 asks; the best `splitnet.onnx` as `libs/music/splitter/assets/splitter.bin`; a try in the browser with a song of BabySlakh, with its time. **That file is not in git yet:** the popup can't split without it, so the branch can't go to master before it.
 - **If S33 fails,** SCNet does it, on the VPS or in the browser (§7.1). The popup is the same for both: the splitter behind it can be replaced.
 - **Files:** `data/notes/stage8` on the owner's computer (git ignores it): the scripts, and the split parts of the test song to listen to.
 
@@ -229,6 +230,10 @@ Its "drift at the edges of windows" is no fault: every time in seconds goes thro
 | **D86** | Beat This! finds the tempo, the beats and the first beats; `beatOf` stays for when that fails. The time signature is filled in when at least 90 % of the bars agree | S26 |
 | **D87** | Not now: chords and changes of tempo | A song has no place for chord names, and 12 of 62 steady pieces were called unsteady |
 | **D88** | No YourMT3+, MuScriptor or DeFormer in the app | S24: too slow for a browser, or not for commercial use |
+| **D89** | Our splitter gives each spot a share from 0 to 1, in windows of 4,096 samples; it has 32 channels, and four workers run it | §7.2. *Measured:* perfect shares come far enough, larger windows add 0.4 dB at most, and 48 channels take longer than the 2 minutes of S33 |
+| **D90** | A part is stored as Opus, as every recording is, with the rights of the whole recording | It is made on the visitor's device by the encoder that is there already: about 3 MB for a part of a song of 4 minutes, instead of 48 MB as WAV |
+| **D91** | Each part gets two tracks: one with its sound, and a muted one with its notes. The parts take the place of the whole recording in the song | Both at once would sound double. *Proposal:* the sound is what a visitor wants to hear first |
+| **D92** | The instrument of "the rest" is a vote of its notes, by the answers of our note network for keys, guitar, strings and synth lead | *Measured* (`families/vote.py`, true notes without the bass): it names the most frequent instrument for all 12 guitar recordings and 8 of 12 songs of BabySlakh; always "piano" is right for none and 6. In 22 of the 24 it names one that plays at least a quarter of the notes. Voice, bass and drums are named by the splitter itself. The visitor can change each |
 
 ## 7. Spikes to come
 
@@ -275,7 +280,97 @@ The owner heard the four parts of SCNet and finds them good ("sound similarly go
 - **Still made twice** without care: the two pictures, and the way back from spectrum to sound. They are written once in Polyglot, as for the note network, with a test here that compares C# and TypeScript.
 - **It stays if,** on songs that it never heard, each part is within 2 dB of its teacher against true parts, the notes get the right group as often as with SCNet (91 %), and the test song takes at most 2 minutes in the browser on the owner's laptop. Otherwise SCNet does it.
 
-**The trial (begun 2026-12-29).** It learns from songs on the owner's computer, which stay there, as do their parts. Songs that are there in several versions, covers too, count as one, so that none is both practice and test. The parts are made by `split_all.py`, 31 to 51 s for a song; voice, bass, drums and the rest add up to the song exactly. Everything is outside the repository.
+**The trial (begun 2026-12-29).** It learns from songs on the owner's computer, which stay there, as do their parts. Songs that are there in several versions, covers too, count as one, so that none is both practice and test. The parts are made by `split_all.py`, 31 to 51 s for a song; voice, bass, drums and the rest add up to the song exactly. Everything is outside the repository. Some of the songs are kept apart as a test.
+
+**The network (2026-12-29),** in `libs/music/splitter`: a U-Net of convolutions with 3.7 million weights. It looks at 5.9 seconds at a time, first at every tone, then at a quarter of them, and three times at half of what it had. Each level has a layer that connects all tones of a moment.
+
+*How good can shares get?* Perfect ones, made from the parts of the teachers (12 songs, 40 s of each), in decibels against those parts:
+
+| Window | Voice | Bass | Drums | Rest |
+|---|---|---|---|---|
+| 2,048 samples | 15.4 | 9.9 | 12.6 | 12.6 |
+| **4,096** | 16.5 | 10.8 | 13.4 | 13.5 |
+| 6,144 | 16.5 | 11.1 | 13.6 | 13.8 |
+| 8,192 | 16.4 | 11.2 | 13.4 | 13.8 |
+
+The bass has the least room. Shares up to 2 instead of 1 add 0.3 to 0.8 dB, which is not worth a new operation yet.
+
+*How fast is it?* Untrained, because training doesn't change that, for the test song of 4:35 (62 windows), while the laptop was also splitting songs:
+
+| Channels | Processor, 4 threads | Browser, 4 workers (WebAssembly) |
+|---|---|---|
+| 24 | 36 s | not measured |
+| **32** | 55 s | 77 s (4.8 s for four windows) |
+| 48 | 82 s | 140 s (8.8 s) |
+
+*Does it learn?* A trial of 12 minutes (2026-12-29, 1,440 steps of four examples, half of the songs), on songs that it doesn't practise with, in decibels against the parts of the teachers:
+
+| Steps | Voice | Bass | Drums | Rest | Mean |
+|---|---|---|---|---|---|
+| 320 | 0.1 | -1.1 | 0.2 | 1.1 | 0.07 |
+| 700 | 1.5 | 0.0 | 1.4 | 3.0 | 1.46 |
+| 1,080 | 2.7 | 1.2 | 4.1 | 2.9 | 2.72 |
+| 1,440 | 3.0 | 1.5 | 5.5 | 3.0 | 3.25 |
+
+The exam at the end (`own/exam.py` and `live/assign2.py`) is on the 12 songs of BabySlakh, whose true parts are known and in which nobody sings:
+
+| | Bass | Drums | Rest | Notes in the right group |
+|---|---|---|---|---|
+| SCNet | 7.4 | 11.6 | 8.8 | 91.3 % |
+| Ours after the trial | 0.9 | 4.6 | 3.8 | 83.4 % |
+
+*Twice as deep:* two blocks for each level instead of one (7.0 million weights) take 57 s for the test song on four threads of the processor, where one block takes 38 s at the same moment. In the browser that is about 80 s (calculated from the ratio in the table above). So the long run has two blocks.
+
+*Steps and examples:* a step of four examples took 334 ms with one block, and drawing the pictures of the examples took longer than that. `FastSpectrum` draws as many frames at once as the processor has numbers in a vector: 200 to 270 ms for a batch instead of 690 to 730, equal to the shared code within 0.00003. After that the graphics card waited 0 to 5 % of the time.
+
+*The long run* (2026-12-29 23:11 to 08:29, 55,982 steps), on the test songs, in decibels against the parts of the teachers:
+
+| Steps | Voice | Bass | Drums | Rest | Mean |
+|---|---|---|---|---|---|
+| 1,060 | 3.0 | 2.9 | 3.6 | 2.5 | 2.98 |
+| 7,139 | 4.8 | 4.5 | 6.6 | 3.8 | 4.95 |
+| 25,433 | 5.9 | 5.4 | 7.4 | 5.2 | 5.97 |
+| 40,787 | 6.6 | 5.7 | 7.8 | 5.4 | 6.37 |
+| 50,023 | 7.1 | 5.8 | 7.8 | 5.6 | 6.57 |
+| 55,982 | 6.8 | 5.8 | 7.9 | 5.5 | 6.53 |
+
+The last quarter gained almost nothing, so more of the same songs would not help much.
+
+*The exam was unfair until 2026-12-30.* SCNet got the `mix.wav` of BabySlakh, with 10 s of music on both sides. Ours got the recordings of the note network, whose levels are others than those of the true parts (10 dB apart in the first song), without that music. *Seen* because our parts added up to the sound that it got (27 dB), and not to the true parts. Now both get the same:
+
+| | Bass | Drums | Rest | Notes in the right group |
+|---|---|---|---|---|
+| SCNet | 7.4 | 11.6 | 8.8 | 91.3 % |
+| Asked (within 2 dB) | 5.4 | 9.6 | 6.8 | 91 % |
+| Ours after the long run | 1.5 | 6.3 | 6.6 | 90.3 % |
+| Ours after 48 minutes of the second round | 1.5 | 6.1 | 6.8 | 89.1 % |
+
+The row "Ours after the trial" above is still from the unfair exam.
+
+*The second round* (2026-12-30, stopped after an hour) went on from the night's network with 180 more songs, made up and played by a computer. `tools/practice-songs.py` makes them from the clips that the note network practised with, whose instruments are apart. The idea was that the network only knew recordings. It did not help, but the loss held the bass back then (see below), so it proves nothing. (Slakh2100 was tried first: its 104 GB are in no order, so a part of it is of no use, and it came at 2 MB/s.)
+
+*What is wrong is the bass:* it is heard, and given to the rest. In most songs SCNet gives 70 to 97 % of the bass to the bass, and ours 13 to 65 %. The mistakes are from 60 to 250 Hz (`own/why.py`). Those are 18 of the 2,048 tones, and the first step of the network puts four together, so 4 or 5 are left, while the high tones keep hundreds.
+
+*So the third round* (2026-12-30, from the beginning, the same songs and steps as the long run) had another first step (`ToneScale`): the lowest 160 tones, up to 1.7 kHz, stay apart, and the higher the others are, the more of them come together. It starts like that and training may move it. It takes as long as before: 60 s for the test song on four threads, against 61. After 3,900 steps the exam gave 5.7 for the drums and 6.7 for the rest, about what the long run had at its end, but the bass was 0.0: the network gave it nothing.
+
+*The loss was the cause* (`own/shares.py`). It was the mean of the absolute errors. The bass is silent in most places, so nothing is a cheap answer, and a share that is nearly zero hardly gets a signal any more. The long run had it too, in a milder form: in five of six test songs it gave the bass too little (0.30 of the sound from 60 to 250 Hz where 0.67 is right). Now the squared error is added, which is what decibels measure. A missing bass costs 0.32 there, a good one 0.01.
+
+*The fourth round* (2026-12-30, from 10:40, from the beginning) has both, the scale and the loss. On the test songs, against the long run at about the same step:
+
+| | Steps | Voice | Bass | Drums | Rest | Mean |
+|---|---|---|---|---|---|---|
+| Long run | 1,060 | 3.0 | 2.9 | 3.6 | 2.5 | 2.98 |
+| Fourth round | 959 | 3.6 | 4.6 | 5.1 | 3.0 | 4.07 |
+| Long run | 4,100 | 4.3 | 4.2 | 6.1 | 3.4 | 4.49 |
+| Fourth round | 3,859 | 5.3 | 5.5 | 6.6 | 4.1 | 5.36 |
+| Long run | 7,139 | 4.8 | 4.5 | 6.6 | 3.8 | 4.95 |
+| Fourth round | 6,856 | 6.1 | 5.6 | 6.6 | 4.6 | 5.72 |
+
+The exam at step 6,856: bass 1.7, drums 5.9, rest 7.2, and 88.9 % of the notes in the right group. The rest is where it has to be. Bass and drums are far better on recordings than on BabySlakh, so from there on (11:55) the songs that a computer plays are practised with too.
+
+*Memory:* the first start of the long run was stopped after a minute, because the computer had too little memory left. The training took 17.7 GB and more. Three causes, all measured: MintPlayer.AI 10.3 keeps every result of the recorded network (10.9 GB; `RecordedGraph` lets go of them), each example made its buffers anew, and the level of a test song was measured on the whole song at once. Now it takes 1.7 GB, and 6.9 for a moment at each save.
+
+**The order of the spectrum** is real left, real right, imaginary left, imaginary right, for the mix and for each part. MintPlayer.AI repeats the two shares behind each other, so in another order they land on the wrong numbers, and nothing reports it. A test holds the network to it (`SplitCampaignTests`). The two pictures and the way back to sound are written once in Polyglot, and both languages are compared with PyTorch.
 
 **Recordings of one instrument, and who made them** (all CC BY 4.0, *read* at Zenodo; names of all makers are in `SOURCE.json` beside each download):
 
@@ -301,14 +396,15 @@ Each of these collections that a network in the app learned from is named in the
    | 7 known songs | 5/0/2 → 5/2/0 | | |
 
    A bar of four was filled in for 34 of the 53 pieces, and no wrong one. *Not tested:* songs in 3/4, and a phone. *Tried in the browser* with a song of BabySlakh (3:38): 150 bpm, as its MIDI file says, and 49 s for everything on the owner's computer.
-3. **A track per instrument** (D82, D84, S27, S28, S33). *Asked by the owner (2026-12-29),* not built:
+3. **A track per instrument** (D82, D84, S27, S28, S33). *Asked by the owner (2026-12-29).* Built; the network behind it is still being trained (S33, §7.2):
    - **Split audio** is inside the popup of **Own audio**. It shows how far it is.
    - A row for each part of the sound file, with its instrument filled in. *Proposal:* it can be listened to and changed there, and a tick says whether it goes in the song.
    - Each chosen part becomes a track of its own in the song, with its sound and its notes. Drums have only sound: the app can't write drum notes yet.
    - **Make notes** without splitting stays, for a recording of one instrument.
-   - *Open:* where the sound of the parts is kept. As WAV the parts of one song take about 48 MB each, and an account has 200 MB, so they have to be compressed.
+   - The sound of the parts is kept as D90 says, the tracks as D91, the instruments as D92.
+   - *Tried in the browser* (2026-12-29, an untrained network, a song of BabySlakh of 3:39, while the laptop was training): about 2 minutes to split and 1.5 for the notes and the sound files. The four parts and their tracks were there, and one undo step.
 
-   With it, **moving the chosen notes to another track** from the piano roll. The owner counts on that to put right what lands on the wrong track (2026-12-29), and today it takes cut and paste, which takes whole chords: a low and a high note that begin together can't be parted that way.
+   With it, **moving the chosen notes to another track** from the piano roll. The owner counts on that to put right what lands on the wrong track (2026-12-29), and today it takes cut and paste, which takes whole chords: a low and a high note that begin together can't be parted that way. *Built:* a list **To another track** beside the grid of the piano roll, as soon as notes are chosen. A note of a chord goes alone, at the same time, with its own length. Tracks with only a recording are not in the list, because a recording holds no notes; what finds no room stays where it is.
 4. **Doubtful notes dimmed** in the roll: the level of each note is known.
 
 S23 comes before milestone 3, because that is where a wrong yardstick costs most.
@@ -324,3 +420,5 @@ S23 comes before milestone 3, because that is where a wrong yardstick costs most
 
 - **2026-12-29:** asked, investigated by five sub-agents (overlap, own network, splitters, claims, and S24 and S26), three outside reviews read. Milestones 1 and 2 built.
 - **2026-12-29, afternoon:** #962 on master and live. The owner tried it, isn't entirely satisfied, and wants a track for each instrument. Splitters with a free licence measured on the laptop, in a browser and on the VPS (S32, §7.1). The owner finds SCNet's parts good and prefers a splitter of our own; the trial for it has begun (S33, §7.2).
+- **2026-12-29, evening:** the library of the splitter, **Split audio** in the popup, a track for each part and **To another track** built (D89 to D92). The long run began.
+- **2026-12-30:** the long run is ready. The exam turned out to be unfair to our network, and was put right. Two causes of its weak bass found, the first step and the loss; the fourth round has neither. The owner: "You can just continue however long you wish."

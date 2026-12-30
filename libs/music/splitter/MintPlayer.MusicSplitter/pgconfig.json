@@ -1,0 +1,15 @@
+{
+  "targets": ["csharp", "typescript"],
+  "sourceRoot": "pg",
+  "targetOptions": {
+    "csharp": { "namespace": "MintPlayer.MusicSplitter.Core", "access": "internal" }
+  },
+  "include": [
+    {
+      "pattern": "pg/**/*.pg",
+      "target": "typescript",
+      "output": "../src/generated/%(RecursiveDir)%(Filename)",
+      "owned": true
+    }
+  ]
+}

@@ -225,7 +225,7 @@ Owner, 2026-12-29: "adding the credits to our markdown files is no problem. We s
 
 A file that a build step writes is gitignored and regenerated (owner, 2026-12-01).
 
-- **Polyglot's TypeScript twins** (`src/generated` in `libs/mercator/{cad,pcb}` and `libs/music/{mp3,guitarpro,note-hearing}`, and ng-spark's `scanning/src/gs1`) each have an Nx
+- **Polyglot's TypeScript twins** (`src/generated` in `libs/mercator/{cad,pcb}` and `libs/music/{mp3,guitarpro,note-hearing,splitter}`, and ng-spark's `scanning/src/gs1`) each have an Nx
   `generate` target: `node tools/polyglot-generate.mjs <csproj folder>`, which runs the Polyglot CLI the csproj pins.
   Without `GH_PKG_TOKEN` (every app image's Docker build, a fork) it restores that CLI from nuget.org alone, because
   `nuget.config` maps `MintPlayer.*` to GitHub Packages, which answers 401 without a token.

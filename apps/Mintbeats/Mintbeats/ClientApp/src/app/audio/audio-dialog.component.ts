@@ -22,12 +22,15 @@ import { SongStore } from '../song/song-store';
 import { MakeNotesComponent } from './make-notes.component';
 import { RecorderService } from './recorder.service';
 import { RecordingFiles } from './recording-files';
+import { SplitAudioComponent } from './split-audio.component';
 
 interface StoredFile {
   readonly file: string;
   readonly name: string;
   readonly seconds: number;
   readonly bytes: number;
+  /** Why it may be used: one of RIGHTS. */
+  readonly rights: string;
   readonly isUsed: boolean;
   /** It was a sound file; false for what the microphone recorded. */
   readonly isFromFile: boolean;
@@ -65,7 +68,7 @@ export function placeIn(song: Song, track: string, audio: ClipAudio, bar: number
   selector: 'app-audio-dialog',
   imports: [
     BsAlertComponent, BsButtonTypeDirective, BsCheckboxComponent, BsFormComponent, BsFormControlDirective, BsModalComponent, BsModalFooterDirective,
-    BsModalHeaderDirective, BsSelectComponent, MakeNotesComponent, SparkIconComponent, TranslateKeyPipe,
+    BsModalHeaderDirective, BsSelectComponent, MakeNotesComponent, SparkIconComponent, SplitAudioComponent, TranslateKeyPipe,
   ],
   templateUrl: './audio-dialog.component.html',
   styleUrl: './audio-dialog.component.scss',
@@ -121,6 +124,8 @@ export class AudioDialogComponent {
   protected readonly key = signal('60');
   /** The recording that notes are made from (D75). */
   protected readonly hearing = signal<string | null>(null);
+  /** The recording that is being split into its parts. */
+  protected readonly splitting = signal<string | null>(null);
   protected readonly keyChoices = computed(() => Array.from({ length: 61 }, (_, i) => ({ value: String(36 + i), label: this.notes.of(36 + i, false) })));
   /** What the open song plays, which may not be saved yet. */
   protected readonly inUse = computed(() => audioFiles(this.store.song()));
@@ -138,6 +143,7 @@ export class AudioDialogComponent {
         this.message.set(null);
         this.playing.set(null);
         this.hearing.set(null);
+        this.splitting.set(null);
         if (isOpen) void this.load();
       });
     });
@@ -278,6 +284,14 @@ export class AudioDialogComponent {
       if (made) this.open.set(false);
       else this.message.set(this.language.t('app.audio.busy'));
     });
+  }
+
+  /** Opens or closes what listens to a recording; one at a time, because each takes half of the cores. */
+  protected toggle(what: 'hearing' | 'splitting', file: string): void {
+    const isOpen = this[what]() === file;
+    this.hearing.set(null);
+    this.splitting.set(null);
+    if (!isOpen) this[what].set(file);
   }
 
   protected remove(file: StoredFile): Promise<void> {

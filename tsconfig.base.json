@@ -17,6 +17,7 @@
       "@mintplayer/music-mp3": ["./libs/music/mp3/src/index.ts"],
       "@mintplayer/music-guitarpro": ["./libs/music/guitarpro/src/index.ts"],
       "@mintplayer/music-note-hearing": ["./libs/music/note-hearing/src/index.ts"],
+      "@mintplayer/music-splitter": ["./libs/music/splitter/src/index.ts"],
       "@mintplayer/music-print": ["./libs/music/print/src/index.ts"],
       "@mintplayer/music-sources": ["./libs/music/sources/src/index.ts"],
       "@mintplayer/music-transcribe": ["./libs/music/transcribe/src/index.ts"],

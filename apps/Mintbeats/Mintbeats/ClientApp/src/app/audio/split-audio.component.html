@@ -1,0 +1,35 @@
+<p class="note">{{ 'app.audio.split.about' | t }}</p>
+@if (problem(); as problem) {
+  <bs-alert color="warning" role="alert" [attr.data-split-problem]="problem">{{ 'app.audio.split.' + problem | t }}</bs-alert>
+}
+@if (refusal(); as text) {
+  <bs-alert color="warning" role="alert" data-split-refusal>{{ text }}</bs-alert>
+}
+@if (rows().length > 0) {
+  <ul>
+    @for (row of rows(); track row.part) {
+      <li [attr.data-split-part]="row.part">
+        <bs-checkbox [checked]="row.chosen" (checkedChange)="change(row.part, { chosen: $event === true })" data-split-chosen>{{ nameOf(row.part) }}</bs-checkbox>
+        <bs-select [options]="choices()" [value]="row.instrument" (valueChange)="change(row.part, { instrument: $event ?? row.instrument })" [inputLabel]="('app.track.instrument' | t) + ': ' + nameOf(row.part)" data-split-instrument />
+        <audio controls [src]="row.address" [attr.aria-label]="('app.audio.listen' | t) + ': ' + nameOf(row.part)"></audio>
+        @if (!row.isThere) {
+          <small>{{ 'app.audio.split.silent' | t }}</small>
+        } @else if (row.part === 'drums') {
+          <small>{{ 'app.audio.split.noDrumNotes' | t }}</small>
+        }
+      </li>
+    }
+  </ul>
+  <div class="fields">
+    <label for="split-bpm">{{ 'app.audio.notes.tempo' | t }}</label>
+    <input id="split-bpm" type="number" min="20" max="400" step="any" [value]="bpm()" (change)="set('bpm', $event)" data-split-bpm />
+    <label for="split-first">{{ 'app.audio.notes.first' | t }}</label>
+    <input id="split-first" type="number" min="-10" max="600" step="any" [value]="first()" (change)="set('first', $event)" data-split-first />
+  </div>
+  <p class="note">{{ 'app.audio.notes.tempoText' | t }}</p>
+  <bs-checkbox [checked]="together()" (checkedChange)="together.set($event === true)" data-split-together>{{ 'app.audio.notes.together' | t }}</bs-checkbox>
+  <p class="note">{{ 'app.audio.split.what' | t }}</p>
+  <button type="button" [color]="colors.primary" [disabled]="!mayAdd()" (click)="add()" data-split-add>{{ (working() ? 'app.audio.keeping' : 'app.audio.split.add') | t }}</button>
+} @else if (problem() === null) {
+  <p role="status" data-split-working>{{ 'app.audio.split.working' | t }} {{ percent() }}%</p>
+}

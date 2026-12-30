@@ -1,0 +1,30 @@
+{
+  "name": "@mintplayer/music-splitter",
+  "version": "0.0.0-PLACEHOLDER",
+  "private": true,
+  "description": "Splits music into voice, bass, drums and the rest, in the browser, with a network of our own.",
+  "keywords": [
+    "music",
+    "source-separation",
+    "polyglot",
+    "mintplayer"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MintPlayer/MintPlayer.Spark",
+    "directory": "libs/music/splitter"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": [
+    "./src/worker.ts"
+  ],
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": {
+    "onnxruntime-web": "1.31.1"
+  },
+  "scripts": {
+    "test": "vitest run"
+  }
+}

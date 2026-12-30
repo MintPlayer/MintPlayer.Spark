@@ -12,11 +12,15 @@ export { FRAMES, HOP } from './levels';
 
 export const WINDOW = 2 * RATE - HOP;
 export const KEYS = 88;
+/** The kinds of instruments that our own network tells apart, in the order of its answer. */
+export const KINDS = ['bass', 'keys', 'guitar', 'strings', 'voice', 'lead'] as const;
 
 /** For each frame and key, at `frame * KEYS + key`, from 0 to 1. */
 export interface Activations {
   readonly notes: Float32Array;
   readonly onsets: Float32Array;
+  /** That a note of an instrument of this kind begins: first all frames and keys of the first of KINDS, then those of the next. */
+  readonly kinds: Float32Array;
 }
 
 /** What `PitchNet` is made of: the same for every recording. */
@@ -66,7 +70,7 @@ export class PitchNet {
     const size = [1, HARMONICS.length, FRAMES, BINS];
     const levels = new ort.Tensor('float32', this.levels.picture(sound), size);
     const picture = new ort.Tensor('float32', Float32Array.from(this.front.picture([...sound], this.added)), size);
-    const { notes, onsets } = await alone(() => this.session.run({ levels, picture }));
-    return { notes: notes.data as Float32Array, onsets: onsets.data as Float32Array };
+    const { notes, onsets, kinds } = await alone(() => this.session.run({ levels, picture }));
+    return { notes: notes.data as Float32Array, onsets: onsets.data as Float32Array, kinds: kinds.data as Float32Array };
   }
 }

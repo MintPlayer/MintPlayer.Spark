@@ -6,7 +6,7 @@ import { apply, invert } from './ops';
 import { fromMidi, withPart } from './pitch';
 import { perform } from './playback';
 import type { RollEdit } from './roll';
-import { addRollNote, moveRollNotes, playAsWritten, playRollNotes, removeRollNotes, resizeRollNotes, rollNotes, strikeRollNotes } from './roll';
+import { addRollNote, handRollNotes, moveRollNotes, playAsWritten, playRollNotes, removeRollNotes, resizeRollNotes, rollNotes, strikeRollNotes } from './roll';
 import type { Song } from './song';
 import { stepsOf, toggleStep } from './steps';
 import { counter, songWithTracks, withNotes } from './testing';
@@ -183,5 +183,54 @@ describe('steps', () => {
     strike(r, 6, 42);
     expect(struck(r, 2)).toEqual([[36, [0]], [42, [6]]]);
     expect(stepsOf(r.song, r.song.tracks[r.ref.track], ZERO, [1, 4], 4).between).toBe(1);
+  });
+});
+
+describe('notes that go to another track', () => {
+  const heard = (song: Song, track: string) =>
+    rollNotes(song, song.tracks[track]).map((n) => [n.midi, n.at * 4, n.length * 4]).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+
+  function two() {
+    const newId = counter('h');
+    const { song, voices } = songWithTracks(2, 4);
+    const [from, to] = voices.map((v) => v.track);
+    const add = (track: string, at: Fraction, length: Fraction, midi: number): void => {
+      state.song = apply(state.song, addRollNote(state.song, track, at, length, midi, 90, newId).ops);
+    };
+    const state = { song, from, to, newId, add };
+    return state;
+  }
+
+  it('leave the rest of their chord behind, and sound at the same time', () => {
+    const t = two();
+    t.add(t.from, QUARTER, QUARTER, 60);
+    t.add(t.from, QUARTER, QUARTER, 76);
+    t.add(t.to, ZERO, QUARTER, 48);
+    const low = rollNotes(t.song, t.song.tracks[t.from]).filter((n) => n.midi === 60);
+    const edit = handRollNotes(t.song, t.from, t.to, low, t.newId);
+    const next = apply(t.song, edit.ops);
+    expect(heard(next, t.from)).toEqual([[76, 1, 1]]);
+    expect(heard(next, t.to)).toEqual([[48, 0, 1], [60, 1, 1]]);
+    expect(edit.notes.map((n) => n.midi)).toEqual([60]);
+    expect(apply(next, invert(edit.ops))).toEqual(t.song);
+  });
+
+  it('keep how they are played, the length of each key too', () => {
+    const t = two();
+    t.add(t.from, ZERO, QUARTER, 60);
+    const [note] = rollNotes(t.song, t.song.tracks[t.from]);
+    t.song = apply(t.song, playRollNotes(t.song, t.from, [note], 0.05, 0.1));
+    const before = rollNotes(t.song, t.song.tracks[t.from]);
+    const next = apply(t.song, handRollNotes(t.song, t.from, t.to, before, t.newId).ops);
+    expect(heard(next, t.from)).toEqual([]);
+    expect(heard(next, t.to)).toEqual([[60, before[0].at * 4, before[0].length * 4]]);
+  });
+
+  it('stay where they are when there is no such track, or it is the same one', () => {
+    const t = two();
+    t.add(t.from, ZERO, QUARTER, 60);
+    const notes = rollNotes(t.song, t.song.tracks[t.from]);
+    expect(handRollNotes(t.song, t.from, t.from, notes, t.newId).ops).toEqual([]);
+    expect(handRollNotes(t.song, t.from, 'nowhere', notes, t.newId).ops).toEqual([]);
   });
 });
