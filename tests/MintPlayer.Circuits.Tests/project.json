@@ -12,13 +12,8 @@
     "test": {
       "options": {
         "cwd": "tests/MintPlayer.Circuits.Tests",
-        "command": "dotnet test --no-build --no-restore --settings ../../coverlet.runsettings --collect:\"XPlat Code Coverage\" --results-directory coverage",
+        "command": "dotnet test --no-build --no-restore",
         "args": []
-      },
-      "configurations": {
-        "local": {
-          "command": "dotnet test --no-build --no-restore"
-        }
       }
     }
   }
