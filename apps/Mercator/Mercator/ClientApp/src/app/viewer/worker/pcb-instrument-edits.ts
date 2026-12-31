@@ -38,7 +38,8 @@ export async function nameInstruments(host: StylesHost, command: Command): Promi
   const operations = command.operations.map((operation) => {
     if (!isInstrumentPut(operation) || !fresh.has(operation.handle)) return operation;
     const own = String(operation.record['designator'] ?? '');
-    const prefix = INSTRUMENT_PREFIX[Number(operation.record['kind'] ?? 0) as keyof typeof INSTRUMENT_PREFIX] ?? 'X';
+    // A record leaves out what is as the class has it.
+    const prefix = INSTRUMENT_PREFIX[Number(operation.record['kind'] ?? new PcbInstrument().kind) as keyof typeof INSTRUMENT_PREFIX] ?? 'X';
     const name = given.get(operation.handle) ?? (own !== '' && !used.has(own) ? own : nextDesignator(prefix, used));
     given.set(operation.handle, name);
     used.add(name);

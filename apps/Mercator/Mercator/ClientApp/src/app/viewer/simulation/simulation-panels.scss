@@ -93,6 +93,11 @@ label {
   border: 1px solid var(--bs-border-color);
   border-radius: var(--bs-border-radius);
 
+  /* Under each other, so the width that fields share in a row would be a height here. */
+  > label {
+    flex: 0 0 auto;
+  }
+
   legend {
     float: none;
     width: auto;
