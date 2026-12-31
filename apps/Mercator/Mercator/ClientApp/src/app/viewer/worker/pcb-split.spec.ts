@@ -1,4 +1,4 @@
-import { ON_NO_BOARD } from '@mintplayer/mercator-cad';
+import { ON_NO_BOARD, PcbPowerStyle } from '@mintplayer/mercator-cad';
 import type { SplitAnswer } from '@mintplayer/mercator-snap';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PcbSplitAsk, PcbSplitFacts } from '../annotate/annotation.protocol';
@@ -92,6 +92,19 @@ describe('an accepted proposal', () => {
     // Nothing the check would name: no net goes across by itself, and every symbol parts what it says it parts.
     const codes = (await pcbCheck(open.host)).map(({ code }) => code);
     for (const code of ['netAcrossBoards', 'boardSymbolOpen', 'connectorMissing', 'connectionFull']) expect(codes).not.toContain(code);
+  });
+
+  it.each([
+    ['a supply', PcbPowerStyle.Bar, false],
+    ['the ground', PcbPowerStyle.Ground, true],
+  ])('keeps the glyph of %s that it cuts, so a supply never becomes ground', async (_what, style, ground) => {
+    const open = new OpenDesign(NAMED);
+    await open.makePorts('SIG', style);
+    await open.boards({ do: 'split', ...accepted((await propose(open))!) });
+    const ports = await open.ports();
+    expect(new Set(ports.map(({ name }) => name))).toEqual(new Set(['SIG', 'SIG_2']));
+    // Two on the resistors, and two at the symbol that joins the boards.
+    expect(ports.map((port) => [port.style, port.ground])).toEqual(Array.from({ length: 4 }, () => [style, ground]));
   });
 
   it('has the edges that the proposal said', async () => {
