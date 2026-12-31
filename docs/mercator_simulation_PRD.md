@@ -11,8 +11,8 @@ scope (PCB §1 and §6, on the owner's word of 2026-12-16; MB §9). The owner's 
 - **Every question is answered** (grill, 2026-12-30, §5).
 - **P1, the engine, is merged** (#966, 2026-12-31). §8.1 says what it is; **P2, the analogue parts, is merged too** (#967, 2026-12-31, §8.2).
 - **P3, the simulation, is merged and live** (#964, 2026-12-31, §8.3): it runs on mercator.mintplayer.com.
-- **What is open:** the owner's second look on their phone (S8), the makers' answers (D35), and the comparison with Multisim, which the owner wants later (§8, "Later").
-- The spikes of before P1 are run (§6.1): S2, S4, S5, S6 and S9 passed, S1 and S3 passed for what they covered, **S10 missed its target**. S8 needs the owner's phone.
+- **What is open:** the makers' answers (D35), and the comparison with Multisim, which the owner wants later (§8, "Later").
+- The spikes of before P1 are run (§6.1): S2, S4, S5, S6 and S9 passed, S1 and S3 passed for what they covered, **S10 missed its target**. S8 was done on the owner's phone, after P3.
 - **The order was:** P1 the engine, P2 the analogue parts, then P3, the whole simulation in Mercator in **one** pull request (#964).
 - **The one result to know:** we can write the engine ourselves. A test solver of 160 lines gave ngspice's answers within 0.1 % on three circuits, took a changed part while
   running, and was faster on small circuits (§2.3, E14 to E16).
@@ -585,11 +585,11 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
 - [x] Research by three agents, and the experiments of §2.3 (2026-12-30).
 - [x] This file.
 - [x] The owner's answers of 2026-12-30, in §4 and §5. The test solver (E14 to E16).
-- [ ] The spikes, before P1:
+- [x] The spikes, before P1:
   - [x] S2, our own engine. [x] S4, the families of parts.
   - [x] S5, vendors' models. [x] S10, datasheets (target missed). [x] S9, digital. [x] S6, the oscilloscope.
   - [x] S3, the instrument: model and files. [x] S1, from sheet to answer: one design of three. What they did not cover is P3's first step.
-  - [ ] S8, the phone. The owner tried it on 2026-12-31: an oscilloscope's window could not be opened with a finger. That is fixed (D36) and live since the same day (#969), and the owner tried it again in their Android browser: "It works perfectly fine now". Not reported yet: speed and battery over 10 minutes, and how well the signal reads.
+  - [x] S8, the phone. The owner tried it on 2026-12-31: an oscilloscope's window could not be opened with a finger. That is fixed (D36) and live since the same day (#969), and the owner tried it again in their Android browser: "It works perfectly fine now". With that the owner called the test finished (2027-01-01). Speed and battery over 10 minutes were not measured: what turns out slow or hard to read is an ordinary bug.
 - [x] P1, the engine (#966, merged 2026-12-31):
   - [x] What S2 left: Gear's method, a sparse way to choose the order, charge inside the parts, and a run in .NET.
   - [x] What S5 and S10 found (D28): the check on currents, limiting for switches, a start that finds the LM358's resting point, the TPS54331. [x] What S9 found: digital events without an analogue step.
