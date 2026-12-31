@@ -28,8 +28,8 @@ describe('the models a part can get (simulation PRD D16)', () => {
     expect([over.labels, on(over.pins)]).toEqual([['common', 'contact1', 'contact2'], 'a=1 com=2 b=3']);
   });
 
-  it('all have a name for each of their nodes', () => {
-    for (const { part: name, nodes, labels } of modelChoices(...mosfet)) expect([name, labels.length, labels.includes('')]).toEqual([name, nodes.length, false]);
+  it('all have a name for each of their nodes, but for the pins that the user sets: theirs are the numbers', () => {
+    for (const { part: name, nodes, labels } of modelChoices(...mosfet).filter((choice) => choice.part !== 'pins')) expect([name, labels.length, labels.includes('')]).toEqual([name, nodes.length, false]);
   });
 });
 

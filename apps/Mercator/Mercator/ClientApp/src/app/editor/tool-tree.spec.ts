@@ -44,6 +44,7 @@ describe('what a bar draws', () => {
       '<app.toolGroupNavigate>',
       '<app.toolGroupPcb>',
       '<app.toolGroupPcbPlace>',
+      '<app.toolGroupPcbSimulation>',
       '<app.toolGroupPcbBoard>',
       '<app.toolGroupPcbCopper>',
       '<app.toolGroupPcbCheck>',
@@ -58,7 +59,7 @@ describe('what a bar draws', () => {
       '<app.windowOrganise>',
       '<app.windowCoordinateSystems>',
     ]);
-    const draw = groups[7].buttons.map((button) => button.command);
+    const draw = groups[8].buttons.map((button) => button.command);
     expect(draw.slice(0, 4)).toEqual(['line', 'polyline', 'xline', 'parallel']);
     expect(draw.at(-1)).toBe('text');
     expect(groups[1].buttons).toEqual([]);
@@ -70,7 +71,7 @@ describe('what a bar draws', () => {
   });
 
   it('gives a flyout its buttons, and the command of the first one that shows (command UI PRD D9)', () => {
-    const [, , , , circle] = barGroups(windowOf(ALL, 'draw'), t, (command) => command !== 'circle')[7].buttons;
+    const [, , , , circle] = barGroups(windowOf(ALL, 'draw'), t, (command) => command !== 'circle')[8].buttons;
     expect(circle.command).toBe('circle2p');
     expect(circle.flyout!.map((button) => button.command)).toEqual(['circle2p', 'circle3p', 'circleTtr', 'circleTtt']);
   });
@@ -182,10 +183,10 @@ describe('withBarChange', () => {
     expect(list(named).groups.at(-1)!.node).toEqual({ id: 'u-1', data: { name: 'Daily' }, children: [] });
     expect(diffTree(ALL, named)).toEqual([{ op: 'place', id: 'u-1', parent: 'draw', after: 'ucs/main', before: 'draw/circles', data: { name: 'Daily' } }]);
 
-    const other = apply(named, (groups) => ({ type: 'group-rename', item: groups[7], label: 'Straight ones' }));
+    const other = apply(named, (groups) => ({ type: 'group-rename', item: groups[8], label: 'Straight ones' }));
     expect(diffTree(ALL, other)).toContainEqual({ op: 'set', id: 'draw/lines', data: { name: 'Straight ones' } });
     // Its own title again is no change.
-    const back = apply(other, (groups) => ({ type: 'group-rename', item: groups[7], label: '<app.draw>' }));
+    const back = apply(other, (groups) => ({ type: 'group-rename', item: groups[8], label: '<app.draw>' }));
     expect(diffTree(ALL, back).filter((change) => change.op === 'set')).toEqual([]);
 
     const moved = apply(back, (groups) => ({ type: 'move', kind: 'group', item: groups.at(-1)!, from: { list: groups, index: groups.length - 1 }, to: { list: groups, index: 0 } }));

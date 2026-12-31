@@ -259,21 +259,21 @@ Three pieces with a narrow edge between them:
 - **D35 (owner, 2026-12-30, grill Q5: "Yes, I follow your suggestion. Clearly indicate that the component is parameterized and not driven by the spice model (yet)"): where a model
   comes from, and that the user sees it.**
   - **A maker's own model** is included only when the maker's terms allow it. Each has its terms read and noted, with the date, before it goes in. No terms found means no.
-    - **The terms, read on 2026-12-31** by an agent, on public pages. "Search" means that only a search engine's summary was seen, because the page refused or timed out.
+    - **The terms, read on 2026-12-31** on the makers' own pages, and where to ask for permission.
 
-      | Maker | May we include its models? | Seen |
+      | Maker | May we include its models? | Where to ask |
       |---|---|---|
-      | Analog Devices (with Linear Technology) | Probably yes: "You may include copies of Analog Devices' SPICE models with any software you sell or distribute". Not sold on their own, not those of third parties. That a web application counts is our reading | Search |
-      | Texas Instruments | Only with written permission | Website terms read; the models' own licence not |
-      | onsemi | Only with written permission | Website terms read |
-      | Infineon | Only with written permission: "not disclose it to any third party unless otherwise agreed in writing" | Header of one model, on another site |
-      | STMicroelectronics | Only with written permission | Search |
-      | Nexperia | No | Search |
-      | Vishay | Only with written permission | Read (07/2025) |
-      | Microchip | The terms say nothing, so no | Header of one model, on another site |
-      | Diodes Incorporated | Only with written permission | Search |
+      | Analog Devices (with Linear Technology) | Probably yes: "You may include copies of Analog Devices' SPICE models with any software you sell or distribute". Unchanged but for comments and names; not those of third parties, which its library has too. That a web application counts is our reading | Not needed (analog.com/en/license/spice-models.html) |
+      | Texas Instruments | Only with written permission; no licence of the models themselves was found | copyrightcounsel@list.ti.com |
+      | onsemi | Only with written permission | No address published; the form "Website feedback" needs no account |
+      | Infineon | Unmodified and non-commercial by the website's terms, but a model's own header asks for a written agreement (seen on another site) | support@infineon.com, general |
+      | STMicroelectronics | Only with written permission | support.policies@st.com |
+      | Nexperia | Only with written consent | info@nexperia.com, general |
+      | Vishay | Only with written permission. Its site also forbids downloading by a script | privacy@vishay.com, for questions about its terms |
+      | Microchip | Only with written permission (copyright page, seen in a search result) | legal.department@microchip.com, with its form |
+      | Diodes Incorporated | Only with written permission; a model's header allows copies for research and design only | legal@diodes.com |
 
-      So no maker's model is included. Before one of Analog Devices goes in, somebody reads its terms on the page itself.
+      So no maker's model is included yet. Those that Analog Devices made itself may be, by its licence.
   - **For the other parts, our own model** with the values of the datasheet, the datasheet named (as for footprints, PCB D7).
   - **Every simulated part says which it is,** in its properties, in the parts picker and in the list before a run:
 

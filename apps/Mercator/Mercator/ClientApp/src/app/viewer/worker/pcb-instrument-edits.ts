@@ -20,6 +20,12 @@ export async function instrumentNames(host: StylesHost): Promise<Map<string, str
   return names;
 }
 
+/** The sheet an instrument stands on; null for one that is not there. Its window stays open while another sheet, or a board, is in front. */
+export async function sheetOfInstrument(host: StylesHost, handle: string): Promise<string | null> {
+  for (const owner of host.view.sheetOwners) if ((await sheetItems(host, owner)).get(handle)?.entity instanceof PcbInstrument) return owner;
+  return null;
+}
+
 /**
  * A new instrument gets the next free name of its kind, however it came: drawn, copied, pasted or in an array. One that comes with a name that is free,
  * as after a cut, keeps it.

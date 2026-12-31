@@ -69,7 +69,8 @@ public class MercatorPcbSimulationTests : MercatorBrowserTest
         await window.Locator("[data-simulation-run]").ClickAsync();
         await Pw.Expect(window).ToHaveAttributeAsync("data-simulation-phase", "running", new() { Timeout = Timeout });
         var nets = window.Locator("[data-simulation-nets]");
-        await window.Locator("details", new() { Has = nets }).Locator("summary").ClickAsync();
+        // `Has` looks inside the details, so its locator starts at the page and not at the window.
+        await window.Locator("details", new() { Has = page.Locator("[data-simulation-nets]") }).Locator("summary").ClickAsync();
         await Pw.Expect(nets.Locator("[data-simulation-net='A'] td")).ToHaveTextAsync("1.667 V", new() { Timeout = Timeout });
 
         // D36, D4: each instrument in a window of its own, the meter's with its reading and a function that is fixed now.

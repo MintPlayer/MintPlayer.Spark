@@ -38,7 +38,7 @@ it('has each logic part under its own name, with a pin number for every node of 
 it('takes the numbers of the case where the pins have no names, each unit with the supply', () => {
   const proposal = propose('74HC00', 'U', '', pins('1 2 3 4 5 6 7 8 9 10 11 12 13 14'));
   expect([proposal.kind, proposal.part]).toEqual([ModelKind.Part, '74HC00']);
-  expect(said(proposal.nodes.filter(({ unit }) => unit === 2))).toBe('2a=9 2b=10 2y=8 2vcc=14 2gnd=7');
+  expect(said(proposal.nodes.filter(({ unit }) => unit === 2))).toBe('2a=9 2b=10 2y=8 2gnd=7 2vcc=14');
 });
 
 it('takes the names where there are no numbers', () => {

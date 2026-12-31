@@ -447,8 +447,10 @@ const withWindows = (layout: DockLayoutSnapshot, panes: readonly string[], dock:
  * the window.
  */
 export function withToolPaneShown(layout: DockLayoutSnapshot, pane: string, dock: ToolDock): DockLayoutSnapshot {
-  // Shown after it opens too: a window that floats would open behind the one that was used last.
-  return showDockPane(dockOpenPanes(layout).includes(pane) ? layout : withToolPane(layout, pane, dock), pane, dock.options);
+  if (dockOpenPanes(layout).includes(pane)) return showDockPane(layout, pane, dock.options);
+  const opened = withToolPane(layout, pane, dock);
+  // One that floats would open behind the window that was used last.
+  return dockOpenPanes({ root: null, floating: opened.floating }).includes(pane) ? showDockPane(opened, pane, dock.options) : opened;
 }
 
 /**
