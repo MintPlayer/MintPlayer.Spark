@@ -558,13 +558,13 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
   - [ ] S8, the phone.
 - [ ] P1, the engine:
   - [x] What S2 left: Gear's method, a sparse way to choose the order, charge inside the parts, and a run in .NET.
-  - [ ] What S5, S9 and S10 found (D28): the check on currents, limiting for switches, a start that finds the LM358's resting point, digital events without an analogue step. The TPS54331 as a hard case.
-  - [ ] A better rule for a power MOSFET's gate charge.
+  - [x] What S5 and S10 found (D28): the check on currents, limiting for switches, a start that finds the LM358's resting point, the TPS54331. [ ] What S9 found: digital events without an analogue step.
+  - [x] A better rule for a power MOSFET's gate charge.
   - [ ] What a new npm and NuGet package needs for its first publication from this repository.
   - [x] The parts of D28, compared with theory and ngspice (§8.1). [ ] Those comparisons as tests, with ngspice's answers recorded as data.
   - [x] AC and DC sweep.
-  - [ ] The value parser (D21) and the SPICE reader; S5.
-  - [ ] The generic models (D19).
+  - [x] The value parser (D21) and the SPICE reader; S5.
+  - [x] The generic models (D19).
 - [ ] P2, the analogue parts:
   - [ ] `SheetLabel` keeps the power port's style (D22).
   - [ ] `PcbSimulation` on the component, the library's `PcbComponent`, the packs, and the migration.
@@ -583,6 +583,9 @@ Branch `feat/circuit-engine`, from master, in the working copy `C:\Repos\a\MintP
 - **The reader** (`libs/circuits/spice`, `@mintplayer/circuit-spice` and `MintPlayer.Circuits.Spice`) is written (D20, D26), with the value parser of D21 (`values`). Modules: `problems`, `values`,
   `expressions`, `library` (the text taken apart), `frames` (sub-circuits in one another), `elements`, `circuit`. `circuit.problems` names what it could not make, as a kind and a subject without a
   sentence: Mercator says it in its own languages. A line that is named there is not in the circuit.
+- **The models** (`libs/circuits/models`, `@mintplayer/circuit-models` and `MintPlayer.Circuits.Models`) are written (D19, D35): 17 parts with their datasheet's numbers and link, and 18 generic ones,
+  among them the 555, relay, transformer and potentiometer. A rule for each kind of part (`sheets`) turns numbers into a SPICE sub-circuit, so a user can read what is simulated; `catalog` lists the
+  parts. A part names the figures of its sheet that it does not give (`misses`).
 - **A circuit starts in one of three ways,** and `Engine.start` says which: at rest; at rest after its supplies were switched on (the LM358); or from nothing with the power going on, when it never rests
   (a switching regulator with its clock). The app must show the last one, because its first microseconds are a start and not a steady state.
 - **Choices made on the way:**
@@ -601,14 +604,19 @@ Branch `feat/circuit-engine`, from master, in the working copy `C:\Repos\a\MintP
   | The ten hard circuits of S2 | before the rewrite | the same answers |
 
   In .NET it compiles, the README's examples give the right answer, and the OPA2134's model gives the same as in TypeScript. The shared tests are to prove the rest.
-- **S5's twenty makers' models on the new packages: 18 right** (S5: 17, and the LM358 after a wrong start). The LM358 rests properly in 0.24 s. The LM2596 takes 14 s for its 3 ms, half of what it took.
-  Not right: the FQD30N06 (BSIM, refused by name) and the TPS54331, which gets stuck at 28 µs, sooner than in S5 (161 µs).
-- **`.ic` is refused by name,** as D26 has it, and two of the regulators use it to set a latch. The LM2596 is right without it. Whether the TPS54331 needs it is not known yet.
+- **S5's twenty makers' models on the new packages: 19 right** (S5: 17). The last one is the FQD30N06, which is BSIM and refused by name. The LM358 rests properly in 0.2 s. The LM2596 takes 14 to 17 s for
+  its 3 ms, about half of what it took. The TPS54331 gives 3.316 V after 48 s of work. It got stuck because the engine wanted a current more exactly than rounding allows beside a large
+  capacitor's in a step of 10⁻¹⁴ s.
+- **S10's numbers on the new models: 38 of 41 held-back figures right** (S10: 35 of 44; three of those now go into the models). The IRF540's gate charge is 57 nC (it was 96; at most 72) and its turn-off
+  delay 53 ns (53), because the gate layer now stops at the oxide's capacitance as in LTspice's VDMOS. Its rise and fall stay wrong (18 and 19 ns for 44 and 43), and the TC4427's rise is 16.9 ns for 19. Where a
+  sheet gives only the most gate charge, 0.7 of it counts as usual. That is an assumption, not a figure of the sheet.
+- **C# and JavaScript make the same models:** all 581 numbers of the 35 parts agree to 14 digits.
+- **`.ic` is refused by name,** as D26 has it, and two of the regulators use it to set a latch. Both are right without it.
 - **Texts that mean harm** (a hundred thousand brackets, functions or sub-circuits that double forty times) end within 0.3 s at a limit.
 - **Next, in this order:**
   1. ~~The SPICE reader, and the value parser of D21.~~ Done 2026-12-31.
-  2. The models (`libs/circuits/models`, D19) with S10's numbers, and a better rule for a power MOSFET's gate charge.
-  3. S10's 58 V case on the new engine, and what stops the TPS54331.
+  2. ~~The models, and a better rule for a power MOSFET's gate charge.~~ Done 2026-12-31.
+  3. ~~S10's 58 V case on the new engine (right: 0.6 V), and what stopped the TPS54331.~~ Done 2026-12-31.
   4. The tests in both languages on shared data, the registration in the workspace and the publishing. Then push and open the pull request.
 - **Beside it:** the other six Polyglot projects of the repository are still on 0.12.0. Moving them is a pull request of its own.
 - **The flowchart editor of D34 is released:** `@mintplayer/ng-bootstrap/flowchart` in 22.45.0 (its #187). By its types it has what D34 needs: kinds of our own, marks for the active block and for
@@ -649,4 +657,4 @@ Branch `feat/circuit-engine`, from master, in the working copy `C:\Repos\a\MintP
 - **2026-12-30, the spikes:** S5, S10, S9, S3, S1 and S6 run and recorded (§6.1). Models from datasheets missed their target, and power MOSFETs are why. Their test found that the engine of S2 could call a
   wrong resting point settled; its ten hard circuits agreed with ngspice, so they had not shown it. The owner asked for the datasheet's link beside a model's origin (D35).
 - **2026-12-31:** P1 under way (§8.1). Polyglot can now build libraries on each other, so the three packages of D29 need no copies.
-  The reader of SPICE models and values is written, and gives 18 of S5's 20 models right.
+  The reader of SPICE models and values is written, and gives 19 of S5's 20 models right. The models package is written too.
