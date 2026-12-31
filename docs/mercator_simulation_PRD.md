@@ -558,7 +558,7 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
   - [ ] S8, the phone.
 - [ ] P1, the engine:
   - [x] What S2 left: Gear's method, a sparse way to choose the order, charge inside the parts, and a run in .NET.
-  - [x] What S5 and S10 found (D28): the check on currents, limiting for switches, a start that finds the LM358's resting point, the TPS54331. [ ] What S9 found: digital events without an analogue step.
+  - [x] What S5 and S10 found (D28): the check on currents, limiting for switches, a start that finds the LM358's resting point, the TPS54331. [x] What S9 found: digital events without an analogue step.
   - [x] A better rule for a power MOSFET's gate charge.
   - [ ] What a new npm and NuGet package needs for its first publication from this repository.
   - [x] The parts of D28, compared with theory and ngspice (§8.1). [ ] Those comparisons as tests, with ngspice's answers recorded as data.
@@ -579,7 +579,9 @@ Branch `feat/circuit-engine`, from master, in the working copy `C:\Repos\a\MintP
 
 - **The solver** (`libs/circuits/solver`, `@mintplayer/circuit-solver` and `MintPlayer.Circuits`) is a Polyglot library since 0.13.3 (Polyglot #129 to #131, #132): another `.pg` package imports its
   classes by name and gets no copy. It has every analogue part and analysis of D28. Modules: `arrays`, `matrix`, `engine`, `passive`, `waves`, `sources`, `formulas`, `links` (switch, delay line),
-  `semiconductors`, `fets`, `sweeps`. All its JavaScript is 19 kB with gzip.
+  `semiconductors`, `fets`, `sweeps`, `logic`. The JavaScript of all three packages is 47 kB with gzip (D30: at most 150).
+- **Logic** (`logic`): gates and flip-flops change at events beside the analogue engine. An input pin reads its node through two thresholds; an output drives it from the chip's own supply, and drives
+  nothing without one. An event that reaches no pin costs no analogue step. An RC clock gives 1700.7 Hz (theory 1700.8); a thousand inverters make two million events in 0.35 s.
 - **The reader** (`libs/circuits/spice`, `@mintplayer/circuit-spice` and `MintPlayer.Circuits.Spice`) is written (D20, D26), with the value parser of D21 (`values`). Modules: `problems`, `values`,
   `expressions`, `library` (the text taken apart), `frames` (sub-circuits in one another), `elements`, `circuit`. `circuit.problems` names what it could not make, as a kind and a subject without a
   sentence: Mercator says it in its own languages. A line that is named there is not in the circuit.
@@ -617,7 +619,15 @@ Branch `feat/circuit-engine`, from master, in the working copy `C:\Repos\a\MintP
   1. ~~The SPICE reader, and the value parser of D21.~~ Done 2026-12-31.
   2. ~~The models, and a better rule for a power MOSFET's gate charge.~~ Done 2026-12-31.
   3. ~~S10's 58 V case on the new engine (right: 0.6 V), and what stopped the TPS54331.~~ Done 2026-12-31.
-  4. The tests in both languages on shared data, the registration in the workspace and the publishing. Then push and open the pull request.
+  4. ~~The tests in both languages on shared data, the registration in the workspace and the publishing.~~ Written 2026-12-31. The tests compile, but have not run on the owner's machine: the pull
+     request's checks run them. Then push and open the pull request.
+- **The shared data** is in `libs/circuits/fixtures`: `circuits.json` (26 circuits; `record.mjs` works out the theory and records ngspice), `parts.json` (67 figures of the 35 parts) and `texts.json` (values,
+  formulas, refusals). A script of its own compared the TypeScript with all of it: 246 numbers, all within their range.
+- **The LM393B's 300 ns** is what its falling output gives, and that went into the model. Its rising output takes 268 ns. Our notes on the sheet name one figure and no edge.
+- **Before P1 is merged, by the owner:** merging releases the packages by itself, and both registries refuse a new name.
+  1. npm offers a trusted publisher only for a package that exists. So the three npm packages are published once by hand, and each then gets a trusted publisher that names this repository and
+     `dotnet-build-master.yml`.
+  2. The policy on nuget.org gets the pattern `MintPlayer.Circuits*`. Its form does not show the patterns that are there: all of them are entered again.
 - **Beside it:** the other six Polyglot projects of the repository are still on 0.12.0. Moving them is a pull request of its own.
 - **The flowchart editor of D34 is released:** `@mintplayer/ng-bootstrap/flowchart` in 22.45.0 (its #187). By its types it has what D34 needs: kinds of our own, marks for the active block and for
   mistakes, view-only, undo, loops, rules for connections, and a document that is plain JSON. It has not been tried in Mercator.
