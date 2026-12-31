@@ -135,14 +135,23 @@
         @for (row of marks(); track row.mark.id) {
           <li class="item">
             <span class="swatch" [attr.data-slot]="row.slot % 8" aria-hidden="true"></span>
-            <span class="text" [attr.data-simulation-mark]="row.mark.name"><strong>{{ row.mark.name }}</strong> {{ row.text }} @if (row.at !== '') {<span class="note">({{ pointedTime() }}: {{ row.at }})</span>}</span>
+            <span class="text" [attr.data-simulation-mark]="row.mark.name"><strong>{{ row.mark.name }}</strong> {{ row.text }} @if (row.at !== '') {<span class="note">({{ pointedTime() }}: {{ row.at }})</span>} @if (row.cursors !== '') {<span class="note">{{ row.cursors }}</span>}</span>
             <button type="button" [color]="colors.secondary" [title]="t('app.simUnmark', row.mark.name)" (click)="run.unmark(row.mark.id)">×</button>
           </li>
         }
       </ul>
       @for (picture of traces(); track picture.unit) {
-        <app-simulation-plot [scene]="picture.scene" [label]="'app.simMeasuredList' | t" (columns)="columns.set($event)" (pointed)="pointed($event.at)" />
+        <app-simulation-plot [scene]="picture.scene" [label]="'app.simMeasuredList' | t" (columns)="columns.set($event)" (pointed)="pointed($event.at)" (dragged)="dragged($event, picture)" />
+        @if (picture.read !== '') {
+          <p class="note" [attr.data-simulation-heights]="picture.unit">{{ picture.read }}</p>
+        }
       }
+      <div class="row-of">
+        <button type="button" [color]="colors.secondary" [attr.aria-pressed]="across() !== null" (click)="toggleCursors()" data-simulation-cursors>{{ 'app.simCursors' | t }}</button>
+        @if (between(); as text) {
+          <span class="note" data-simulation-between>{{ text }}</span>
+        }
+      </div>
       <div class="fields">
         <label>
           {{ 'app.simSpan' | t }}

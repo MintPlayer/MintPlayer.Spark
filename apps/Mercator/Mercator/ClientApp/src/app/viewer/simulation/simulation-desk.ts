@@ -349,14 +349,15 @@ export class SimulationDesk {
     return circuit;
   }
 
-  /** One of an instrument's settings, as an edit with an undo step (D8). */
-  setInstrument(handle: string, settings: Readonly<Record<string, string>>, designator?: string): void {
+  /** One of an instrument's settings, as an edit with an undo step (D8). False when the drawing can't be edited. */
+  setInstrument(handle: string, settings: Readonly<Record<string, string>>, designator?: string): boolean {
     if (!this.host.editing()) {
       this.host.say('pcbLibraryNotEditing');
-      return;
+      return false;
     }
     const op = { op: 'instrument', settings: Object.entries(settings).map(([name, value]) => ({ name, value })), ...(designator === undefined ? {} : { designator }) } as const;
     this.host.modify('pcbInstrumentSettings', [{ handle, cell: null }], { kind: 'pcb', op });
+    return true;
   }
 
   setPart(part: number, settings: Readonly<Record<string, string>>): void {

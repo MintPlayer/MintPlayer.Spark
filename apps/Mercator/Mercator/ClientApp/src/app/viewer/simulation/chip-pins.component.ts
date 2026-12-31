@@ -94,7 +94,7 @@ export class ChipPinsComponent {
   }
 
   protected labelOf(number: string, name: string): string {
-    return name === '' || name === '~' ? number : `${number} (${name})`;
+    return name === '' || name === '~' || name === number ? number : `${number} (${name})`;
   }
 
   protected turnTitle(pin: string, key: string): string {

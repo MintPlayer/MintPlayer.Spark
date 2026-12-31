@@ -350,12 +350,17 @@ function placeOf(layout: DockLayoutSnapshot, pane: string, dock: ToolDock): Dock
     return { kind: 'floating', bounds: { left: Math.max(MARGIN, right - size.width), top: Math.max(TOP, height - BOTTOM - size.height), ...size } };
   }
   if (pane === SIMULATION_PANE || isInstrumentPane(pane)) {
-    // Narrow, so that the circuit stays in sight; the next one stands at its left, and when the room is full a caption lower.
+    // Narrow, so that the circuit stays in sight. The Simulation window stands at the right, and no instrument over it, for it has the buttons to run
+    // and stop; the instruments stand at its left, and when the room is full a caption lower.
     const size = { width: Math.min(SIMULATION_WINDOW.width, width - 2 * MARGIN), height: Math.min(SIMULATION_WINDOW.height, Math.max(LIST_LEAST, height - TOP - BOTTOM)) };
-    const before = dockOpenPanes(layout).filter((other) => other === SIMULATION_PANE || isInstrumentPane(other)).length;
+    const open = dockOpenPanes(layout);
     const across = Math.max(1, Math.floor((right - left) / (size.width + MARGIN)));
-    const step = Math.floor(before / across) * (CAPTION + MARGIN);
-    return { kind: 'floating', bounds: { left: Math.max(MARGIN, right - size.width - (before % across) * (size.width + MARGIN) - step), top: Math.max(MARGIN, Math.min(TOP + step, height - BOTTOM - size.height)), ...size } };
+    const beside = pane !== SIMULATION_PANE && open.includes(SIMULATION_PANE) ? 1 : 0;
+    // With room for one, it stands over the Simulation window, a caption lower.
+    const kept = across > 1 ? beside : 0;
+    const before = pane === SIMULATION_PANE ? 0 : open.filter(isInstrumentPane).length + beside - kept;
+    const step = Math.floor(before / (across - kept)) * (CAPTION + MARGIN);
+    return { kind: 'floating', bounds: { left: Math.max(MARGIN, right - size.width - (kept + (before % (across - kept))) * (size.width + MARGIN) - step), top: Math.max(MARGIN, Math.min(TOP + step, height - BOTTOM - size.height)), ...size } };
   }
   if (isListPane(pane)) {
     const size = { width: Math.min(LIST_WINDOW.width, width - 2 * MARGIN), height: Math.min(LIST_WINDOW.height, Math.max(LIST_LEAST, height - TOP - BOTTOM)) };

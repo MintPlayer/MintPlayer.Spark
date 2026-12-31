@@ -14,7 +14,8 @@ import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { amount, knobSteps } from './amounts';
 import { ChipPinsComponent } from './chip-pins.component';
 import type { CircuitProblem, ProblemAction } from './circuit-problems';
-import { SimulationPlotComponent, type PlotScene, type PlotTick } from './plot.component';
+import { SimulationPlotComponent, type PlotDrag, type PlotScene, type PlotTick } from './plot.component';
+import { cursorHandles, type PlotHandle } from './plot-handles';
 import type { SimulationDesk } from './simulation-desk';
 import { netsInUse, type SimulatedPart } from './simulation-input';
 import type { Curves } from './simulation.protocol';
@@ -142,35 +143,64 @@ export class SimulationPanelComponent {
     const desk = this.desk();
     const of = desk.marks().map((mark) => mark.of);
     if (of.length === 0) return;
-    desk.watch(PANE, { ask: 'traces', of, columns: this.columns(), span: desk.span(), back: desk.back(), marks: this.pointer() === null ? [] : [this.pointer()!] });
+    desk.watch(PANE, { ask: 'traces', of, columns: this.columns(), span: desk.span(), back: desk.back(), marks: [...(this.pointer() === null ? [] : [this.pointer()!]), ...(this.across() ?? [])] });
     onCleanup(() => desk.watch(PANE, null));
   });
   protected pointed(at: number | null): void {
     this.pointer.set(at);
   }
+  /** Two moments to read, from 0 to 1; null for none. */
+  protected readonly across = signal<readonly [number, number] | null>(null);
+  /** The level cursors of each unit's picture, as values: its scale follows the traces. */
+  private readonly heights = signal<Readonly<Record<string, readonly [number, number]>>>({});
+  protected toggleCursors(): void {
+    this.heights.set({});
+    this.across.update((own) => (own === null ? [0.3, 0.7] : null));
+  }
+  protected dragged({ id, at }: PlotDrag, { unit, bottom, top, up }: { readonly unit: string; readonly bottom: number; readonly top: number; readonly up: readonly [number, number] }): void {
+    const own = this.across();
+    if (own === null || at === null) return;
+    const moved = (pair: readonly [number, number], value: number): readonly [number, number] => (id.endsWith('1') ? [value, pair[1]] : [pair[0], value]);
+    if (id.startsWith('x')) this.across.set(moved(own, at));
+    else this.heights.update((heights) => ({ ...heights, [unit]: moved(up, bottom + at * (top - bottom)) }));
+  }
+  protected readonly between = computed(() => {
+    const [answer, own] = [this.answer(), this.across()];
+    if (answer === null || own === null) return null;
+    const span = Math.abs(own[1] - own[0]) * (answer.to - answer.from);
+    return span <= 0 ? null : `Δt ${this.amount(span, 's')}, 1/Δt ${this.amount(1 / span, 'Hz')}`;
+  });
   protected readonly marks = computed(() => {
     const answer = this.answer();
     return this.desk().marks().map((mark, i) => {
       const trace = answer?.traces[i];
-      return { mark, slot: i, text: trace === undefined ? '…' : markText(trace.measured, mark.unit, this.lang.language()), at: trace?.marks[0] === undefined ? '' : this.amount(trace.marks[0], mark.unit) };
+      return { mark, slot: i, text: trace === undefined ? '…' : markText(trace.measured, mark.unit, this.lang.language()), at: this.pointer() === null || trace?.marks[0] === undefined ? '' : this.amount(trace.marks[0], mark.unit), cursors: this.across() === null || trace === undefined ? '' : trace.marks.slice(-2).map((value, k) => `X${k + 1} ${this.amount(value, mark.unit)}`).join(', ') };
     });
   });
   protected readonly pointedTime = computed(() => {
     const [answer, at] = [this.answer(), this.pointer()];
-    return answer === null || at === null ? '' : this.amount(answer.from + at * (answer.to - answer.from), 's');
+    return answer === null || at === null ? '' : this.amount(at * (answer.to - answer.from), 's');
   });
   /** Volts and amperes each have a picture of their own. */
-  protected readonly traces = computed<readonly { readonly unit: string; readonly scene: PlotScene }[]>(() => {
+  protected readonly traces = computed(() => {
     const answer = this.answer();
     if (answer === null) return [];
-    const across = Array.from({ length: 6 }, (_, i): PlotTick => ({ at: i / 5, text: this.amount(answer.from + ((answer.to - answer.from) * i) / 5, 's', 3) }));
+    // Counted from the left, as a scope does: ten seconds into a run every moment of ten milliseconds is "10.5 s".
+    const across = Array.from({ length: 6 }, (_, i): PlotTick => ({ at: i / 5, text: this.amount(((answer.to - answer.from) * i) / 5, 's', 3) }));
     const marks = this.desk().marks();
     return (['V', 'A'] as const).flatMap((unit) => {
       const own = answer.traces.flatMap((trace, i) => (marks[i]?.unit === unit ? [{ trace, slot: i }] : []));
       if (own.length === 0) return [];
       const [bottom, top] = roomFor(Math.min(...own.map(({ trace }) => trace.measured.low)), Math.max(...own.map(({ trace }) => trace.measured.high)));
       const up = Array.from({ length: 5 }, (_, i): PlotTick => ({ at: i / 4, text: this.amount(bottom + ((top - bottom) * i) / 4, unit, 3) }));
-      return [{ unit, scene: { across, up, bands: own.map(({ trace, slot }) => ({ slot, low: trace.low, high: trace.high, bottom, top })), lines: [], marks: this.pointer() === null ? [] : [this.pointer()!] } }];
+      const cursors = this.across();
+      const heights: readonly [number, number] = this.heights()[unit] ?? [bottom + 0.75 * (top - bottom), bottom + 0.25 * (top - bottom)];
+      const share = (value: number): number => (value - bottom) / (top - bottom);
+      const handles: PlotHandle[] =
+        cursors === null ? [] : cursorHandles(cursors, [share(heights[0]), share(heights[1])], null, (at) => this.amount(at * (answer.to - answer.from), 's'), (at) => this.amount(bottom + at * (top - bottom), unit));
+      const scene: PlotScene = { across, up, bands: own.map(({ trace, slot }) => ({ slot, low: trace.low, high: trace.high, bottom, top })), lines: [], marks: this.pointer() === null ? [] : [this.pointer()!], handles };
+      const read = cursors === null ? '' : `Y1 ${this.amount(heights[0], unit)}, Y2 ${this.amount(heights[1], unit)}, Δ${unit === 'A' ? 'I' : 'V'} ${this.amount(Math.abs(heights[0] - heights[1]), unit)}`;
+      return [{ unit, scene, bottom, top, up: heights, read }];
     });
   });
   protected spanText(): string {

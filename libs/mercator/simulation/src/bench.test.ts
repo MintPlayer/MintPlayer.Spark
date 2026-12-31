@@ -66,6 +66,22 @@ describe('a circuit that runs (simulation PRD D9 to D14)', () => {
     expect(bench.recorder.at(volt, 1e-3)).toBeCloseTo(5, 3);
   });
 
+  it('turns a potentiometer', () => {
+    const slider = part(1, ModelKind.Part, '10k', [['a', 1], ['w', 2], ['b', GND]], 'generic potentiometer');
+    const bench = new Bench(plan(3, [slider, part(2, R, '10k', [['a', 2], ['b', GND]])], [supply()]), 5000);
+    const volt = bench.gauge(GaugeKind.Volt, 2, -1);
+    bench.start(false);
+    // Half of it stands beside the 10k that it feeds.
+    expect(bench.recorder.at(volt, 0)).toBeCloseTo(2, 5);
+    const at = [0, 0.25, 1].map((position, i) => {
+      expect(bench.operate(1, position)).toBe(true);
+      until(bench, (i + 1) * 1e-3);
+      return bench.recorder.at(volt, (i + 1) * 1e-3);
+    });
+    // A quarter down: 7.5k beside 10k, under 2.5k.
+    expect(at).toEqual([expect.closeTo(5, 3), expect.closeTo(60 / 19, 3), expect.closeTo(0, 3)]);
+  });
+
   it('measures a sine over whole cycles', () => {
     const bench = new Bench(plan(3, rc(), [generator('159.1549Hz')]), 50_000);
     const [input, output] = [1, 2].map((net) => bench.gauge(GaugeKind.Volt, net, -1));

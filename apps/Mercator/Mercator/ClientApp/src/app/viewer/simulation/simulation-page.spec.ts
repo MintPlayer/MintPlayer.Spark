@@ -1,7 +1,7 @@
 import { PcbModelKind } from '@mintplayer/mercator-cad';
 import { Fault } from '@mintplayer/mercator-simulation';
 import { describe, expect, it } from 'vitest';
-import { amount, knobSteps } from './amounts';
+import { amount, beside, knobSteps, turnedStep, written } from './amounts';
 import { circuitChange, withValuesOf } from './circuit-change';
 import { circuitProblems } from './circuit-problems';
 import type { SimulationInput } from './simulation-input';
@@ -15,6 +15,16 @@ describe('amounts', () => {
   it('has four digits and a prefix', () => {
     expect([amount(0.0033241, 'V'), amount(-0.001676, 'A'), amount(1234, 'Ω'), amount(0.99996, 'V'), amount(0, 'V')]).toEqual(['3.324 mV', '−1.676 mA', '1.234 kΩ', '1.000 V', '0.000 V']);
     expect([amount(3.3241, 'V', 4, 'nl'), amount(NaN, 'V')]).toEqual(['3,324 V', '— V']);
+  });
+  it('takes the rounding of the engine for nothing', () => {
+    expect([beside(-2.22e-9, 5), beside(-0.002, 5), beside(0, 0)]).toEqual([0, -0.002, 0]);
+  });
+  it('writes what the mouse sets as a setting', () => {
+    expect([0, -1.35, 2, 0.05, -0.00005, 1500].map((volt) => written(volt, 'V'))).toEqual(['0V', '-1.35V', '2V', '50mV', '-50uV', '1.5kV']);
+  });
+  it('turns a knob one step from any amount, and no further than its last', () => {
+    const steps = [1, 2, 5, 10];
+    expect([turnedStep(steps, 2, 1), turnedStep(steps, 2, -1), turnedStep(steps, 3, 1), turnedStep(steps, 3, -1), turnedStep(steps, 10, 1), turnedStep(steps, 1, -1)]).toEqual([2, 0, 2, 1, 3, 0]);
   });
   it('has the steps of a knob', () => {
     expect(knobSteps(1e-3, 1e-2, 'V')).toEqual(['1mV', '2mV', '5mV', '10mV']);
@@ -127,6 +137,9 @@ describe('what is under the pointer', () => {
     expect(hitAt(desk, 'A1', [10.2, 0], 1)).toMatchObject({ on: 'pin', pin: { id: 101 } });
     expect(hitAt(desk, 'A1', [25, 0.5], 1)).toMatchObject({ on: 'part', part: { designator: 'R2' } });
     expect(hitAt(desk, 'A1', [15, 0.5], 1)).toMatchObject({ on: 'wire', wire: { net: 2 } });
+    // A finger on a small symbol reaches its pins too.
+    expect(hitAt(desk, 'A1', [25, 0.5], 10)).toMatchObject({ on: 'part', part: { designator: 'R2' } });
+    expect(hitAt(desk, 'A1', [20.3, 0], 10)).toMatchObject({ on: 'pin' });
     expect([hitAt(desk, 'A1', [15, 5], 1), hitAt(desk, 'A2', [15, 0], 1)]).toEqual([null, null]);
   });
 });

@@ -833,8 +833,10 @@ fn propose(name: string, prefix: string, description: string, all: List<PartPin>
   if kind == "bt" || kind == "bat" { return ofFit(ModelKind.Battery, fitPins(pins, [Role("p", "+"), Role("n", "-")], "")) }
   if kind == "s" || kind == "sw" || kind == "btn" { return contacts(words, pins) }
   if kind == "rv" || kind == "vr" || kind == "pot" {
-    if !nameless(pins) || anyOf(words, "varistor|dual") { return unknown() }
-    let fit = fitPins(byNumber(pins), [Role("a", "1"), Role("w", "2"), Role("b", "3")], "")
+    if anyOf(words, "varistor|dual") { return unknown() }
+    // A wiper that is called so comes first: EAGLE's pins have their names for numbers too. Where it has no name it is on 2.
+    var fit = fitPins(pins, [Role("a", "a|1"), Role("w", "w|wiper"), Role("b", "b|3")], "")
+    if fit == null && nameless(pins) { fit = fitPins(byNumber(pins), [Role("a", "1"), Role("w", "2"), Role("b", "3")], "") }
     return if fit == null { unknown() } else { made("generic potentiometer", fit!) }
   }
   if kind == "k" || kind == "rl" || kind == "rly" {

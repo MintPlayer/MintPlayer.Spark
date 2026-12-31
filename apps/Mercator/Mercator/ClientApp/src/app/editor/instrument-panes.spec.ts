@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { instrumentOf, instrumentPane, keepInstruments, keptInstruments, openInstruments, withInstruments, type KeptInstrument } from './instrument-panes';
 import { toolSetOf } from './tool-presets';
-import { defaultToolLayout, toolPaneOptions, toolWindows, type ToolDock } from './tool-windows';
+import { defaultToolLayout, SIMULATION_PANE, toolPaneOptions, toolWindows, withToolPane, type ToolDock } from './tool-windows';
 
 // The instruments' windows of each drawing (docs/mercator_simulation_PRD.md D36).
 
@@ -34,6 +34,16 @@ describe('the windows of the instruments', () => {
     const [open] = openInstruments(layout);
     expect(open.pane).toBe(METER);
     expect(open.bounds?.left).not.toBe(1200);
+  });
+
+  it('leave the Simulation window free, however many there are', () => {
+    const dock = dockOf();
+    const three = [SCOPE, METER, instrumentPane('3C')];
+    const options = { ...dock.options, [three[2]]: dock.options[SCOPE] };
+    const layout = [SIMULATION_PANE, ...three].reduce((arranged, pane) => withToolPane(arranged, pane, { ...dock, options }), defaultToolLayout(dock));
+    const boundsOf = (pane: string) => layout.floating.find(({ root }) => JSON.stringify(root).includes(`"${pane}"`))!.bounds;
+    const { left } = boundsOf(SIMULATION_PANE);
+    for (const pane of three) expect(boundsOf(pane).left + boundsOf(pane).width!).toBeLessThanOrEqual(left);
   });
 
   it('are kept for each drawing, and one without any takes no room', () => {

@@ -27455,6 +27455,11 @@
       "fr": "Curseurs",
       "nl": "Cursors"
     },
+    "simCursorsRead": {
+      "en": "Voltage cursors read channel",
+      "fr": "Les curseurs de tension lisent la voie",
+      "nl": "Spanningscursors lezen kanaal"
+    },
     "simDanger": {
       "en": "This circuit has more than 50 V. A simulation does not show heat, insulation, fuses or touch safety: a circuit that works here can still be dangerous when built.",
       "fr": "Ce circuit dépasse 50 V. Une simulation ne montre ni la chaleur, ni l'isolation, ni les fusibles, ni la sécurité au toucher : un circuit qui fonctionne ici peut être dangereux une fois construit.",
@@ -29319,6 +29324,11 @@
       "en": "Run for this long",
       "fr": "Faire fonctionner cette durée",
       "nl": "Zo lang laten werken"
+    },
+    "simScopeHint": {
+      "en": "Drag a ground symbol to move its channel, the mark at the right for the trigger level, and the cursors. The mouse wheel over a scale changes it.",
+      "fr": "Faites glisser un symbole de masse pour déplacer sa voie, le repère à droite pour le niveau de déclenchement, et les curseurs. La molette sur une échelle la modifie.",
+      "nl": "Sleep een massasymbool om het kanaal te verschuiven, het teken rechts voor het triggerniveau, en de cursors. Het muiswiel boven een schaal verandert die."
     },
     "simSecond": {
       "en": "Position 2",

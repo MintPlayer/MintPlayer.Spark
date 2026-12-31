@@ -5,6 +5,8 @@ import type { PcbPartModel } from '../annotate/annotation.protocol';
 
 /** The name of one of our models: a generic one in the user's language, a part's as it is. */
 export function modelName(name: string, lang: Pick<SparkLanguageService, 't'>): string {
+  // PINS_MODEL of the simulation's own project: a chip of which the user says what each pin does.
+  if (name === 'pins') return lang.t('app.simModel_pins', name);
   if (!name.startsWith('generic ')) return name;
   const key = name.slice('generic '.length).replace(/[^A-Za-z0-9]+(.)?/g, (_, next: string | undefined) => next?.toUpperCase() ?? '');
   return lang.t(`app.simModel_${key}`, name);

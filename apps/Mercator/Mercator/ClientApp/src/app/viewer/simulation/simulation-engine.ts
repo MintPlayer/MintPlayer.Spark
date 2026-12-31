@@ -1,4 +1,5 @@
-import type { Measured, Recorder } from '@mintplayer/circuit-solver/traces';
+import { Flow } from '@mintplayer/circuit-solver/flowchart';
+import { Recorder, type Measured } from '@mintplayer/circuit-solver/traces';
 import {
   Bench,
   bode,
@@ -61,7 +62,7 @@ const NOTHING = new Float64Array(0);
 /** The plan with its functions back: what goes from worker to worker is bare data. */
 export function revived(bare: Plan): Plan {
   const plan = Object.assign(new Plan(bare.nets, bare.ground), bare);
-  plan.parts = bare.parts.map((part) => Object.assign(new PlacedPart(part.id, part.kind, part.value), part));
+  plan.parts = bare.parts.map((part) => Object.assign(new PlacedPart(part.id, part.kind, part.value), part, { flow: part.flow === null ? null : Object.assign(new Flow(), part.flow) }));
   plan.instruments = bare.instruments.map((instrument) => Object.assign(new PlacedInstrument(instrument.id, instrument.kind), instrument));
   return plan;
 }
@@ -105,6 +106,28 @@ interface Held {
   key: string;
   /** Triggers before this moment don't count. */
   after: number;
+  /** The samples of the picture it holds, a channel for each lead: the recorder writes over its own after a while. */
+  kept: Recorder | null;
+}
+
+/** What a scope shows: from when, the trigger there, and the samples when it holds them itself. */
+interface Shown {
+  readonly from: number;
+  readonly trigger: number | null;
+  readonly kept: Recorder | null;
+}
+
+/** The samples of some channels over a stretch of time, with one at each side of it. */
+export function copied(recorder: Recorder, channels: readonly number[], from: number, to: number): Recorder {
+  const first = Math.max(0, recorder.before(from));
+  const last = Math.min(recorder.count - 1, recorder.before(to) + 1);
+  const copy = new Recorder(Math.max(1, last - first + 1));
+  for (let i = 0; i < channels.length; i++) copy.channel();
+  for (let i = first; i <= last; i++) {
+    copy.sample(recorder.time(i));
+    channels.forEach((channel, lead) => copy.put(lead, recorder.value(channel, i)));
+  }
+  return copy;
 }
 
 export class SimulationEngine {
@@ -167,7 +190,7 @@ export class SimulationEngine {
         return;
       case 'arm':
         // Only what comes from now on can be the next one.
-        this.held.set(message.instrument, { trigger: null, key: '', after: bench.time() });
+        this.held.set(message.instrument, { trigger: null, key: '', after: bench.time(), kept: null });
         return;
       case 'flip':
         bench.flip(message.part, message.pin, message.state);
@@ -331,7 +354,7 @@ export class SimulationEngine {
     const to = Math.max(0, bench.time() - ask.back);
     const from = Math.max(0, to - ask.span);
     const end = from + ask.span;
-    return { answer: 'traces', from, to: end, traces: ask.of.map((of) => this.picture(bench, of, from, end, ask.columns, ask.marks)) };
+    return { answer: 'traces', from, to: end, traces: ask.of.map((of) => this.picture(bench.recorder, bench.gauge(of.kind, of.a, of.b), from, end, ask.columns, ask.marks)) };
   }
 
   private measure(bench: Bench, of: TraceOf): Measure {
@@ -354,9 +377,7 @@ export class SimulationEngine {
     return { answer: 'reading', leads, feeds: sources.map((_, feed) => bench.built.fed(instrument, feed)), watt };
   }
 
-  private picture(bench: Bench, of: TraceOf, from: number, to: number, columns: number, marks: readonly number[]): TracePicture {
-    const channel = bench.gauge(of.kind, of.a, of.b);
-    const { recorder } = bench;
+  private picture(recorder: Recorder, channel: number, from: number, to: number, columns: number, marks: readonly number[]): TracePicture {
     const [low, high] = [new Float64Array(columns), new Float64Array(columns)];
     recorder.columns(channel, from, to, low, high);
     return {
@@ -368,16 +389,17 @@ export class SimulationEngine {
   }
 
   private scope(bench: Bench, { instrument, columns, back, marks }: Extract<PanelAsk, { ask: 'scope' }>): PanelAnswer {
-    const { recorder, built } = bench;
+    const { built } = bench;
     const fitted = built.instruments.get(instrument)!;
     const { placed, setup } = fitted;
     const division = quantity(placed.setting('time'), 's') ?? 0.001;
     const span = (division > 0 ? division : 0.001) * DIVISIONS;
-    const channelOf = (lead: number): number => bench.gauge(GaugeKind.Lead, instrument, lead);
-    const { from, trigger } = this.window(bench, placed, recorder, channelOf, span, back);
+    const { from, trigger, kept } = this.window(bench, placed, (lead) => bench.gauge(GaugeKind.Lead, instrument, lead), span, back);
+    const recorder = kept ?? bench.recorder;
+    const channelOf = (lead: number): number => (kept === null ? bench.gauge(GaugeKind.Lead, instrument, lead) : lead);
     const to = from + span;
     const wired = (lead: number): boolean => built.lead(instrument, lead) !== null;
-    const channels = setup.leads.map((_, lead) => (wired(lead) ? this.picture(bench, { kind: GaugeKind.Lead, a: instrument, b: lead }, from, to, columns, marks) : null));
+    const channels = setup.leads.map((_, lead) => (wired(lead) ? this.picture(recorder, channelOf(lead), from, to, columns, marks) : null));
     let xy = NOTHING;
     if (placed.setting('view') === 'xy' && wired(0) && wired(1)) {
       const [a, b] = [channelOf(0), channelOf(1)];
@@ -396,9 +418,10 @@ export class SimulationEngine {
   }
 
   /** The stretch of time a scope shows: with its trigger two divisions from the left, or the last there is. */
-  private window(bench: Bench, placed: PlacedInstrument, recorder: Recorder, channelOf: (lead: number) => number, span: number, back: number): { from: number; trigger: number | null } {
+  private window(bench: Bench, placed: PlacedInstrument, channelOf: (lead: number) => number, span: number, back: number): Shown {
+    const { recorder } = bench;
     const end = Math.max(0, bench.time() - back);
-    const free = { from: Math.max(0, end - span), trigger: null };
+    const free: Shown = { from: Math.max(0, end - span), trigger: null, kept: null };
     const mode = placed.setting('mode');
     if (placed.kind !== InstrumentKind.Oscilloscope || mode === 'off') return free;
     const lead = 'ABCD'.indexOf(placed.setting('trigger'));
@@ -408,19 +431,28 @@ export class SimulationEngine {
     const before = (span * BEFORE_TRIGGER) / DIVISIONS;
     const key = [lead, level, rising, span, mode].join();
     let held = this.held.get(placed.id);
-    if (held === undefined || held.key !== key) this.held.set(placed.id, (held = { trigger: null, key, after: held?.key === '' ? held.after : 0 }));
-    const shown = (at: number): { from: number; trigger: number | null } => ({ from: Math.max(0, at - before), trigger: at });
+    if (held === undefined || held.key !== key) this.held.set(placed.id, (held = { trigger: null, key, after: held?.key === '' ? held.after : 0, kept: null }));
+    const shown = (at: number, kept: Recorder | null): Shown => ({ from: Math.max(0, at - before), trigger: at, kept });
     // Once found, a single trigger stays until the scope is armed again, which is a change of its settings or a new run.
-    if (mode === 'single' && held.trigger !== null) return shown(held.trigger);
+    if (mode === 'single' && held.trigger !== null) return shown(held.trigger, held.kept);
     // The latest one whose picture is whole; one that is far gone says nothing of now.
     const latest = end - (span - before);
     const found = latest <= 0 ? null : recorder.trigger(channelOf(lead), level, rising, Math.max(recorder.begin(), held.after, mode === 'auto' ? latest - 2 * span : 0), latest);
-    if (found !== null) held.trigger = found;
-    else if (mode === 'auto') held.trigger = null;
-    // What it holds may have left the memory.
-    if (held.trigger !== null && held.trigger < recorder.begin()) held.trigger = null;
-    if (held.trigger !== null) return shown(held.trigger);
-    return free;
+    if (found !== null) {
+      held.trigger = found;
+      held.kept = null;
+    } else if (mode === 'auto') held.trigger = null;
+    if (held.trigger === null) return free;
+    // With no newer one the picture stays, longer than the recorder remembers it.
+    if (held.kept === null && (mode === 'single' || found === null)) {
+      if (held.trigger < recorder.begin()) {
+        held.trigger = null;
+        return free;
+      }
+      const from = Math.max(0, held.trigger - before);
+      held.kept = copied(recorder, placed.nets.slice(0, -1).map((_, each) => channelOf(each)), from, from + span);
+    }
+    return shown(held.trigger, held.kept);
   }
 
   private analysed({ plan }: Bench, analysis: Analysis): Curves {

@@ -277,8 +277,9 @@ class Bench {
       let ohm = this.potentiometer(owner)
       if ohm == null { return false }
       let place = Math.max(0.0, Math.min(1.0, position))
-      if !this.resistor("${name}u0.r1", Math.max(0.001, ohm! * place)) { return false }
-      this.resistor("${name}u0.r2", Math.max(0.001, ohm! * (1.0 - place)))
+      // Its two halves in the sub-circuit of its sheet, which the builder places as "x".
+      if !this.resistor("${name}u0.x.r1", Math.max(0.001, ohm! * place)) { return false }
+      this.resistor("${name}u0.x.r2", Math.max(0.001, ohm! * (1.0 - place)))
       owner.change("position", "${place}")
       this.built.engine.jump()
       return true

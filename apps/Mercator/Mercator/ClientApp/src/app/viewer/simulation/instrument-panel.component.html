@@ -34,7 +34,7 @@
     }
 
     @if (plots()) {
-      <app-simulation-plot [scene]="scene()" [label]="own.designator" (columns)="columns.set($event)" (pointed)="pointed($event)" />
+      <app-simulation-plot [scene]="scene()" [label]="own.designator" [knobs]="true" (columns)="columns.set($event)" (pointed)="pointed($event.at)" (dragged)="dragged($event)" (turned)="turned($event)" />
       @if (waits()) {
         <p class="note" data-instrument-waits>{{ 'app.simWaitsForTrigger' | t }}</p>
       }
@@ -46,6 +46,19 @@
         <button type="button" [color]="colors.secondary" [disabled]="!live()" (click)="savePicture()" data-instrument-png>PNG</button>
         <button type="button" [color]="colors.secondary" [disabled]="!live()" (click)="saveTable()" data-instrument-csv>CSV</button>
       </div>
+      @if (cursors() !== null && isScope() && !isXy()) {
+        <div class="fields"><label>
+          {{ 'app.simCursorsRead' | t }}
+          <bs-select [title]="'app.simCursorsRead' | t" [ngModel]="cursorOf()" (ngModelChange)="read($event)" data-instrument-cursor-channel>
+            @for (letter of channels(); track letter) {
+              <option [ngValue]="letter">{{ letter }}</option>
+            }
+          </bs-select>
+        </label></div>
+      }
+      @for (text of heights(); track $index) {
+        <p class="note" data-instrument-heights>{{ text }}</p>
+      }
       @if (live() && desk().phase() === 'paused' && past() > 0) {
         <label>
           {{ 'app.simPast' | t }}
@@ -85,7 +98,7 @@
               </label>
               <label>
                 {{ 'app.simSetting_offset' | t }}
-                <input type="text" autocomplete="off" [value]="own.settings['offset' + letter]" (change)="set('offset' + letter, typed($event))" />
+                <input type="text" autocomplete="off" [value]="shown()['offset' + letter]" [attr.data-instrument-setting]="'offset' + letter" (change)="set('offset' + letter, typed($event))" />
               </label>
               @if (measured()[i]; as numbers) {
                 <p class="note" [attr.data-instrument-measured]="letter">{{ t('app.simMeasured', numbers.mean, numbers.rms, numbers.peak, numbers.hertz) }}</p>
@@ -132,7 +145,7 @@
           } @else if (field.long) {
             <textarea rows="3" autocomplete="off" spellcheck="false" [value]="own.settings[field.name]" (change)="set(field.name, typed($event))" [attr.data-instrument-setting]="field.name"></textarea>
           } @else {
-            <input type="text" autocomplete="off" [value]="own.settings[field.name]" (change)="set(field.name, typed($event))" [attr.data-instrument-setting]="field.name" />
+            <input type="text" autocomplete="off" [value]="shown()[field.name]" (change)="set(field.name, typed($event))" [attr.data-instrument-setting]="field.name" />
           }
           @if (locked(field.name)) {
             <span class="note" data-instrument-locked>{{ 'app.simLocked' | t }}</span>
@@ -144,6 +157,9 @@
         <input type="text" autocomplete="off" [value]="own.designator" (change)="rename($event)" data-instrument-name />
       </label>
     </div>
+    @if (isScope()) {
+      <p class="note">{{ 'app.simScopeHint' | t }}</p>
+    }
     @if (own.kind === KIND.WordGenerator) {
       <p class="note">{{ 'app.simWordsNote' | t }}</p>
     }

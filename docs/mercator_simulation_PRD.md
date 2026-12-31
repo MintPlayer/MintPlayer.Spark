@@ -1,6 +1,6 @@
 # Mercator: simulating a circuit with instruments on the schematic — PRD and plan
 
-**Status (2026-12-31):** investigated, the main questions answered by the owner (§5), and P1 under way on `feat/circuit-engine` (§8.1). The decisions marked "owner" are the owner's; the others are
+**Status (2026-12-31):** P1 and P2 are merged; P3, the whole simulation, is written and tried by hand (§8.3). The decisions marked "owner" are the owner's; the others are
 Claude's proposals, open to the owner's override.
 
 This file is both the PRD and the plan. It builds on `docs/mercator_pcb_PRD.md` ("PCB") and `docs/mercator_multi_board_PRD.md` ("MB"). Both put simulation out of
@@ -10,7 +10,7 @@ scope (PCB §1 and §6, on the owner's word of 2026-12-16; MB §9). The owner's 
 
 - **Every question is answered** (grill, 2026-12-30, §5).
 - **P1, the engine, is merged** (#966, 2026-12-31). §8.1 says what it is; **P2, the analogue parts, is merged too** (#967, 2026-12-31, §8.2).
-- **NOW: P3 (§8.3): the code of steps 1 to 6 is written, and the check by hand is under way,** on this branch, `feat/mercator-simulation`, which was rebased onto master after P2. It is worked on in `C:\Repos\a\MintPlayer.Spark`.
+- **NOW: P3 (§8.3): all seven steps are written and tried by hand,** and its pull request #964 is what is left. What still needs the owner is S8 (their phone) and the requests to the makers. On this branch, `feat/mercator-simulation`, which was rebased onto master after P2. It is worked on in `C:\Repos\a\MintPlayer.Spark`.
 - The spikes of before P1 are run (§6.1): S2, S4, S5, S6 and S9 passed, S1 and S3 passed for what they covered, **S10 missed its target**. S8 needs the owner's phone.
 - **The order:** P1 the engine, P2 the analogue parts, then P3, the whole simulation in Mercator in **one** pull request (#964, which holds this file and stays a draft until then).
 - **The one result to know:** we can write the engine ourselves. A test solver of 160 lines gave ngspice's answers within 0.1 % on three circuits, took a changed part while
@@ -222,6 +222,8 @@ Three pieces with a narrow edge between them:
 - **D13: switches, buttons and potentiometers are ordinary parts, with a footprint, that can be operated.**
   - Operating one is not an edit: no undo step, no save. Its position when a run starts is a setting of the part.
   - It works by click and drag (touch too, Mercator's D5), and by a key the user gives it, as in Multisim.
+  - **A potentiometer shows a slider on the sheet (owner, 2026-12-31):** it fades in under the symbol when the mouse is over it, or after a tap, and goes when the mouse has left or the user taps elsewhere. The same
+    slider stands in the Simulation window.
 - **D14: a changed value goes into the running circuit** (`change`). **Any other edit to the circuit stops the run**, and a banner offers "Run again".
 - **D15: a run is private to the tab.** Nothing goes to the server, and nothing is shared with other tabs.
 
@@ -257,6 +259,21 @@ Three pieces with a narrow edge between them:
 - **D35 (owner, 2026-12-30, grill Q5: "Yes, I follow your suggestion. Clearly indicate that the component is parameterized and not driven by the spice model (yet)"): where a model
   comes from, and that the user sees it.**
   - **A maker's own model** is included only when the maker's terms allow it. Each has its terms read and noted, with the date, before it goes in. No terms found means no.
+    - **The terms, read on 2026-12-31** by an agent, on public pages. "Search" means that only a search engine's summary was seen, because the page refused or timed out.
+
+      | Maker | May we include its models? | Seen |
+      |---|---|---|
+      | Analog Devices (with Linear Technology) | Probably yes: "You may include copies of Analog Devices' SPICE models with any software you sell or distribute". Not sold on their own, not those of third parties. That a web application counts is our reading | Search |
+      | Texas Instruments | Only with written permission | Website terms read; the models' own licence not |
+      | onsemi | Only with written permission | Website terms read |
+      | Infineon | Only with written permission: "not disclose it to any third party unless otherwise agreed in writing" | Header of one model, on another site |
+      | STMicroelectronics | Only with written permission | Search |
+      | Nexperia | No | Search |
+      | Vishay | Only with written permission | Read (07/2025) |
+      | Microchip | The terms say nothing, so no | Header of one model, on another site |
+      | Diodes Incorporated | Only with written permission | Search |
+
+      So no maker's model is included. Before one of Analog Devices goes in, somebody reads its terms on the page itself.
   - **For the other parts, our own model** with the values of the datasheet, the datasheet named (as for footprints, PCB D7).
   - **Every simulated part says which it is,** in its properties, in the parts picker and in the list before a run:
 
@@ -339,6 +356,11 @@ Three pieces with a narrow edge between them:
 - **D32: samples go into ring buffers** in the worker, reduced to a minimum and maximum per pixel for the window, so a run of an hour does not fill the memory.
 - **D33: the oscilloscope draws on a canvas of our own** (F10): two or four channels, trigger, cursors, XY mode, and saving as PNG and CSV. **It draws one filled bar per column of pixels** from a pyramid of minima and maxima, not a stroked line (S6). The readings are also there as text,
   for screen readers.
+  - **What the mouse takes hold of (owner, 2026-12-31):** two upright and two level cursors that read time and voltage of a chosen channel, and a ground symbol per channel in the left margin that is dragged up and
+    down. Ours beside it: the trigger's level at the right, and the wheel over a scale as its knob. Over the traces the wheel goes on scrolling the window. A finger and the keyboard can do the same.
+  - A ground is the setting `offset`, and the design gets it when it is let go: one undo step. Cursors are not saved.
+  - A current is measured by clicking a pin (D11), so the curves in the Simulation window have the same cursors, in volt and in ampere.
+  - What a scope holds ("Once", or waiting for a trigger) is a copy of its own: the engine's memory of samples is written over after about a second.
 
 ## 5. Questions for the owner
 
@@ -572,10 +594,15 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
   - [x] `PcbSimulation` on the component and on the library's `PcbComponent`. The packs and a migration are not needed (D37).
   - [x] The model in the part's properties, the pin map, and adding a vendor's model: tried by hand on a desktop and at 390 px (§8.2, steps 5 to 7).
   - [x] Its pull request: #967, merged 2026-12-31.
-- [ ] Read and note the terms of Analog Devices, Texas Instruments, onsemi, Infineon, STMicroelectronics, Nexperia, Vishay, Microchip and Diodes Incorporated (D35).
+- [x] Read and note the terms (D35, 2026-12-31) of Analog Devices, Texas Instruments, onsemi, Infineon, STMicroelectronics, Nexperia, Vishay, Microchip and Diodes Incorporated (D35).
 - [ ] Later, with the owner: the requests to the makers whose terms do not allow it.
-- [ ] P3, the simulation: the seven steps of §7, planned in detail when P2 is done.
-  - [ ] Moved here from P2: KiCad's `Sim.*` fields in a user's own import (D17). A field gives the model's text or kind and its pins; the importer now skips hidden fields (F11).
+- [ ] Later, with the owner: **a comparison with Multisim** (the owner's offer, 2026-12-31: a trial, which runs for 7 days, so it is installed only when everything below is ready).
+  - The engine's numbers are already held against theory and ngspice (S7, §8.1). Multisim is for what those can't show: the **instruments'** readings (multimeter on AC, wattmeter, Bode, oscilloscope measurements),
+    digital parts beside analogue ones, and how a run feels to use.
+  - Before the trial starts: about ten circuits as drawings, our own answer to each, a list of what to read off in Multisim, and the model values typed in on both sides, so that the same part is compared.
+  - Its terms are read first: what may be written down of its results in a public repository.
+- [x] P3, the simulation: the seven steps of §7 (§8.3). Its pull request is #964.
+  - [x] Moved here from P2: KiCad's `Sim.*` fields in a user's own import (D17).
 
 ### 8.1 P1, as far as it is
 
@@ -678,7 +705,7 @@ Steps:
      (KiCad's BD137 to BD140).
    - Not simulated pins, such as a regulator's enable, are listed in `idle`, for the window to say.
    - LibrePCB's own pin names are not tried yet: only the usual ones are in.
-3. [ ] `PcbSimulation` in the design:
+3. [x] `PcbSimulation` in the design:
    - [x] The classes (`PcbSimulation`, `PcbModelPin`, `PcbModelText`), the records, and DXF and DWG, with their tests.
    - [x] Proposing when a part is placed, copying at PLACE, at ADDUNIT and at "Update from library". An update keeps a model the user chose, unless the library's component has one.
    - [x] A board cut and a split keep them: a test is written (`pcb-simulation.spec.ts`).
@@ -729,7 +756,7 @@ voltages on the sheet, and the board is the same as without the instruments.
      - **A unit of which nothing is connected is left out, and named in `unwired`.** An unused half of an LM358 is on many sheets, and with its inputs in the air the whole circuit had no answer.
        The page must show `unwired` with the list of D18 (step 6).
      - One input in the air has the same effect. The check of step 2 names it before the run.
-     - With several grounds and none chosen, `plan.ground` is -1 and `grounds` lists them, for the question of D22. Where the choice is kept is still open.
+     - With several grounds and none chosen, `plan.ground` is -1 and `grounds` lists them, for the question of D22. The choice is kept in the design (step 4).
      - Properties and the run read a value by one rule (`amountOf`).
    - A part with several units (LM358) is placed once per unit. A part with its own model (`PcbPart`) has that one, others their component's.
    - Two loose ends of S1: a sheet inside a sheet and swapped pins are both solved by the netlist, whose pins have the number of the pad they reach. A part that is not in the variant is left out.
@@ -764,7 +791,7 @@ voltages on the sheet, and the board is the same as without the instruments.
      mean, RMS, frequency), and takes a switch, a slider, a part's value or an instrument's setting while it runs. It also has the resistance with the supplies off (D4), the Bode plot and the sweep of a supply.
      Checked against calculated answers: RC in time and in frequency, RMS, square wave, resistance beside a diode, wattmeter, words, and a multivibrator that begins by itself.
    - [x] **The flowchart's meaning** (D34), ahead of its step: `flowchart.pg` of `circuit-solver` has the kinds of block, the check and the interpreter. A chart without a wait can't hang: a thread does at
-     most 100 blocks in one moment, and then the clock moves 10 µs. Still to do: the editor, and joining it to a chip's pins.
+     most 100 blocks in one moment, and then the clock moves 10 µs. The editor and its place at a chip's pins came with step 6 of §7.
    - [x] **KiCad's `Sim.*` fields** (D17), in "Import parts": a symbol whose fields give a model also becomes a component with that model. R, C, L, DC sources, diodes, transistors and sub-circuits are read; a
      sub-circuit needs its `.lib`, `.sub` or `.cir` file picked in the same import. Not read: current sources, switches, sine and pulse sources, BSIM, and KiCad's old `Spice_*` fields.
 4. [x] Placing, moving, copying and deleting an instrument, its wires, its properties, and the lock of D4.
@@ -773,12 +800,16 @@ voltages on the sheet, and the board is the same as without the instruments.
 6. [x] The answer on the sheet: a voltage beside each net, the meter's reading in its panel (D36), and the list of D18 with its three choices.
    - The live run and the windows of §7's steps 2 to 6 are written with it. **Tried by hand** on one circuit (switch, RC filter, LED), on a desktop and at 390 px: the check before the run, two supplies on one net,
      run, stop, the switch, marks for voltage and current, wire colours, moving dots, the AC source (sine and square), the oscilloscope with two channels and cursors, and the Bode plot.
-   - **Not tried yet:** the multimeter's functions, wattmeter, logic analyser, clock, word generator, DC sweep, XY, PNG and CSV, a connector's supply, chip pins and the flowchart, keys for switches, changing a value
-     while it runs, "Run again", dark mode.
+   - **Tried after that,** each against a calculated answer where it gives a number: the multimeter's five functions and its lock (4.500 mA, 833.3 Ω), wattmeter (2.500 mW), logic analyser with the word generator, clock,
+     probe, DC sweep, "run for", XY, PNG and CSV, a connector's supply, a chip's pins and its flowchart, a switch's key, a potentiometer by its slider and on the sheet, the three trigger modes, another value while it
+     runs, "Run again", dark mode, the button in Properties, and a double tap.
+   - **What that found, all fixed:** a chip with a flowchart could not run (its class was lost on the way to the worker); a potentiometer's slider moved nothing (a wrong name of its resistors); a picture held by "Once"
+     went blank after a second; an instrument's window opened over the Simulation window; a potentiometer whose wiper is called W got no model; and rounding showed as "−2.22 nV".
+   - The engine's worker is 51 kB with gzip (D30: at most 150).
    - A net whose voltage changes shows its lowest and highest of the last moment, which the engine follows at every step.
    - A pin's current is counted into the part.
    - Digital, known limits: outputs of TTL parts reach the rail and inputs draw no current; the Bode plot and the DC sweep don't work out the gates first; an active-low input left in the air reads low.
-7. [ ] Texts, the E2E of S1's circuit, a section in the guide, and a check by hand on a desktop and at 390 px.
+7. [x] Texts, an E2E that draws, checks, runs and measures a divider (`MercatorPcbSimulationTests`), a section in the guide, and the check by hand on a desktop and at 390 px.
 
 KiCad's `Sim.*` fields (D17) are apart from this and can go before or after any step.
 
@@ -823,3 +854,5 @@ KiCad's `Sim.*` fields (D17) are apart from this and can go before or after any 
   module it loaded indirectly: MintPlayer/MintPlayer.Polyglot#138; the workaround is another name.
 - **2026-12-31, night:** steps 1 and 2 of §8.3 are written: the builder, the design's sheets as its input, and the check before the run. Polyglot writes a type in the TypeScript without importing it when a
   member of an imported class is compared with `null`: https://github.com/MintPlayer/MintPlayer.Polyglot/issues/139; the workaround is to import the type.
+- **2026-12-31, last:** P3 is written: the bench, the instruments in their windows, the live run, the analyses, digital parts and the flowchart. The check by hand found six mistakes, all fixed (§8.3).
+  The owner asked for cursors for time and voltage and for ground symbols that the mouse can move (D33). The makers' terms are noted (D35): no model of theirs goes in.

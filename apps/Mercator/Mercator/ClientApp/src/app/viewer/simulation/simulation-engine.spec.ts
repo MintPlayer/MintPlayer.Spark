@@ -1,5 +1,9 @@
+import { ModelKind } from '@mintplayer/circuit-models/proposal';
+import { Flow, FlowLink, FlowNode } from '@mintplayer/circuit-solver/flowchart';
+import { Recorder } from '@mintplayer/circuit-solver/traces';
+import { PlacedPart, PlacedPin } from '@mintplayer/mercator-simulation';
 import { describe, expect, it } from 'vitest';
-import { SimulationEngine } from './simulation-engine';
+import { copied, SimulationEngine } from './simulation-engine';
 import { divider } from './simulation-test-kit';
 import type { Look, RunSettings, Seen, SimulationResponse } from './simulation.protocol';
 
@@ -40,6 +44,43 @@ describe('the engine beside the page', () => {
     // Into the part at the one pin, and out at the other.
     expect(currents[0]).toBeCloseTo(0.0025, 5);
     expect(currents[1]).toBeCloseTo(-0.0025, 5);
+  });
+
+  it('keeps the samples of a held picture when the recorder writes over them', () => {
+    const recorder = new Recorder(10);
+    const [, second] = [recorder.channel(), recorder.channel()];
+    const sample = (i: number): void => {
+      recorder.sample(i);
+      recorder.put(0, 0);
+      recorder.put(second, 2 * i);
+    };
+    for (let i = 0; i < 10; i++) sample(i);
+    const kept = copied(recorder, [second], 3.5, 6.5);
+    for (let i = 10; i < 30; i++) sample(i);
+    expect(recorder.begin()).toBe(20);
+    expect([kept.begin(), kept.end(), kept.at(0, 3.5), kept.at(0, 6.5)]).toEqual([3, 7, 7, 13]);
+  });
+
+  it('follows the flowchart of a chip', () => {
+    const { plan } = divider();
+    const chip = new PlacedPart(3, ModelKind.Part, '');
+    chip.model = 'pins';
+    chip.pins = [new PlacedPin(300, 0, '1', 2), new PlacedPin(301, 0, 'vcc', 1), new PlacedPin(302, 0, 'gnd', 0)];
+    chip.flow = Object.assign(new Flow(), {
+      nodes: [new FlowNode('begin', 'start'), Object.assign(new FlowNode('on', 'set'), { pin: '1', mode: 'high' })],
+      links: [new FlowLink('begin', 'out', 'on')],
+    });
+    plan.parts.push(chip);
+    const heard: SimulationResponse[] = [];
+    let ms = 0;
+    const engine = new SimulationEngine((message) => heard.push(message), () => ++ms);
+    engine.take({ type: 'load', plan: structuredClone(plan), pins: [] });
+    engine.take({ type: 'start', run: { ...RUN, until: 0.001 } });
+    for (let i = 0; i < 1000 && engine.slice() !== null; i++);
+    engine.take({ type: 'look', seq: 1, look: { ...LOOK, panels: [] } });
+    const seen = heard.find((message) => message.type === 'seen');
+    // Without the chip it is 2.5 V.
+    expect(seen?.type === 'seen' ? seen.seen.volts[2] : null).toBeGreaterThan(4.5);
   });
 
   it('stops by itself where it was told to, and the meter has read by then', () => {

@@ -1,8 +1,9 @@
+import { signal, untracked } from '@angular/core';
 import type { Vec2 } from '@mintplayer/mercator-core';
 import { cssMapper, worldAt } from '@mintplayer/mercator-render';
 import { GaugeKind } from '@mintplayer/mercator-simulation';
 import type { SketchElements, SketchView } from '../sketch-view';
-import { amount } from './amounts';
+import { amount, beside } from './amounts';
 import type { SimulationDesk } from './simulation-desk';
 import type { SheetBox, SimulatedPart, SimulatedPin, SimulatedWire } from './simulation-input';
 import { markText } from './simulation-words';
@@ -31,7 +32,8 @@ const distanceTo = ([x0, y0, x1, y1]: SimulatedWire['ends'], [x, y]: Vec2): numb
   return Math.hypot(x0 + t * dx - x, y0 + t * dy - y);
 };
 
-/** What of the circuit is at a point of a sheet. A pin goes before its part, and a switch before the wire that ends at it. */
+/** What of the circuit is at a point of a sheet. A pin goes before its part, unless the middle of the part is nearer, and a switch before the wire that ends
+ * at it. */
 export function hitAt(desk: Pick<SimulationDesk, 'input' | 'operable'>, owner: string, at: Vec2, reach: number): SheetHit | null {
   const input = desk.input();
   if (input === null) return null;
@@ -45,12 +47,16 @@ export function hitAt(desk: Pick<SimulationDesk, 'input' | 'operable'>, owner: s
   };
   // A pin's end is where its wire begins: only close to it is it the pin that is meant.
   const pin = nearest(input.pins, (each) => (each.owner === owner ? Math.hypot(each.x - at[0], each.y - at[1]) : Infinity), reach * 0.7);
-  if (pin !== null) return { on: 'pin', pin };
+  const toPin = pin === null ? Infinity : Math.hypot(pin.x - at[0], pin.y - at[1]);
   for (const part of desk.operable()) {
     for (const { owner: own, box } of part.places) {
-      if (own === owner && at[0] >= box[0] - reach / 2 && at[0] <= box[2] + reach / 2 && at[1] >= box[1] - reach / 2 && at[1] <= box[3] + reach / 2) return { on: 'part', part, box };
+      if (own === owner && at[0] >= box[0] - reach / 2 && at[0] <= box[2] + reach / 2 && at[1] >= box[1] - reach / 2 && at[1] <= box[3] + reach / 2) {
+        // On a small symbol a finger reaches the pins from anywhere.
+        if (Math.hypot((box[0] + box[2]) / 2 - at[0], (box[1] + box[3]) / 2 - at[1]) < toPin) return { on: 'part', part, box };
+      }
     }
   }
+  if (pin !== null) return { on: 'pin', pin };
   const wire = nearest(input.wires, (each) => (each.owner === owner && each.net >= 0 ? distanceTo(each.ends, at) : Infinity), reach);
   return wire === null ? null : { on: 'wire', wire };
 }
@@ -76,6 +82,19 @@ interface Drag {
   to: Vec2;
 }
 
+/** The slider beside a potentiometer on a sheet, and where its top's middle stands, in CSS pixels. */
+export interface SheetKnob {
+  readonly sketch: SketchView;
+  readonly part: number;
+  readonly box: SheetBox;
+  readonly x: number;
+  readonly y: number;
+}
+/** Under the symbol and what is written there of its position. */
+const KNOB_BELOW = 24;
+/** So long it stays when the mouse has left, in ms: enough to go from the symbol to the slider. */
+const KNOB_STAYS = 450;
+
 export interface SimulationSheetsHost {
   readonly desk: SimulationDesk;
   /** Whether a press may be the simulation's: this sketch is the active one, and no command runs. */
@@ -92,7 +111,48 @@ export class SimulationSheets {
   private last = 0;
   private readonly still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  private readonly shownKnob = signal<SheetKnob | null>(null);
+  /** The slider that is shown (D13): with the mouse over a potentiometer, or after a tap on it. */
+  readonly knob = this.shownKnob.asReadonly();
+  private leaving: ReturnType<typeof setTimeout> | undefined;
+
   constructor(private readonly host: SimulationSheetsHost) {}
+
+  get desk(): SimulationDesk {
+    return this.host.desk;
+  }
+
+  keepKnob(): void {
+    clearTimeout(this.leaving);
+    this.leaving = undefined;
+  }
+
+  leaveKnob(): void {
+    if (this.shownKnob() === null || this.leaving !== undefined) return;
+    this.leaving = setTimeout(() => this.hideKnob(), KNOB_STAYS);
+  }
+
+  private hideKnob(): void {
+    this.keepKnob();
+    this.shownKnob.set(null);
+  }
+
+  private showKnob(sketch: SketchView, part: number, box: SheetBox): void {
+    this.keepKnob();
+    const [x, y] = cssMapper(sketch.getView(), sketch.elements!.canvas)([(box[0] + box[2]) / 2, box[1]]);
+    const before = untracked(this.shownKnob);
+    if (before?.sketch === sketch && before.part === part && before.x === x && before.y === y + KNOB_BELOW) return;
+    this.shownKnob.set({ sketch, part, box, x, y: y + KNOB_BELOW });
+  }
+
+  /** The mouse over the sheet, with no button down. */
+  private over(sketch: SketchView, e: PointerEvent): void {
+    if (e.pointerType !== 'mouse' || e.buttons !== 0 || e.target !== sketch.elements?.canvas || !this.host.desk.active()) return;
+    const { world, unit } = this.pointOf(sketch, e);
+    const hit = this.host.idle(sketch) ? hitAt(this.host.desk, sketch.layout?.owner ?? '', world, NEAR.mouse * unit) : null;
+    if (hit?.on === 'part' && hit.part.operated === 'slider') this.showKnob(sketch, hit.part.id, hit.box);
+    else this.leaveKnob();
+  }
 
   /** A sheet's canvas is on the page, until what this answers is called. */
   shown(sketch: SketchView, canvas: HTMLCanvasElement): () => void {
@@ -130,6 +190,8 @@ export class SimulationSheets {
 
   private down(sketch: SketchView, e: PointerEvent): void {
     const { desk } = this.host;
+    // A press beside it puts it away; one on its potentiometer shows it again.
+    if (e.target === sketch.elements?.canvas) this.hideKnob();
     if (!e.isPrimary || e.button !== 0 || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
     if (!desk.active() || e.target !== sketch.elements?.canvas || !this.host.idle(sketch)) return;
     const { css, world, unit } = this.pointOf(sketch, e);
@@ -142,6 +204,7 @@ export class SimulationSheets {
 
   private move(sketch: SketchView, e: PointerEvent): void {
     const drag = this.drag;
+    if (drag === null) this.over(sketch, e);
     if (drag === null || drag.sketch !== sketch || drag.pointer !== e.pointerId) return;
     this.take(e);
     const { css, world } = this.pointOf(sketch, e);
@@ -167,7 +230,8 @@ export class SimulationSheets {
     const owner = sketch.layout?.owner ?? '';
     const { hit } = drag;
     if (hit.on === 'part') {
-      if (hit.part.operated !== 'slider' && !drag.moved) desk.operate(hit.part, desk.positionOf(hit.part) > 0.5 ? 0 : 1);
+      if (hit.part.operated === 'slider') this.showKnob(sketch, hit.part.id, hit.box);
+      else if (!drag.moved) desk.operate(hit.part, desk.positionOf(hit.part) > 0.5 ? 0 : 1);
     } else if (!drag.moved) {
       if (hit.on === 'pin') desk.mark({ kind: GaugeKind.Pin, a: hit.pin.id, b: -1 }, { owner, x: hit.pin.x, y: hit.pin.y });
       else desk.mark({ kind: GaugeKind.Volt, a: hit.wire.net, b: -1 }, { owner, x: drag.start[0], y: drag.start[1] });
@@ -216,7 +280,13 @@ export class SimulationSheets {
     context.clearRect(0, 0, width, height);
     const { desk } = this.host;
     const [input, seen, owner] = [desk.input(), desk.seen(), sketch.layout?.owner];
-    if (!desk.active() || input === null || seen === null || owner === undefined) return;
+    const knob = untracked(this.shownKnob);
+    if (!desk.active() || input === null || seen === null || owner === undefined) {
+      if (knob?.sketch === sketch) this.hideKnob();
+      return;
+    }
+    // The sheet may have been moved or zoomed under it.
+    if (knob?.sketch === sketch && this.leaving === undefined) this.showKnob(sketch, knob.part, knob.box);
     const css = cssMapper(sketch.getView(), sketch.elements!.canvas);
     const view = desk.view();
     context.lineCap = 'round';
@@ -269,11 +339,12 @@ export class SimulationSheets {
       }
     }
     if (view.volts && seen.volts.length > 0) {
+      const most = [...seen.volts, ...seen.low, ...seen.high].reduce((size, volt) => Math.max(size, Math.abs(volt)), 0);
       for (const [net, at] of this.places(owner)) {
         const place = css(at);
         if (!inside(place)) continue;
         const range = desk.range(net);
-        const text = (range ?? [seen.volts[net]]).map((volt) => amount(volt, 'V', 3, this.host.language())).join(' … ');
+        const text = (range ?? [seen.volts[net]]).map((volt) => amount(beside(volt, most), 'V', 3, this.host.language())).join(' … ');
         label(text, place[0], place[1] - 11, '#0b5d3b');
       }
     }
