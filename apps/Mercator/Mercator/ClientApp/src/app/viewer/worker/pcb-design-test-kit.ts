@@ -1,4 +1,5 @@
 import {
+  addEntitiesCommand,
   boardSpace,
   eraseCommand,
   PartialDocument,
@@ -6,6 +7,9 @@ import {
   PcbLabel,
   PcbLabelKind,
   type PcbPowerStyle,
+  PcbShape,
+  Line,
+  XYZ,
   readDxf,
   referenceKey,
   replaceCommand,
@@ -16,6 +20,7 @@ import {
   type CadDocument,
   type CadRecords,
   type Command,
+  type Entity,
   type PcbBoard,
   type PcbDesign,
   type RecordObject,
@@ -134,6 +139,10 @@ export const NAMED = resistors(
   { A: [['R1', 2], ['R2', 1]], C: [['R3', 2], ['R4', 1]] },
   { SIG: [['R2', 2], ['R3', 1]] },
 );
+
+/** A wire of the schematic. */
+export const wireOf = (from: readonly [number, number], to: readonly [number, number]): Line =>
+  Object.assign(new Line(), { startPoint: new XYZ(from[0], from[1], 0), endPoint: new XYZ(to[0], to[1], 0), pcb: Object.assign(new PcbShape(), { wire: true }) });
 
 /** A design as the worker has it open, and what a page does with it. */
 export class OpenDesign {
@@ -318,6 +327,29 @@ export class OpenDesign {
         return [{ name: entity.name, style: entity.style, ground: net?.ground ?? false }];
       }),
     );
+  }
+
+  /** Shapes put on a sheet, as a drawing tool does. */
+  async put(entities: readonly Entity[], sheet = 0): Promise<void> {
+    const owner = [...this.host.view.sheetOwners][sheet];
+    const space = this.document.blockRecords.entries().find(({ handle }) => hexOf(handle) === owner)!;
+    const [like] = [...(await sheetItems(this.host, owner)).values()];
+    const command = addEntitiesCommand('Draw', entities, space, like.entity.layer, this.host.view.seed);
+    this.host.placeNew(owner, this.document, entities, command.operations);
+    await this.run(owner, command);
+  }
+
+  /** What stands on the sheets and is meant by `test`, changed; what `change` answers false for is erased. */
+  async onSheets(test: (entity: Entity) => boolean, change: (entity: Entity) => boolean | void): Promise<void> {
+    for (const owner of this.host.view.sheetOwners) {
+      const found = [...(await sheetItems(this.host, owner))].filter(([, { entity }]) => test(entity));
+      if (found.length === 0) continue;
+      const copies = await copiesOf(this.host, found.map(([handle, { cell }]) => ({ handle, cell })));
+      const kept = copies.filter(({ entity }) => change(entity) !== false);
+      const gone = copies.filter((copy) => !kept.includes(copy));
+      if (kept.length > 0) await this.run(owner, replaceCommand('Change', kept));
+      if (gone.length > 0) await this.run(owner, eraseCommand('Erase', gone.map(({ records }) => records)));
+    }
   }
 
   private async changeLabels(name: string, change: (label: PcbLabel) => void): Promise<void> {

@@ -1,0 +1,165 @@
+// What a schematic is to the builder: plain lists, under the numbers of whoever fills them.
+
+import "std.collections"
+import { ModelKind } from "@mintplayer/circuit-models/proposal"
+import { Flow } from "@mintplayer/circuit-solver/flowchart"
+
+// A setting of a model, written as a part's value is: "5V1".
+class PlacedSetting {
+  var name: string
+  var text: string
+  constructor(name: string, text: string) {
+    this.name = name
+    this.text = text
+  }
+}
+
+// A maker's or a user's SPICE text, and which of its models the part is. Parts with the same `id` share the text.
+class PlacedText {
+  var id: i32
+  var entry: string
+  var text: string
+  constructor(id: i32, entry: string, text: string) {
+    this.id = id
+    this.entry = entry
+    this.text = text
+  }
+}
+
+// A pin of a part on a node of its model. A supply pin that two units share is there for each of them, under one `id`.
+class PlacedPin {
+  var id: i32
+  var unit: i32
+  var node: string
+  // The net it is on, from 0; -1 for none.
+  var net: i32
+  constructor(id: i32, unit: i32, node: string, net: i32) {
+    this.id = id
+    this.unit = unit
+    this.node = node
+    this.net = net
+  }
+}
+
+class PlacedPart {
+  var id: i32
+  var kind: ModelKind
+  // The text beside the part.
+  var value: string
+  // For `Part`: the name for `sheetFor`.
+  var model: string = ""
+  // When given, the part is a model of this text, whatever its kind is.
+  var source: PlacedText? = null
+  var settings: List<PlacedSetting> = List<PlacedSetting>()
+  var pins: List<PlacedPin> = List<PlacedPin>()
+  // For a chip without a model: the flowchart that drives its pins, which it names by their numbers.
+  var flow: Flow? = null
+  constructor(id: i32, kind: ModelKind, value: string) {
+    this.id = id
+    this.kind = kind
+    this.value = value
+  }
+  fn setting(name: string): string? {
+    for each in this.settings {
+      if each.name == name { return each.text }
+    }
+    return null
+  }
+  fn change(name: string, text: string) {
+    for each in this.settings {
+      if each.name == name {
+        each.text = text
+        return
+      }
+    }
+    this.settings.add(PlacedSetting(name, text))
+  }
+}
+
+// A supply from outside the board: an instrument, or what comes in on a connector's pin.
+class PlacedSupply {
+  var id: i32
+  var plus: i32
+  var minus: i32
+  var volt: f64
+  constructor(id: i32, plus: i32, minus: i32, volt: f64) {
+    this.id = id
+    this.plus = plus
+    this.minus = minus
+    this.volt = volt
+  }
+}
+
+class PlacedMeter {
+  var id: i32
+  var plus: i32
+  var minus: i32
+  // It measures the current from `plus` to `minus`, and is a wire between them; else the voltage.
+  var ampere: bool
+  constructor(id: i32, plus: i32, minus: i32, ampere: bool) {
+    this.id = id
+    this.plus = plus
+    this.minus = minus
+    this.ampere = ampere
+  }
+}
+
+// The same numbers as PcbInstrumentKind of the drawing.
+enum InstrumentKind {
+  Supply = 0,
+  Multimeter = 1,
+  Probe = 2,
+  Oscilloscope = 3,
+  Generator = 4,
+  Source = 5,
+  Bode = 6,
+  Wattmeter = 7,
+  LogicAnalyser = 8,
+  Clock = 9,
+  WordGenerator = 10
+}
+
+// An instrument with its terminals in the order of its drawing, each on a net or on none (-1), and all its settings, also those with their usual value.
+class PlacedInstrument {
+  var id: i32
+  var kind: InstrumentKind
+  var nets: List<i32> = List<i32>()
+  var settings: List<PlacedSetting> = List<PlacedSetting>()
+  constructor(id: i32, kind: InstrumentKind) {
+    this.id = id
+    this.kind = kind
+  }
+  fn setting(name: string): string {
+    for each in this.settings {
+      if each.name == name { return each.text }
+    }
+    return ""
+  }
+  fn change(name: string, text: string) {
+    for each in this.settings {
+      if each.name == name {
+        each.text = text
+        return
+      }
+    }
+    this.settings.add(PlacedSetting(name, text))
+  }
+}
+
+class Plan {
+  // How many nets there are, and the one that counts as 0 volt.
+  var nets: i32
+  var ground: i32
+  var parts: List<PlacedPart> = List<PlacedPart>()
+  var supplies: List<PlacedSupply> = List<PlacedSupply>()
+  var meters: List<PlacedMeter> = List<PlacedMeter>()
+  var instruments: List<PlacedInstrument> = List<PlacedInstrument>()
+  // A push of nearly nothing on every net as a run starts: an oscillator of two equal halves would never begin (D25).
+  var nudge: bool = false
+  // Whether every pin's current can be asked for. It costs two variables a pin.
+  var currents: bool = true
+  constructor(nets: i32, ground: i32) {
+    this.nets = nets
+    this.ground = ground
+  }
+}

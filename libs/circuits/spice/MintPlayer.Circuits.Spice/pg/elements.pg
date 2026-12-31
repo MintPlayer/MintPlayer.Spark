@@ -17,11 +17,11 @@ import { Line, Setting, settingOf, settingsOf } from "./library"
 import { SpiceError, Trouble } from "./problems"
 import { spiceNumber } from "./values"
 
-fn word(line: Line, i: i32): string {
+fn wordAt(line: Line, i: i32): string {
   if i >= line.words.count { throw SpiceError(Trouble.Incomplete, line.words[0]) }
   return line.words[i]
 }
-fn pin(f: Frame, line: Line, i: i32): i32 => f.node(word(line, i))
+fn pinAt(f: Frame, line: Line, i: i32): i32 => f.node(wordAt(line, i))
 fn settingText(line: Line, name: string): string? {
   for s in settingsOf(line.words, 1) {
     if s.name == name { return s.value }
@@ -43,7 +43,7 @@ fn firstValue(line: Line, from: i32): string? {
 }
 
 fn element(f: Frame, line: Line) {
-  let name = word(line, 0)
+  let name = wordAt(line, 0)
   let c = f.circuit
   let id = f.path + name
   let kind = name.charAt(0)
@@ -54,29 +54,29 @@ fn element(f: Frame, line: Line) {
       if !isValue(line.words[i]) && f.hasModel(line.words[i]) { ohm = ohm * f.model(line.words[i]).get("r", 1.0) }
     }
     // Zero ohm is a wire, and a wire has no conductance.
-    c.add(id, Resistor(pin(f, line, 1), pin(f, line, 2), if Math.abs(ohm) < 0.000001 { 0.000001 } else { ohm }))
+    c.add(id, Resistor(pinAt(f, line, 1), pinAt(f, line, 2), if Math.abs(ohm) < 0.000001 { 0.000001 } else { ohm }))
   } else if kind == "c" || kind == "l" {
     let own = firstValue(line, 3)
     let size = if own != null { f.value(own!) } else { number(f, line, kind, -1.0) }
     if size < 0.0 && own == null { throw SpiceError(Trouble.Incomplete, name) }
-    let a = c.behind(f, name, "ser", pin(f, line, 1), number(f, line, "rser", 0.0))
-    c.add(id, if kind == "c" { Capacitor(a, pin(f, line, 2), size, number(f, line, "ic", 0.0)) } else { Inductor(a, pin(f, line, 2), size) })
+    let a = c.behind(f, name, "ser", pinAt(f, line, 1), number(f, line, "rser", 0.0))
+    c.add(id, if kind == "c" { Capacitor(a, pinAt(f, line, 2), size, number(f, line, "ic", 0.0)) } else { Inductor(a, pinAt(f, line, 2), size) })
   } else if kind == "v" || kind == "i" {
     source(f, line, id, kind == "v")
   } else if kind == "e" || kind == "g" || kind == "f" || kind == "h" || kind == "b" {
     follower(f, line, id, kind)
   } else if kind == "d" {
     let area = if line.words.count > 4 && isValue(line.words[4]) { f.value(line.words[4]) } else { 1.0 }
-    diode(f, name, pin(f, line, 1), pin(f, line, 2), f.model(word(line, 3)), area * number(f, line, "m", 1.0))
+    diode(f, name, pinAt(f, line, 1), pinAt(f, line, 2), f.model(wordAt(line, 3)), area * number(f, line, "m", 1.0))
   } else if kind == "q" {
     var at = 4
     while at < line.words.count && !f.hasModel(line.words[at]) { at = at + 1 }
-    if at >= line.words.count { throw SpiceError(Trouble.MissingModel, word(line, line.words.count - 1)) }
+    if at >= line.words.count { throw SpiceError(Trouble.MissingModel, wordAt(line, line.words.count - 1)) }
     let area = if at + 1 < line.words.count && isValue(line.words[at + 1]) { f.value(line.words[at + 1]) } else { 1.0 }
-    bipolar(f, name, pin(f, line, 1), pin(f, line, 2), pin(f, line, 3), f.model(line.words[at]), area * number(f, line, "m", 1.0))
+    bipolar(f, name, pinAt(f, line, 1), pinAt(f, line, 2), pinAt(f, line, 3), f.model(line.words[at]), area * number(f, line, "m", 1.0))
   } else if kind == "j" {
     let area = if line.words.count > 5 && isValue(line.words[5]) { f.value(line.words[5]) } else { 1.0 }
-    jfet(f, name, pin(f, line, 1), pin(f, line, 2), pin(f, line, 3), f.model(word(line, 4)), area)
+    jfet(f, name, pinAt(f, line, 1), pinAt(f, line, 2), pinAt(f, line, 3), f.model(wordAt(line, 4)), area)
   } else if kind == "m" {
     mosfet(f, name, line)
   } else if kind == "s" || kind == "w" {
@@ -84,7 +84,7 @@ fn element(f: Frame, line: Line) {
   } else if kind == "t" {
     let delay = if settingText(line, "td") != null { number(f, line, "td", 0.0) } else { number(f, line, "nl", 0.25) / number(f, line, "f", 1.0) }
     if settingText(line, "z0") == null || !(delay > 0.0) { throw SpiceError(Trouble.Incomplete, name) }
-    c.add(id, DelayLine(pin(f, line, 1), pin(f, line, 2), pin(f, line, 3), pin(f, line, 4), number(f, line, "z0", 50.0), delay))
+    c.add(id, DelayLine(pinAt(f, line, 1), pinAt(f, line, 2), pinAt(f, line, 3), pinAt(f, line, 4), number(f, line, "z0", 50.0), delay))
   } else if kind == "k" {
     coupled(f, line)
   } else if kind == "x" {
@@ -129,7 +129,7 @@ fn source(f: Frame, line: Line, id: string, volt: bool) {
   while i < words.count {
     let w = words[i]
     if w == "dc" {
-      wave.base = f.value(word(line, i + 1))
+      wave.base = f.value(wordAt(line, i + 1))
       i = i + 2
     } else if w == "ac" {
       let from = i + 1
@@ -171,11 +171,11 @@ fn source(f: Frame, line: Line, id: string, volt: bool) {
     }
   }
   if volt {
-    let s = Source(pin(f, line, 1), pin(f, line, 2), 0.0)
+    let s = Source(pinAt(f, line, 1), pinAt(f, line, 2), 0.0)
     s.wave = wave
     f.circuit.add(id, s)
   } else {
-    let s = CurrentSource(pin(f, line, 1), pin(f, line, 2), 0.0)
+    let s = CurrentSource(pinAt(f, line, 1), pinAt(f, line, 2), 0.0)
     s.wave = wave
     f.circuit.add(id, s)
   }
@@ -193,8 +193,8 @@ fn or(values: List<f64>, i: i32, otherwise: f64): f64 => if i < values.count { v
 
 // E, G, F, H and B: a gain, a polynomial, a table or a formula.
 fn follower(f: Frame, line: Line, id: string, kind: string) {
-  let a = pin(f, line, 1)
-  let b = pin(f, line, 2)
+  let a = pinAt(f, line, 1)
+  let b = pinAt(f, line, 2)
   let volt = kind == "e" || kind == "h"
   let probes = List<Probe>()
   if kind == "b" {
@@ -209,7 +209,7 @@ fn follower(f: Frame, line: Line, id: string, kind: string) {
     f.circuit.add(id, FormulaSource(a, b, voltage, formula, probes))
     return
   }
-  let next = word(line, 3)
+  let next = wordAt(line, 3)
   if next == "laplace" || next == "freq" || next == "chebyshev" || next.startsWith("laplace=") || next.startsWith("freq=") { throw SpiceError(Trouble.Element, next) }
   for i in 3..line.words.count {
     let w = line.words[i]
@@ -221,11 +221,11 @@ fn follower(f: Frame, line: Line, id: string, kind: string) {
     }
   }
   if next == "value" || next == "value=" {
-    f.circuit.add(id, FormulaSource(a, b, volt, f.formula(word(line, 4), probes), probes))
+    f.circuit.add(id, FormulaSource(a, b, volt, f.formula(wordAt(line, 4), probes), probes))
     return
   }
   if next == "table" || next.startsWith("table=") {
-    let text = if next == "table" { word(line, 4) } else { next.substring(6, next.len()) }
+    let text = if next == "table" { wordAt(line, 4) } else { next.substring(6, next.len()) }
     let points = List<f64>()
     for i in (if next == "table" { 5 } else { 4 })..line.words.count {
       // An = may stand before the points, alone or against the first one.
@@ -243,15 +243,15 @@ fn polynomial(f: Frame, line: Line, id: string, a: i32, b: i32, volt: bool, byVo
   let probes = List<Probe>()
   f.reading(probes)
   let poly = line.words[3] == "poly"
-  let order = if poly { (i32)f.value(word(line, 4)) } else { 1 }
+  let order = if poly { (i32)f.value(wordAt(line, 4)) } else { 1 }
   if order < 1 || order > 100 { throw SpiceError(Trouble.Unreadable, "poly") }
   // Probes are not shared here: a polynomial counts them by place, also when two are the same.
   let reads = List<Formula>()
   var i = if poly { 5 } else { 3 }
   for k in 0..order {
     let names = List<string>()
-    names.add(word(line, i))
-    if byVoltage { names.add(word(line, i + 1)) }
+    names.add(wordAt(line, i))
+    if byVoltage { names.add(wordAt(line, i + 1)) }
     reads.add(f.probe(if byVoltage { "v" } else { "i" }, names))
     i = i + names.count
   }
@@ -297,7 +297,7 @@ fn again(f: Formula): Formula => match f {
 }
 
 fn switched(f: Frame, line: Line, id: string, byVoltage: bool) {
-  let m = f.model(word(line, if byVoltage { 5 } else { 4 }))
+  let m = f.model(wordAt(line, if byVoltage { 5 } else { 4 }))
   var closed = 0.0
   var opened = 0.0
   if m.kind == "sw" || m.kind == "csw" {
@@ -313,10 +313,10 @@ fn switched(f: Frame, line: Line, id: string, byVoltage: bool) {
     throw SpiceError(Trouble.ModelKind, m.kind)
   }
   if closed == opened { closed = opened + 0.000001 }
-  let s = Switch(pin(f, line, 1), pin(f, line, 2), if byVoltage { pin(f, line, 3) } else { 0 }, if byVoltage { pin(f, line, 4) } else { 0 }, m.get("ron", 1.0), m.get("roff", 1000000.0), closed, opened)
+  let s = Switch(pinAt(f, line, 1), pinAt(f, line, 2), if byVoltage { pinAt(f, line, 3) } else { 0 }, if byVoltage { pinAt(f, line, 4) } else { 0 }, m.get("ron", 1.0), m.get("roff", 1000000.0), closed, opened)
   if !byVoltage {
-    let part = f.circuit.parts.get(f.path + word(line, 3))
-    if part == null { throw SpiceError(Trouble.MissingCurrent, word(line, 3)) }
+    let part = f.circuit.parts.get(f.path + wordAt(line, 3))
+    if part == null { throw SpiceError(Trouble.MissingCurrent, wordAt(line, 3)) }
     s.by = part
   }
   f.circuit.add(id, s)
@@ -389,10 +389,10 @@ const OXIDE: f64 = 3.4531e-11
 fn power(f: Frame, name: string, line: Line, m: Model) {
   let many = number(f, line, "m", 1.0)
   let polarity = if m.has("pchan") { -1.0 } else { 1.0 }
-  let d0 = pin(f, line, 1)
-  let s0 = pin(f, line, 3)
+  let d0 = pinAt(f, line, 1)
+  let s0 = pinAt(f, line, 3)
   let d = f.circuit.behind(f, name, "d", d0, m.get("rd", 0.0) / many)
-  let g = f.circuit.behind(f, name, "g", pin(f, line, 2), m.get("rg", 0.0) / many)
+  let g = f.circuit.behind(f, name, "g", pinAt(f, line, 2), m.get("rg", 0.0) / many)
   let s = f.circuit.behind(f, name, "s", s0, m.get("rs", 0.0) / many)
   let t = Mosfet(d, g, s, polarity, polarity * m.get("vto", 0.0), m.get("kp", 1.0) * many, m.get("lambda", 0.0))
   t.triode = m.get("mtriode", 1.0)
@@ -422,7 +422,7 @@ fn mosfet(f: Frame, name: string, line: Line) {
       }
     }
   }
-  let m = f.model(word(line, 5))
+  let m = f.model(wordAt(line, 5))
   if m.kind != "nmos" && m.kind != "pmos" { throw SpiceError(Trouble.ModelKind, m.kind) }
   let level = m.get("level", 1.0)
   if level > 3.0 || level < 1.0 { throw SpiceError(Trouble.ModelKind, "${m.kind} level ${level}") }
@@ -431,10 +431,10 @@ fn mosfet(f: Frame, name: string, line: Line) {
   let width = number(f, line, "w", m.get("w", 0.0001))
   let long = number(f, line, "l", m.get("l", 0.0001)) - 2.0 * m.get("ld", 0.0)
   if !(long > 0.0) || !(width > 0.0) { throw SpiceError(Trouble.Unreadable, name) }
-  let d = f.circuit.behind(f, name, "d", pin(f, line, 1), m.get("rd", 0.0) / many)
-  let g = f.circuit.behind(f, name, "g", pin(f, line, 2), m.get("rg", 0.0) / many)
-  let s = f.circuit.behind(f, name, "s", pin(f, line, 3), m.get("rs", 0.0) / many)
-  let b = pin(f, line, 4)
+  let d = f.circuit.behind(f, name, "d", pinAt(f, line, 1), m.get("rd", 0.0) / many)
+  let g = f.circuit.behind(f, name, "g", pinAt(f, line, 2), m.get("rg", 0.0) / many)
+  let s = f.circuit.behind(f, name, "s", pinAt(f, line, 3), m.get("rs", 0.0) / many)
+  let b = pinAt(f, line, 4)
 
   // The oxide's capacitance, and what the model leaves to be worked out from the doping (per cubic centimetre in the text).
   let oxide = if m.get("tox", 0.0) > 0.0 { OXIDE / m.get("tox", 0.0000001) } else { 0.0 }

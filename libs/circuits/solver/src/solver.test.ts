@@ -1,8 +1,8 @@
 import { Engine, Start } from '@mintplayer/circuit-solver/engine';
-import { GateKind, InputPin, Logic, OutputPin, Signal } from '@mintplayer/circuit-solver/logic';
+import { Gate, GateKind, InputPin, Logic, OutputPin, Signal } from '@mintplayer/circuit-solver/logic';
 import { Capacitor, Resistor } from '@mintplayer/circuit-solver/passive';
 import { Diode } from '@mintplayer/circuit-solver/semiconductors';
-import { Source } from '@mintplayer/circuit-solver/sources';
+import { CurrentSource, Source } from '@mintplayer/circuit-solver/sources';
 import { DcSweep } from '@mintplayer/circuit-solver/sweeps';
 
 // What the fixtures of ../../fixtures, which are SPICE texts, cannot say. tests/MintPlayer.Circuits.Tests/SolverTests.cs does the same in C#.
@@ -10,6 +10,21 @@ import { DcSweep } from '@mintplayer/circuit-solver/sweeps';
 const running = (engine: Engine, until: number): void => {
   while (engine.t < until * (1 - 1e-9)) expect(engine.step(until)).toBe(true);
 };
+
+it('tells what has a way to ground, and where a current is forced into what has none', () => {
+  const engine = new Engine(6);
+  engine.add(new Source(1, 0, 10));
+  engine.add(new Resistor(1, 2, 1000));
+  // Behind a capacitor.
+  engine.add(new Capacitor(2, 3, 1e-9, 0));
+  engine.add(new Diode(3, 4, 1e-14, 1, 0));
+  engine.add(new CurrentSource(1, 5, 1e-3));
+  // Round in what hangs together: nothing goes in or out.
+  engine.add(new CurrentSource(3, 4, 1e-3));
+  const paths = engine.paths(6);
+  expect([1, 2, 3, 4, 5, 6].map((node) => paths.root(node))).toEqual([0, 0, 3, 3, 5, 6]);
+  expect([3, 4, 5, 6].map((node) => paths.pushed(node))).toEqual([false, false, true, false]);
+});
 
 it('takes a knob that is turned while it runs', () => {
   const engine = new Engine(2);
@@ -109,4 +124,35 @@ it.each([
   expect(engine.x[3]).toBeCloseTo(wanted, 5);
   // What the load takes comes out of the supply.
   expect(-engine.x[supply.branch]).toBeCloseTo(wanted / 1000, 7);
+});
+
+// Each output of a flip-flop or a counter is a gate of its own with the same inputs.
+const inputs = (count: number): Signal[] => Array.from({ length: count }, () => new Signal());
+const pulse = (gate: Gate, clock: Signal): boolean => {
+  clock.high = false;
+  gate.value();
+  clock.high = true;
+  return gate.value();
+};
+
+it('counts, shifts and toggles', () => {
+  const [clock, clear, hold] = inputs(3);
+  const tenth = new Gate(GateKind.OneOf, [clock, clear, hold], new Signal(), 1e-9);
+  tenth.modulo = 10;
+  tenth.tap = 2;
+  expect([1, 2, 3].map(() => pulse(tenth, clock))).toEqual([false, true, false]);
+  const [data, gate, shifted, reset] = inputs(4);
+  data.high = true;
+  gate.high = true;
+  const second = new Gate(GateKind.Shift, [data, gate, shifted, reset], new Signal(), 1e-9);
+  second.tap = 1;
+  expect([1, 2].map(() => pulse(second, shifted))).toEqual([false, true]);
+  const [j, k, tick, set, clr] = inputs(5);
+  j.high = true;
+  k.high = true;
+  const toggle = new Gate(GateKind.JkFlipFlop, [j, k, tick, set, clr], new Signal(), 1e-9);
+  expect([1, 2, 3].map(() => pulse(toggle, tick))).toEqual([true, false, true]);
+  set.high = true;
+  clr.high = true;
+  expect(toggle.value()).toBe(true);
 });

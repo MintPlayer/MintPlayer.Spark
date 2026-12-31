@@ -22,6 +22,8 @@
     (case3dRequested)="showWindow(case3dPane)"
     (drawing3dRequested)="showWindow(drawing3dPane)"
     (connectionsRequested)="showWindow(connectionsPane)"
+    (simulationRequested)="showWindow(simulationPane)"
+    (instrumentRequested)="showWindow(instrumentPane($event))"
     (linksRequested)="showWindow(linksPane)"
     (layoutAsked)="sketchAsked($event.owner, $event.beside, $event.keepTool === true)"
   />
@@ -199,6 +201,16 @@
       <!-- Multi-board PRD D17: what joins the design's boards; the worker says it with the board's state, after each edit. -->
       @if (open().has(pane) && viewer(); as v) {
         <app-pcb-connections-panel [state]="v.pcbBoard()" [boards]="v.pcbBoards" (draw)="v.pcbOutputs.drawCable($event)" [attr.data-tool-window]="pane" />
+      }
+    } @else if (pane === simulationPane) {
+      <!-- docs/mercator_simulation_PRD.md D9, D23: runs the circuit, and says what is wrong with it. A run goes on without its window. -->
+      @if (open().has(pane) && viewer(); as v) {
+        <app-simulation-panel [desk]="v.simulation" (show)="v.showCircuitPlace($event)" (act)="v.simulationAct($event)" [attr.data-tool-window]="pane" />
+      }
+    } @else if (isInstrumentPane(pane)) {
+      <!-- D36: an instrument's own window; a closed one goes on measuring. -->
+      @if (open().has(pane) && viewer(); as v) {
+        <app-instrument-panel [desk]="v.simulation" [handle]="instrumentOf(pane)" (run)="v.startSimulation()" [attr.data-tool-window]="pane" />
       }
     } @else if (pane === linksPane) {
       <!-- PCB PRD §5.8 J7: the links the drawing holds; the viewer keeps their rows, read again after each edit. -->

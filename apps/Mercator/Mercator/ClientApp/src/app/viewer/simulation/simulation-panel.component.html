@@ -1,0 +1,269 @@
+@let run = desk();
+<bs-form class="panel" (keydown)="keyed($event)" data-simulation-panel [attr.data-simulation-phase]="run.phase()">
+  <div class="row-of">
+    @if (run.phase() === 'running') {
+      <button type="button" [color]="colors.secondary" (click)="run.pause()" data-simulation-pause>{{ 'app.simPause' | t }}</button>
+    } @else if (run.phase() === 'paused' && run.ended() === null) {
+      <button type="button" [color]="colors.primary" (click)="run.resume()" data-simulation-resume>{{ 'app.simResume' | t }}</button>
+    } @else {
+      <button type="button" [color]="colors.primary" [disabled]="run.phase() === 'checking'" (click)="run.run()" data-simulation-run>{{ 'app.simRun' | t }}</button>
+    }
+    @if (run.active()) {
+      <button type="button" [color]="colors.danger" (click)="run.stop()" data-simulation-stop>{{ 'app.simStop' | t }}</button>
+    } @else {
+      <button type="button" [color]="colors.secondary" [disabled]="run.phase() === 'checking'" [title]="'app.simRestTitle' | t" (click)="run.operatingPoint()" data-simulation-rest>{{ 'app.simRest' | t }}</button>
+    }
+    <span role="status" class="note" data-simulation-time>{{ run.phase() === 'checking' ? ('app.simChecking' | t) : time() }}</span>
+  </div>
+  <div class="fields">
+    <label>
+      {{ 'app.simPace' | t }}
+      <bs-select [title]="'app.simPace' | t" [ngModel]="run.pace()" (ngModelChange)="run.setPace($event)" data-simulation-pace>
+        @for (pace of paces; track pace) {
+          <option [ngValue]="pace">{{ pace === 1 ? ('app.simPaceReal' | t) : t('app.simPaceSlow', 1 / pace) }}</option>
+        }
+        <option [ngValue]="null">{{ 'app.simPaceFast' | t }}</option>
+      </bs-select>
+    </label>
+    <bs-checkbox [checked]="run.fromZero()" [title]="'app.simFromZeroTitle' | t" (checkedChange)="run.setFromZero($event === true)" data-simulation-zero>{{ 'app.simFromZero' | t }}</bs-checkbox>
+  </div>
+  @if (starting(); as key) {
+    <p class="note" data-simulation-never-rests>{{ key | t }}</p>
+  }
+
+  @if (run.ended(); as end) {
+    @switch (end.why) {
+      @case ('changed') {
+        <bs-alert color="info" data-simulation-changed>
+          <span class="item">
+            <span class="text">{{ 'app.simChanged' | t }}</span>
+            <button type="button" [color]="colors.primary" (click)="run.run()" data-simulation-again>{{ 'app.simRunAgain' | t }}</button>
+          </span>
+        </bs-alert>
+      }
+      @case ('stuck') {
+        <bs-alert color="danger" data-simulation-stuck>
+          <span class="item">
+            <span class="text">{{ end.name === '' ? t('app.simStuck', amount(end.time, 's')) : t('app.simStuckNear', amount(end.time, 's'), end.name) }}</span>
+            @if (end.place; as place) {
+              <button type="button" [color]="colors.secondary" (click)="show.emit(place)">{{ 'app.simShow' | t }}</button>
+            }
+            <button type="button" [color]="colors.primary" (click)="run.tolerantRun()" data-simulation-tolerant>{{ 'app.simTolerant' | t }}</button>
+          </span>
+        </bs-alert>
+      }
+      @case ('silent') {
+        <bs-alert color="danger" data-simulation-silent>{{ 'app.simSilent' | t }}</bs-alert>
+      }
+      @case ('failed') {
+        <bs-alert color="danger" data-simulation-failed>{{ 'app.simFailed' | t }} {{ end.error }}</bs-alert>
+      }
+    }
+  }
+  @if (run.danger()) {
+    <bs-alert color="warning" data-simulation-danger>
+      <span class="item">
+        <span class="text">{{ 'app.simDanger' | t }}</span>
+        <button type="button" [color]="colors.secondary" (click)="run.dangerRead()" data-simulation-danger-read>{{ 'app.simUnderstood' | t }}</button>
+      </span>
+    </bs-alert>
+  }
+
+  @if (grounds().length > 0) {
+    <label>
+      {{ 'app.simWhichGround' | t }}
+      <bs-select [title]="'app.simWhichGround' | t" [ngModel]="ground()" (ngModelChange)="run.setGround($event)" data-simulation-ground>
+        @if (ground() === '') {
+          <option [ngValue]="''">{{ 'app.simChoose' | t }}</option>
+        }
+        @for (name of grounds(); track name) {
+          <option [ngValue]="name">{{ name }}</option>
+        }
+      </bs-select>
+    </label>
+  }
+  @if (run.blocked()) {
+    <p data-simulation-blocked>{{ 'app.simBlocked' | t }}</p>
+  }
+  @if (run.problems().length > 0) {
+    <ul class="list" [attr.aria-label]="'app.simProblems' | t" data-simulation-problems>
+      @for (problem of run.problems(); track problem.id) {
+        <li class="item problem" [attr.data-level]="problem.level" [attr.data-simulation-problem]="problem.key">
+          <span class="text"><strong>{{ 'app.simLevel_' + problem.level | t }}</strong> {{ t(problem.key, ...problem.args) }}</span>
+          @if (problem.place; as place) {
+            <button type="button" [color]="colors.secondary" (click)="show.emit(place)" data-simulation-show>{{ 'app.simShow' | t }}</button>
+          }
+          @for (action of problem.actions; track action) {
+            <button type="button" [color]="colors.secondary" (click)="act.emit({ action, problem })" [attr.data-simulation-act]="action">{{ actions[action] | t }}</button>
+          }
+        </li>
+      }
+    </ul>
+  }
+
+  @if (run.active()) {
+    <div class="fields">
+      <bs-checkbox [checked]="run.view().volts" (checkedChange)="run.setView({ volts: $event === true })" data-simulation-volts>{{ 'app.simShowVolts' | t }}</bs-checkbox>
+      <bs-checkbox [checked]="run.view().colors" (checkedChange)="run.setView({ colors: $event === true })" data-simulation-colors>{{ 'app.simShowColors' | t }}</bs-checkbox>
+      <bs-checkbox [checked]="run.view().dots" (checkedChange)="run.setView({ dots: $event === true })" data-simulation-dots>{{ 'app.simShowDots' | t }}</bs-checkbox>
+    </div>
+
+    @if (run.operable().length > 0) {
+      <ul class="list" [attr.aria-label]="'app.simOperate' | t">
+        @for (part of run.operable(); track part.id) {
+          <li class="item" [attr.data-simulation-part]="part.designator">
+            <strong>{{ part.designator }}</strong>
+            @if (part.operated === 'slider') {
+              <input type="range" class="text" min="0" max="100" [title]="part.designator" [value]="run.positionOf(part) * 100" (input)="slide(part, $event)" data-simulation-slider />
+            } @else {
+              <button type="button" [color]="colors.secondary" [attr.aria-pressed]="run.positionOf(part) > 0.5" (click)="toggle(part)" data-simulation-toggle>{{ stateOf(part) }}</button>
+              <label class="check">
+                {{ 'app.simKey' | t }}
+                <input type="text" size="2" maxlength="1" autocomplete="off" [value]="part.settings['key'] ?? ''" (change)="setKey(part, $event)" data-simulation-key />
+              </label>
+            }
+            <button type="button" [color]="colors.secondary" [title]="'app.simKeepStartTitle' | t" (click)="keepPosition(part)" data-simulation-keep>{{ 'app.simKeepStart' | t }}</button>
+          </li>
+        }
+      </ul>
+    }
+
+    @if (marks().length === 0) {
+      <p class="note">{{ 'app.simClickHint' | t }}</p>
+    } @else {
+      <ul class="list" [attr.aria-label]="'app.simMeasuredList' | t" data-simulation-marks>
+        @for (row of marks(); track row.mark.id) {
+          <li class="item">
+            <span class="swatch" [attr.data-slot]="row.slot % 8" aria-hidden="true"></span>
+            <span class="text" [attr.data-simulation-mark]="row.mark.name"><strong>{{ row.mark.name }}</strong> {{ row.text }} @if (row.at !== '') {<span class="note">({{ pointedTime() }}: {{ row.at }})</span>} @if (row.cursors !== '') {<span class="note">{{ row.cursors }}</span>}</span>
+            <button type="button" [color]="colors.secondary" [title]="t('app.simUnmark', row.mark.name)" (click)="run.unmark(row.mark.id)">×</button>
+          </li>
+        }
+      </ul>
+      @for (picture of traces(); track picture.unit) {
+        <app-simulation-plot [scene]="picture.scene" [label]="'app.simMeasuredList' | t" (columns)="columns.set($event)" (pointed)="pointed($event.at)" (dragged)="dragged($event, picture)" />
+        @if (picture.read !== '') {
+          <p class="note" [attr.data-simulation-heights]="picture.unit">{{ picture.read }}</p>
+        }
+      }
+      <div class="row-of">
+        <button type="button" [color]="colors.secondary" [attr.aria-pressed]="across() !== null" (click)="toggleCursors()" data-simulation-cursors>{{ 'app.simCursors' | t }}</button>
+        @if (between(); as text) {
+          <span class="note" data-simulation-between>{{ text }}</span>
+        }
+      </div>
+      <div class="fields">
+        <label>
+          {{ 'app.simSpan' | t }}
+          <bs-select [title]="'app.simSpan' | t" [ngModel]="spanText()" (ngModelChange)="setSpan($event)" data-simulation-span>
+            @for (span of spans; track span) {
+              <option [ngValue]="span">{{ span }}</option>
+            }
+          </bs-select>
+        </label>
+        @if (run.phase() === 'paused' && past() > 0) {
+          <label>
+            {{ 'app.simPast' | t }}
+            <input type="range" min="0" max="1000" [value]="(1 - run.back() / past()) * 1000" (input)="lookBack($event)" />
+          </label>
+        }
+      </div>
+    }
+    @if (nets().length > 0) {
+      <details>
+        <summary>{{ 'app.simNets' | t }}</summary>
+        <table class="table table-sm numbers" data-simulation-nets>
+          <tbody>
+            @for (net of nets(); track $index) {
+              <tr [attr.data-simulation-net]="net.name">
+                <th scope="row">{{ net.name }}</th>
+                <td>{{ net.volt }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </details>
+    }
+  }
+
+  <details>
+    <summary>{{ 'app.simAnalyses' | t }}</summary>
+    <div class="inside">
+      <div class="fields">
+        <label>
+          {{ 'app.simDuration' | t }}
+          <input type="text" autocomplete="off" [value]="duration()" (input)="duration.set(typed($event))" [attr.aria-invalid]="durationWrong()" data-simulation-duration />
+        </label>
+        <button type="button" [color]="colors.secondary" (click)="runFor()" data-simulation-run-for>{{ 'app.simRunFor' | t }}</button>
+      </div>
+      @if (durationWrong()) {
+        <bs-alert color="danger">{{ 'app.simDurationWrong' | t }}</bs-alert>
+      }
+      @if (supplies().length > 0) {
+        <p>{{ 'app.simSweepTitle' | t }}</p>
+        <div class="fields">
+          <label>
+            {{ 'app.simSweepSupply' | t }}
+            <bs-select [title]="'app.simSweepSupply' | t" [ngModel]="sweepOf() || supplies()[0].handle" (ngModelChange)="sweepOf.set($event)">
+              @for (supply of supplies(); track supply.handle) {
+                <option [ngValue]="supply.handle">{{ supply.designator }}</option>
+              }
+            </bs-select>
+          </label>
+          <label>
+            {{ 'app.simSetting_from' | t }}
+            <input type="text" autocomplete="off" [value]="sweepFrom()" (input)="sweepFrom.set(typed($event))" />
+          </label>
+          <label>
+            {{ 'app.simSetting_to' | t }}
+            <input type="text" autocomplete="off" [value]="sweepTo()" (input)="sweepTo.set(typed($event))" />
+          </label>
+          @if (sweepNets().length > 0) {
+            <label>
+              {{ 'app.simSweepNet' | t }}
+              <bs-select [title]="'app.simSweepNet' | t" [ngModel]="sweepNet() || sweepNets()[0]" (ngModelChange)="sweepNet.set($event)" data-simulation-sweep-net>
+                @for (net of sweepNets(); track $index) {
+                  <option [ngValue]="net">{{ net }}</option>
+                }
+              </bs-select>
+            </label>
+          }
+        </div>
+        <div class="row-of">
+          <button type="button" [color]="colors.secondary" [disabled]="run.analysing()" (click)="runSweep()" data-simulation-sweep>{{ 'app.simSweep' | t }}</button>
+        </div>
+        @if (sweepFault(); as key) {
+          <bs-alert color="danger">{{ key | t }}</bs-alert>
+        }
+        @if (sweepScene(); as picture) {
+          <p class="note" data-simulation-sweep-read>{{ picture.read }}</p>
+          <app-simulation-plot [scene]="picture.scene" [label]="'app.simSweepTitle' | t" (pointed)="sweepAt.set($event.at)" />
+        }
+      }
+      <p class="note">{{ 'app.simBodeHint' | t }}</p>
+    </div>
+  </details>
+
+  @if (connectors().length > 0) {
+    <details>
+      <summary>{{ 'app.simConnectors' | t }}</summary>
+      <div class="inside">
+        <p class="note">{{ 'app.simConnectorsNote' | t }}</p>
+        @for (connector of connectors(); track connector.part.id) {
+          <strong>{{ connector.part.designator }}</strong>
+          <div class="fields">
+            @for (pin of connector.pins; track pin.number) {
+              <label>
+                {{ pin.number }}: {{ pin.net }}
+                <input type="text" autocomplete="off" [placeholder]="'app.simNoSupply' | t" [value]="pin.volt" (change)="setSupply(connector.part, pin.number, $event)" [attr.data-simulation-supply]="connector.part.designator + '.' + pin.number" />
+              </label>
+            }
+          </div>
+        }
+      </div>
+    </details>
+  }
+  @for (chip of chips(); track chip.id) {
+    <app-chip-pins [desk]="run" [part]="chip" />
+  }
+</bs-form>

@@ -107,6 +107,10 @@
     @if (!sketch.model) {
       <!-- A sheet's views (annotation PRD D9, M5): frames, grips and the bar to select, move, resize, turn, scale, lock and enter them. -->
       <app-sheet-overlay [sketch]="sketch" [views]="sheetViews" />
+      @if (simulation.active()) {
+        <!-- A run of the circuit (docs/mercator_simulation_PRD.md D11 to D13): voltages, currents, and what the user measures. -->
+        <app-simulation-overlay [sketch]="sketch" [sheets]="simulationSheets" />
+      }
     } @else {
       <!-- Page frames on Model (#850 D10, M4): a frame per sheet view and image zone, with grips and the zone's bar. -->
       <app-frames-overlay [frames]="frames" />
@@ -1045,6 +1049,8 @@
   (pointSymbol)="chooseSymbolForPoints()"
   [model]="propertyModel()"
   (chooseModel)="runCommand('pcbSimulation')"
+  [instrument]="propertyInstrument()"
+  (openInstrument)="runCommand('pcbOpenInstrument')"
 />
 <!-- Styles PRD D25, D27, D28: the symbol picker and the update from library list. -->
 <app-styles-dialogs [page]="stylesPage" />

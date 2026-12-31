@@ -126,7 +126,7 @@ So a user can do the following in Mercator, with the editor they already know:
 - turn the schematic into a board, kept in step with it;
 - route the board, add the silkscreen, and get the files a fab needs to make it.
 
-There is no simulation.
+There was no simulation in this plan. It came later, with a plan of its own: [mercator_simulation_PRD.md](mercator_simulation_PRD.md).
 
 "Rasterization" is read as the Dutch *raster*, a grid: snapping to a grid in mm or mil (D10). A bitmap raster is not meant. **[confirm
 in the grill]**
@@ -2785,7 +2785,7 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
 
 **Out of scope:**
 
-- simulation (SPICE, Multisim);
+- simulation (SPICE, Multisim): it has its own plan, [mercator_simulation_PRD.md](mercator_simulation_PRD.md);
 - signal and power integrity, and thermal or EM analysis;
 - rigid-flex and HDI build-ups;
 - panelisation, which the fabs do;

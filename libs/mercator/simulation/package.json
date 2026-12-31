@@ -1,0 +1,26 @@
+{
+  "name": "@mintplayer/mercator-simulation",
+  "version": "0.0.0-PLACEHOLDER",
+  "private": true,
+  "description": "From the parts and nets of a schematic to a circuit that runs (docs/mercator_simulation_PRD.md §8.3): written once in Polyglot (Mercator.Simulation/pg), this is its TypeScript build.",
+  "keywords": [
+    "circuit",
+    "simulation",
+    "eda",
+    "polyglot",
+    "mintplayer"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MintPlayer/MintPlayer.Spark",
+    "directory": "libs/mercator/simulation"
+  },
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "test": "vitest run"
+  }
+}

@@ -1,8 +1,10 @@
 // A part with one of the models of a text: as a line of a netlist, and tried without anything around it.
 
 import "std.collections"
+import "std.strings"
 import { Circuit } from "./circuit"
-import { Library, Offer } from "./library"
+import { Frame } from "./frames"
+import { Library, linesOf, Offer } from "./library"
 import { Problem } from "./problems"
 
 // The element with a model between nodes, in the order of `offer.nodes`. The body of a planar MOSFET is on its source.
@@ -19,6 +21,19 @@ fn elementLine(offer: Offer, name: string, nodes: List<string>): string {
     "vdmos" => "m${name}${all} ${offer.name}"
     _ => "m${name}${all} ${nodes[nodes.count - 1]} ${offer.name}"
   }
+}
+
+// A part with a model of a text of its own, between nodes in the order of `offer.nodes`. Everything the model names is looked up in that text alone: two
+// makers may use one name for different things, and joining their texts would give a part the other one's model without an error.
+// What the part misses is named in the circuit's problems, with its own name in front.
+fn placeOffer(circuit: Circuit, name: string, library: Library, offer: Offer, pins: List<i32>) {
+  let frame = Frame(circuit, library.top, name.toLowerAscii() + ".", null, null, 1)
+  let nodes = List<string>()
+  for i in 0..pins.count {
+    nodes.add("pin${i}")
+    frame.ports.set("pin${i}", pins[i])
+  }
+  frame.expand(linesOf(elementLine(offer, "", nodes)))
 }
 
 // Why the engine can't run a part with this model; empty when it can. What another part of the text has wrong is not in it.

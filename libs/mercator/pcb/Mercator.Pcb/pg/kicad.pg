@@ -21,7 +21,7 @@ import "std.collections"
 import "std.strings"
 import { Math } from "std.math"
 import { SExpr, parseSExpr } from "./sexpr"
-import { PackPadKind, PackPadShape, PackPinType, PackLayerRole, PackAssembly, PackShapeKind, PackShape, PackPin, PackPad, PackSymbol, PackFootprint, PackModel, PackGate, PackPinPads, PackFootprintChoice, PackParameter, PackComponent, PackLibrary, PackSkip, PackConversion } from "./pack"
+import { PackPadKind, PackPadShape, PackPinType, PackLayerRole, PackAssembly, PackShapeKind, PackShape, PackPin, PackPad, PackSymbol, PackFootprint, PackModel, PackGate, PackPinPads, PackFootprintChoice, PackParameter, PackComponent, PackLibrary, PackSkip, PackSimFields, PackConversion } from "./pack"
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // Small helpers.
@@ -1254,6 +1254,20 @@ fn kcConvertSymbol(node: SExpr, all: List<SExpr>, library: string, conv: PackCon
     component.datasheet = sheet
   }
   component.fpFilters = kcPropertyText(chain, "ki_fp_filters")
+  // Usually hidden, so read apart from the texts and parameters above; a symbol has its parent's too.
+  let simulation = PackSimFields()
+  simulation.name = name
+  for key in keys {
+    if key.startsWith("Sim.") {
+      let field = PackParameter()
+      field.name = key
+      field.value = kcPropertyText(chain, key)
+      simulation.fields.add(field)
+    }
+  }
+  if simulation.fields.count > 0 {
+    conv.simulations.add(simulation)
+  }
   let footprint = kcPropertyText(chain, "Footprint")
   let choice = PackFootprintChoice()
   choice.footprint = footprint

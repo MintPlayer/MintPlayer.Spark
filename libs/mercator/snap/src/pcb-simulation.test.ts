@@ -1,7 +1,7 @@
-import { BlockRecord, PcbComponent, PcbDesign, PcbGate, PcbModelKind, PcbParameter, PcbPart, PcbPin, PcbPinType, PcbSimulation } from '@mintplayer/mercator-cad';
+import { BlockRecord, PcbComponent, PcbDesign, PcbGate, PcbModelKind, PcbModelPin, PcbParameter, PcbPart, PcbPin, PcbPinType, PcbSimulation } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { addComponentCopy, refreshComponent, type ComponentSource } from './pcb-place';
-import { componentPins, dropUnusedModels, modelFacts, modelSettings, proposedSimulation, simulationOf, storedSimulation, type Blocks, type SimulationSource } from './pcb-simulation';
+import { componentPins, digitalChoices, dropUnusedModels, modelFacts, modelSettings, proposedSimulation, simulationOf, storedSimulation, type Blocks, type SimulationSource } from './pcb-simulation';
 
 type Pin = readonly [number: string, name: string, type?: PcbPinType];
 
@@ -84,6 +84,25 @@ describe('the model that is proposed for a component (simulation PRD D37)', () =
     const simulation = proposedSimulation(component, blocks);
     expect([simulation.kind, simulation.pins]).toEqual([PcbModelKind.Unknown, []]);
     expect(modelFacts(new PcbDesign(), simulation, '', componentPins(component, blocks)).origin).toBe('unknown');
+  });
+});
+
+describe('logic parts and a chip whose pins are set (simulation PRD D34)', () => {
+  const { component, blocks } = componentWith('ATtiny85', 'U', 'Microcontroller', [['1', 'PB5'], ['4', 'GND'], ['8', 'VCC']]);
+  const choices = digitalChoices(component, blocks);
+
+  it('offers the chip with the supply pins by their names, and the others by their numbers', () => {
+    const chip = choices.find(({ part }) => part === 'pins')!;
+    expect(chip.nodes).toEqual(['1', 'vcc', 'gnd']);
+    expect(chip.pins.map(({ node, pin }) => `${node}=${pin}`)).toEqual(['1=1', 'gnd=4', 'vcc=8']);
+    const simulation = Object.assign(new PcbSimulation(), { kind: PcbModelKind.Part, part: 'pins', pins: chip.pins.map((pin) => Object.assign(new PcbModelPin(), pin)) });
+    expect(modelFacts(new PcbDesign(), simulation, '', componentPins(component, blocks))).toMatchObject({ origin: 'pins', idle: [] });
+  });
+
+  it('offers the generic logic parts, and says that a logic part is generic', () => {
+    expect(choices.map(({ part }) => part)).toEqual(expect.arrayContaining(['generic NAND', 'generic D flip-flop', '74HC00', 'CD4017']));
+    const simulation = Object.assign(new PcbSimulation(), { kind: PcbModelKind.Part, part: '74HC00' });
+    expect(modelFacts(new PcbDesign(), simulation, '', [])).toMatchObject({ origin: 'generic', name: '74HC00' });
   });
 });
 

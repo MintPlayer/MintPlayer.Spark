@@ -1,0 +1,261 @@
+// The logic parts: what `logic.pg` of the solver is given for a gate, a flip-flop or a counter. No SPICE text, because a logic part costs the analogue
+// engine nothing but its pins.
+//
+// The numbers of a family are the usual ones at a supply of 5 volt, rounded: where an input switches, the resistance of an output, its edge and the time
+// through a gate. The pin numbers are those of the makers' DIP and SO cases.
+
+import "std.collections"
+import "std.strings"
+
+enum LogicKind {
+  Buffer = 0,
+  Not = 1,
+  And = 2,
+  Nand = 3,
+  Or = 4,
+  Nor = 5,
+  Xor = 6,
+  Xnor = 7,
+  DFlipFlop = 8,
+  JkFlipFlop = 9,
+  SrLatch = 10,
+  // Four bits, up on a rising clock.
+  Counter = 11,
+  // Eight bits, serial in, parallel out.
+  ShiftRegister = 12,
+  // Ten outputs of which one is high in its turn.
+  DecadeCounter = 13
+}
+
+class LogicLevels {
+  // An input is low below `low` and high above `high`: shares of the supply when `relative`, else volts.
+  var low: f64
+  var high: f64
+  var relative: bool
+  var ohm: f64
+  var rise: f64
+  var delay: f64
+  constructor(low: f64, high: f64, relative: bool, ohm: f64, rise: f64, delay: f64) {
+    this.low = low
+    this.high = high
+    this.relative = relative
+    this.ohm = ohm
+    this.rise = rise
+    this.delay = delay
+  }
+}
+
+class LogicPart {
+  var name: string
+  var kind: LogicKind
+  var levels: LogicLevels
+  // Set and clear work when they are low.
+  var activeLow: bool = false
+  // For a part with a number: the pin numbers of each unit, in the order of `logicNodes`, and those of the supply. None for a generic part.
+  var units: List<string> = List<string>()
+  var vcc: string = ""
+  var gnd: string = ""
+  constructor(name: string, kind: LogicKind, levels: LogicLevels) {
+    this.name = name
+    this.kind = kind
+    this.levels = levels
+  }
+  fn generic(): bool => this.units.count == 0
+}
+
+// The nodes of one unit, without the supply's "vcc" and "gnd".
+fn logicNodes(kind: LogicKind, activeLow: bool): List<string> {
+  let preset = if activeLow { "nset nclr" } else { "set clr" }
+  let clear = if activeLow { "nclr" } else { "clr" }
+  let names = match kind {
+    LogicKind.Buffer => "a y"
+    LogicKind.Not => "a y"
+    LogicKind.DFlipFlop => "d clk ${preset} q nq"
+    LogicKind.JkFlipFlop => "j k clk ${preset} q nq"
+    LogicKind.SrLatch => "s r q nq"
+    LogicKind.Counter => "clk ${clear} q0 q1 q2 q3"
+    LogicKind.ShiftRegister => "data gate clk ${clear} q0 q1 q2 q3 q4 q5 q6 q7"
+    LogicKind.DecadeCounter => "clk inh ${clear} q0 q1 q2 q3 q4 q5 q6 q7 q8 q9 co"
+    _ => "a b y"
+  }
+  return names.split(" ")
+}
+
+fn logicIsOutput(node: string): bool => node == "y" || node == "nq" || node == "co" || node.startsWith("q")
+// An input that a unit can do without.
+fn logicIsOptional(node: string): bool => node == "set" || node == "clr" || node == "nset" || node == "nclr" || node == "inh" || node == "gate"
+
+// ---- The families ----
+
+fn familyLevels(family: string, schmitt: bool, sequential: bool): LogicLevels {
+  var levels = LogicLevels(0.45, 0.55, true, 50.0, 0.000000005, 0.00000001)
+  if schmitt {
+    levels.low = 1.0 / 3.0
+    levels.high = 2.0 / 3.0
+  }
+  if family == "74HC" {
+    levels = LogicLevels(if schmitt { 0.35 } else { 0.45 }, 0.55, true, 50.0, 0.000000006, if schmitt { 0.000000012 } else { 0.000000009 })
+  } else if family == "74HCT" {
+    levels = LogicLevels(if schmitt { 0.9 } else { 1.2 }, if schmitt { 1.5 } else { 1.4 }, false, 50.0, 0.000000006, 0.000000012)
+  } else if family == "74LS" {
+    levels = LogicLevels(if schmitt { 0.8 } else { 1.0 }, if schmitt { 1.6 } else { 1.2 }, false, 100.0, 0.000000008, 0.00000001)
+  } else if family == "CD" {
+    levels = LogicLevels(if schmitt { 0.38 } else { 0.45 }, if schmitt { 0.58 } else { 0.55 }, true, 400.0, 0.0000001, 0.000000125)
+  }
+  if sequential { levels.delay = levels.delay * 2.0 }
+  return levels
+}
+
+// ---- The parts with a number ----
+
+const QUAD: string = "1 2 3,4 5 6,9 10 8,12 13 11"
+const HEX: string = "1 2,3 4,5 6,9 8,11 10,13 12"
+const CMOS_QUAD: string = "1 2 3,5 6 4,8 9 10,12 13 11"
+
+fn numbered(name: string, kind: LogicKind, levels: LogicLevels, units: string, vcc: string, gnd: string): LogicPart {
+  let part = LogicPart(name, kind, levels)
+  for each in units.split(",") { part.units.add(each) }
+  part.vcc = vcc
+  part.gnd = gnd
+  return part
+}
+
+fn series74(family: string, number: string): LogicPart? {
+  let name = "${family}${number}"
+  let gates = familyLevels(family, false, false)
+  let schmitt = familyLevels(family, true, false)
+  let slow = familyLevels(family, false, true)
+  if number == "00" { return numbered(name, LogicKind.Nand, gates, QUAD, "14", "7") }
+  if number == "02" { return numbered(name, LogicKind.Nor, gates, "2 3 1,5 6 4,8 9 10,11 12 13", "14", "7") }
+  if number == "04" { return numbered(name, LogicKind.Not, gates, HEX, "14", "7") }
+  if number == "08" { return numbered(name, LogicKind.And, gates, QUAD, "14", "7") }
+  if number == "14" { return numbered(name, LogicKind.Not, schmitt, HEX, "14", "7") }
+  if number == "32" { return numbered(name, LogicKind.Or, gates, QUAD, "14", "7") }
+  if number == "86" { return numbered(name, LogicKind.Xor, gates, QUAD, "14", "7") }
+  if number == "132" { return numbered(name, LogicKind.Nand, schmitt, QUAD, "14", "7") }
+  if number == "74" {
+    let part = numbered(name, LogicKind.DFlipFlop, slow, "2 3 4 1 5 6,12 11 10 13 9 8", "14", "7")
+    part.activeLow = true
+    return part
+  }
+  if number == "164" {
+    let part = numbered(name, LogicKind.ShiftRegister, slow, "1 2 8 9 3 4 5 6 10 11 12 13", "14", "7")
+    part.activeLow = true
+    return part
+  }
+  return null
+}
+
+fn series4000(number: string): LogicPart? {
+  let name = "CD${number}"
+  let gates = familyLevels("CD", false, false)
+  let schmitt = familyLevels("CD", true, false)
+  let slow = familyLevels("CD", false, true)
+  if number == "4001" { return numbered(name, LogicKind.Nor, gates, CMOS_QUAD, "14", "7") }
+  if number == "4011" { return numbered(name, LogicKind.Nand, gates, CMOS_QUAD, "14", "7") }
+  if number == "4013" { return numbered(name, LogicKind.DFlipFlop, slow, "5 3 6 4 1 2,9 11 8 10 13 12", "14", "7") }
+  if number == "4017" { return numbered(name, LogicKind.DecadeCounter, slow, "14 13 15 3 2 4 7 10 1 5 6 9 11 12", "16", "8") }
+  if number == "4069" { return numbered(name, LogicKind.Not, gates, HEX, "14", "7") }
+  if number == "4070" { return numbered(name, LogicKind.Xor, gates, CMOS_QUAD, "14", "7") }
+  if number == "4071" { return numbered(name, LogicKind.Or, gates, CMOS_QUAD, "14", "7") }
+  if number == "4081" { return numbered(name, LogicKind.And, gates, CMOS_QUAD, "14", "7") }
+  if number == "4093" { return numbered(name, LogicKind.Nand, schmitt, CMOS_QUAD, "14", "7") }
+  if number == "40106" { return numbered(name, LogicKind.Not, schmitt, HEX, "14", "7") }
+  return null
+}
+
+// ---- By name ----
+
+fn genericLogic(name: string): LogicPart? {
+  let kind = match name {
+    "generic buffer" => LogicKind.Buffer
+    "generic inverter" => LogicKind.Not
+    "generic Schmitt inverter" => LogicKind.Not
+    "generic AND" => LogicKind.And
+    "generic NAND" => LogicKind.Nand
+    "generic OR" => LogicKind.Or
+    "generic NOR" => LogicKind.Nor
+    "generic XOR" => LogicKind.Xor
+    "generic XNOR" => LogicKind.Xnor
+    "generic D flip-flop" => LogicKind.DFlipFlop
+    "generic JK flip-flop" => LogicKind.JkFlipFlop
+    "generic SR latch" => LogicKind.SrLatch
+    "generic counter" => LogicKind.Counter
+    "generic shift register" => LogicKind.ShiftRegister
+    _ => LogicKind.Buffer
+  }
+  if kind == LogicKind.Buffer && name != "generic buffer" { return null }
+  return LogicPart(name, kind, familyLevels("", name == "generic Schmitt inverter", false))
+}
+
+// The logic part of a model's name, such as "74HC00", "CD4011" or "generic NAND"; null for any other.
+fn logicPart(name: string): LogicPart? {
+  if name.startsWith("generic ") { return genericLogic(name) }
+  if name.startsWith("CD") { return series4000(name.substring(2, name.len())) }
+  for family in ["74HCT", "74HC", "74LS"] {
+    if name.startsWith(family) { return series74(family, name.substring(family.len(), name.len())) }
+  }
+  return null
+}
+
+// All logic parts by name, the generic ones first.
+fn logicPartNames(): List<string> {
+  let names = List<string>()
+  for name in ["buffer", "inverter", "Schmitt inverter", "AND", "NAND", "OR", "NOR", "XOR", "XNOR", "D flip-flop", "JK flip-flop", "SR latch", "counter", "shift register"] {
+    names.add("generic ${name}")
+  }
+  for family in ["74HC", "74HCT", "74LS"] {
+    for code in ["00", "02", "04", "08", "14", "32", "74", "86", "132", "164"] { names.add("${family}${code}") }
+  }
+  for code in ["4001", "4011", "4013", "4017", "4069", "4070", "4071", "4081", "4093", "40106"] { names.add("CD${code}") }
+  return names
+}
+
+// ---- The names that makers sell them under ----
+
+fn logicDigit(s: string, i: i32): bool => i < s.len() && s.codePointAt(i) >= 48 && s.codePointAt(i) <= 57
+fn logicLetter(s: string, i: i32): bool => i < s.len() && s.codePointAt(i) >= 97 && s.codePointAt(i) <= 122
+
+// The model's name for a part's: "SN74HC00N" is "74HC00", "HEF4011BP" and "MC14011B" are "CD4011". "" when it is none that we have.
+fn logicName(name: string): string {
+  let s = name.toLowerAscii()
+  let at = s.indexOf("74")
+  if at >= 0 && at <= 3 {
+    var letters = true
+    for i in 0..at { letters = letters && logicLetter(s, i) }
+    var i = at + 2
+    while logicLetter(s, i) { i = i + 1 }
+    let technology = s.substring(at + 2, i)
+    let start = i
+    while logicDigit(s, i) { i = i + 1 }
+    // The plain series and its faster TTL kin have the levels of LS; the faster CMOS ones those of HC.
+    let family = match technology {
+      "hc" => "74HC"
+      "ahc" => "74HC"
+      "ac" => "74HC"
+      "hct" => "74HCT"
+      "ahct" => "74HCT"
+      "act" => "74HCT"
+      "ls" => "74LS"
+      "als" => "74LS"
+      "s" => "74LS"
+      "f" => "74LS"
+      "" => "74LS"
+      _ => ""
+    }
+    if letters && family != "" && i > start {
+      let number = s.substring(start, i)
+      if series74(family, number) != null { return "${family}${number}" }
+    }
+  }
+  for prefix in ["", "cd", "hef", "hcf", "hcc", "tc", "mc1", "m"] {
+    let from = prefix.len()
+    if !s.startsWith(prefix) || !logicDigit(s, from) { continue }
+    var i = from
+    while logicDigit(s, i) { i = i + 1 }
+    // Motorola's "14011" is the 4011.
+    let number = s.substring(from, i)
+    if series4000(number) != null { return "CD${number}" }
+  }
+  return ""
+}

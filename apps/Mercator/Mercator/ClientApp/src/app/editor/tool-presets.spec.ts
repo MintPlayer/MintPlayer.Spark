@@ -20,7 +20,9 @@ const SHIPPED_GROUPS =
   'insert/blocks insert/pictures insert/references survey/main survey/constructions survey/parcels modify/transform modify/edges modify/cleanup modify/combine ' +
   'organise/main properties/main ucs/main ' +
   // Command UI PRD D61.
-  'draw/pcbCopper draw/pcbCheck';
+  'draw/pcbCopper draw/pcbCheck ' +
+  // Simulation PRD D7.
+  'draw/pcbSimulation';
 const SHIPPED_WINDOWS = 'select navigate measure draw annotate sheets insert survey organise properties ucs modify';
 /** The flyouts, each with the group it stands in and its buttons, the default first (command UI PRD D9, D61). */
 const FLYOUTS: Readonly<Record<string, string>> = {
@@ -159,7 +161,7 @@ describe('the tool sets', () => {
       'ucsPanel', 'setCrs', 'convertCrs', 'planView', 'zoomIn', 'zoomOut', 'zoomWindow', 'zoomExtents', 'pan', 'select', 'lasso', 'selectAdd', 'selectRemove',
       'toggleGroups', 'quickSelect', 'matchProperties', 'updateFromLibrary', 'layers', 'properties', 'points', 'importPoints', 'redrawCodes', 'jobCorrections',
       'measureDistance', 'measureArea', 'measureAngle', 'measurePoint', 'replacedFonts',
-  'plot', 'penTables', 'pcbPinsOnGrid', 'pcbErc', 'pcbDrc', 'pcbUpdate', 'pcbSaveLibrary', 'pcbFreeze', 'pcbFab', 'pcbBom', 'pcbBoardExport', 'pcbBoard3d', 'pcbBelow', 'pcbKicadExport', 'pcbConnections',
+  'plot', 'penTables', 'pcbPinsOnGrid', 'pcbErc', 'pcbDrc', 'pcbUpdate', 'pcbSaveLibrary', 'pcbFreeze', 'pcbFab', 'pcbBom', 'pcbBoardExport', 'pcbBoard3d', 'pcbBelow', 'pcbKicadExport', 'pcbConnections', 'pcbSimulate', 'pcbOpenInstrument',
       LINKS_WINDOW,
     ];
     const libraries = [DRAFTING_COMMANDS, MODIFY_COMMANDS, ORGANISE_COMMANDS, NODE_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, PARCEL_COMMANDS, UCS_COMMANDS, BLOCK_COMMANDS, TEXT_STYLE_COMMANDS, SHEET_COMMANDS, IMAGE_COMMANDS, UNDERLAY_COMMANDS, PCB_COMMANDS, PCB_DESIGN_COMMANDS, LINK_COMMANDS, ANNOTATE_COMMANDS].flatMap((commands) => commands.map((c) => c.id));

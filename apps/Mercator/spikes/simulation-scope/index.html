@@ -1,0 +1,45 @@
+<!doctype html><meta charset="utf-8"><title>Spike S6: oscilloscope drawing</title><body style="margin:0;background:#111"><canvas id="c"></canvas><script>
+// Spike S6: four channels of a million samples each, at unequal times, drawn while new ones arrive.
+const N = 1 << 20, STEP = 16;
+class Channel { // the samples in a ring, with the lowest and highest of every 16, 256, 4096 and 65536 of them beside
+  constructor() { this.t = new Float64Array(N); this.v = new Float32Array(N); this.count = 0; this.levels = [1, 2, 3, 4].map((k) => { const n = N / STEP ** k; return { size: STEP ** k, lo: new Float32Array(n), hi: new Float32Array(n) }; }); }
+  add(t, v) { const n = this.count++, i = n & (N - 1); this.t[i] = t; this.v[i] = v; for (const l of this.levels) { const b = i / l.size | 0; if (n % l.size === 0) { l.lo[b] = v; l.hi[b] = v; } else { if (v < l.lo[b]) l.lo[b] = v; if (v > l.hi[b]) l.hi[b] = v; } } }
+  first() { return Math.max(0, this.count - N); }
+  find(t) { let a = this.first(), b = this.count; while (a < b) { const m = (a + b) >>> 1; if (this.t[m & (N - 1)] < t) a = m + 1; else b = m; } return a; }
+  range(a, b, out) { let lo = Infinity, hi = -Infinity; while (a < b) { let k = 3; for (; k >= 0; k--) { const s = this.levels[k].size; if (a % s === 0 && a + s <= b) break; } if (k >= 0) { const l = this.levels[k], i = (a & (N - 1)) / l.size; if (l.lo[i] < lo) lo = l.lo[i]; if (l.hi[i] > hi) hi = l.hi[i]; a += l.size; } else { const v = this.v[a & (N - 1)]; if (v < lo) lo = v; if (v > hi) hi = v; a++; } } out[0] = lo; out[1] = hi; }
+}
+let time = 0, seed = 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const channels = [0, 1, 2, 3].map(() => new Channel());
+function feed(n) { for (let i = 0; i < n; i++) { time += 1e-6 * (0.2 + 1.6 * rnd()); channels[0].add(time, Math.sin(6283 * time)); channels[1].add(time, Math.sin(62831 * time) > 0 ? 0.9 : -0.9); channels[2].add(time, Math.sin(314 * time) * Math.sin(200000 * time)); channels[3].add(time, 0.1 * (rnd() - 0.5) + (i === 7 ? 0.8 : 0)); } }
+const canvas = document.getElementById('c'), g = canvas.getContext('2d'), colours = ['#ff0', '#0ff', '#f0f', '#0f0'], out = [0, 0];
+function size(w, h, d) { canvas.width = w * d; canvas.height = h * d; canvas.style.width = `${w}px`; canvas.style.height = `${h}px`; }
+/** What held 60 frames a second: one filled bar for each column of pixels, joined to the one before it. */
+function draw(from, to) {
+  const W = canvas.width, q = canvas.height / 4; g.fillStyle = '#111'; g.fillRect(0, 0, W, canvas.height);
+  channels.forEach((c, k) => { const m = q * (k + 0.5), s = q * 0.45; let a = c.find(from), last = null; g.fillStyle = colours[k];
+    for (let x = 0; x < W; x++) { const b = c.find(from + (to - from) * (x + 1) / W); let y0, y1; if (b > a) { c.range(a, b, out); y0 = m - out[1] * s; y1 = m - out[0] * s; const end = m - c.v[(b - 1) & (N - 1)] * s; if (last !== null) { y0 = Math.min(y0, last); y1 = Math.max(y1, last); } last = end; } else if (last !== null) y0 = y1 = last; else continue; a = b; g.fillRect(x, y0 | 0, 1, Math.max(2, Math.ceil(y1 - y0) + 1)); } });
+}
+/** What did not: the same as a stroked line. */
+function stroked(from, to) {
+  const W = canvas.width, H = canvas.height, q = H / 4; g.fillStyle = '#111'; g.fillRect(0, 0, W, H); g.lineWidth = 1.5;
+  channels.forEach((c, k) => { const mid = q * (k + 0.5), s = q * 0.45; g.strokeStyle = colours[k]; g.beginPath(); let a = c.find(from), end = c.find(to);
+    if (end - a < W * 2) for (let i = Math.max(c.first(), a - 1), n = Math.min(c.count, end + 1), begin = i; i < n; i++) { const x = (c.t[i & (N - 1)] - from) / (to - from) * W, y = mid - c.v[i & (N - 1)] * s; if (i === begin) g.moveTo(x, y); else g.lineTo(x, y); }
+    else for (let x = 0; x < W; x++) { const b = c.find(from + (to - from) * (x + 1) / W); if (b > a) { c.range(a, b, out); g.lineTo(x, mid - out[0] * s); g.lineTo(x, mid - out[1] * s); } a = b; }
+    g.stroke(); });
+}
+function plain(from, to) { const W = canvas.width, H = canvas.height, q = H / 4; g.fillStyle = '#111'; g.fillRect(0, 0, W, H); channels.forEach((c, k) => { g.strokeStyle = colours[k]; g.beginPath(); for (let i = c.find(from), e = c.find(to); i < e; i++) g.lineTo((c.t[i & (N - 1)] - from) / (to - from) * W, q * (k + 0.5) - c.v[i & (N - 1)] * q * 0.45); g.stroke(); }); }
+const mid = (l, p) => l.slice().sort((a, b) => a - b)[Math.min(l.length - 1, Math.floor(l.length * p))];
+/** Frames for `ms`, the window going from a millisecond to everything and back, 4 x `arrive` samples coming in each frame. */
+async function measure(ms, arrive) {
+  const costs = [], feeds = [], gaps = []; let last = 0; const begin = performance.now();
+  await new Promise((done) => { const frame = (now) => { if (last) gaps.push(now - last); last = now; const t0 = performance.now(); feed(arrive); const t1 = performance.now(); const p = (now - begin) / ms, all = time - channels[0].t[channels[0].first() & (N - 1)], span = Math.max(1e-3, all * 10 ** (-3 * Math.abs(2 * (p % 1) - 1))); draw(time - span, time); costs.push(performance.now() - t1); feeds.push(t1 - t0); if (now - begin < ms) requestAnimationFrame(frame); else done(); }; requestAnimationFrame(frame); });
+  return { frames: gaps.length, gapMedian: mid(gaps, 0.5), gap99: mid(gaps, 0.99), late: gaps.filter((x) => x > 25).length, drawMedian: mid(costs, 0.5), draw99: mid(costs, 0.99), drawWorst: Math.max(...costs), feedMedian: mid(feeds, 0.5) };
+}
+window.spike = async () => {
+  const t0 = performance.now(); feed(N); const filled = performance.now() - t0; const r = { samples: channels.map((c) => c.count), fillMs: filled, ratio: devicePixelRatio, visible: document.visibilityState, screen: [screen.width, screen.height] };
+  size(1200, 600, 1); r.normal = await measure(6000, 2000); size(1200, 600, 2); r.sharp = await measure(6000, 2000);
+  // The answers of the short cut against every sample.
+  let wrong = 0; const c = channels[2]; for (let n = 0; n < 300; n++) { const a = c.first() + Math.floor(rnd() * (N - 70000)), b = a + 1 + Math.floor(rnd() * 60000); c.range(a, b, out); let lo = Infinity, hi = -Infinity; for (let i = a; i < b; i++) { lo = Math.min(lo, c.v[i & (N - 1)]); hi = Math.max(hi, c.v[i & (N - 1)]); } if (lo !== out[0] || hi !== out[1]) wrong++; } r.wrongRanges = `${wrong} of 300`;
+  size(1200, 600, 1); const p0 = performance.now(); plain(time - 0.1, time); g.getImageData(0, 0, 1, 1); r.everySampleOf100ms = performance.now() - p0; draw(time - 5e-3, time); return r;
+};
+</script>

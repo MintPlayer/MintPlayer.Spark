@@ -2,7 +2,7 @@
 
 import "std.collections"
 import { Math } from "std.math"
-import { Device, Engine, GMIN, Storage } from "./engine"
+import { Device, Engine, GMIN, Paths, Storage } from "./engine"
 
 class Resistor : Device {
   var a: i32
@@ -18,6 +18,7 @@ class Resistor : Device {
     this.b = b
     this.ohm = ohm
   }
+  override fn conduct(paths: Paths) { paths.join(this.a, this.b) }
   override fn setup(e: Engine) {
     this.aa = e.matrix.cell(this.a, this.a)
     this.bb = e.matrix.cell(this.b, this.b)
@@ -101,6 +102,7 @@ class Inductor : Device {
     this.b = b
     this.henry = henry
   }
+  override fn conduct(paths: Paths) { paths.join(this.a, this.b) }
   fn with(other: Inductor, coupling: f64) {
     let m = coupling * Math.sqrt(this.henry * other.henry)
     this.others.add(other)

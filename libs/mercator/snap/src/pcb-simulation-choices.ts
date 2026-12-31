@@ -4,7 +4,7 @@ import { fitNodes, ModelSetting, sheetFor } from '@mintplayer/circuit-models/pro
 import { Library } from '@mintplayer/circuit-spice/library';
 import { problemsOf } from '@mintplayer/circuit-spice/offers';
 import { Trouble, type Problem } from '@mintplayer/circuit-spice/problems';
-import { partPins, type Blocks, type SimulationSource } from './pcb-simulation';
+import { digitalChoices, partPins, type Blocks, type SimulationSource } from './pcb-simulation';
 
 // What the window for a part's simulation model offers (docs/mercator_simulation_PRD.md D16, D20): the models we have, and those in a text that
 // the user added, each with a proposal for the pins that the user confirms.
@@ -27,7 +27,8 @@ const NODE_LABELS: Record<string, string> = {
   'a b c d': 'primary1 primary2 secondary1 secondary2',
   'a w b': 'end1 wiper end2',
   'a b': 'end1 end2',
-  'a b c': 'common contact1 contact2',
+  // As the proposal names them, or the window would show a proposed switch without its pins.
+  'com a b': 'common contact1 contact2',
   'p n': 'plus minus',
 };
 const labelsOf = (nodes: readonly string[]): string[] => NODE_LABELS[nodes.join(' ')]?.split(' ') ?? nodes.map(() => '');
@@ -56,7 +57,7 @@ const BASICS: readonly (readonly [kind: PcbModelKind, nodes: string, setting: st
   [PcbModelKind.Inductor, 'a b', 'henry'],
   [PcbModelKind.Battery, 'p n', 'volt'],
   [PcbModelKind.Switch, 'a b', 'momentary'],
-  [PcbModelKind.Switch, 'a b c', 'momentary'],
+  [PcbModelKind.Switch, 'com a b', 'momentary'],
 ];
 /** The generic models that are nothing without a number, beside those of the catalogue. */
 const WITH_SETTINGS: Record<string, readonly string[]> = {
@@ -98,7 +99,7 @@ export function modelChoices(component: PcbComponent, blocks: Blocks): ModelChoi
       },
     ];
   });
-  return [...basics, ...ours];
+  return [...basics, ...ours, ...digitalChoices(component, blocks)];
 }
 
 /** A model of the design as the window and the library take it, its text with it. */

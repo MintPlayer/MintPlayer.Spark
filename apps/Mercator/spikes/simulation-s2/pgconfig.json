@@ -1,0 +1,7 @@
+{
+  "targets": ["typescript"],
+  "sourceRoot": "pg",
+  "include": [
+    { "pattern": "pg/**/*.pg", "target": "typescript", "output": "out/%(RecursiveDir)%(Filename)", "owned": true }
+  ]
+}

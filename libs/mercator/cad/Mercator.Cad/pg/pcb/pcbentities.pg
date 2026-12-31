@@ -11,6 +11,7 @@ import "std.collections"
 import { ObjectType } from "../types"
 import { XYZ, xyzZero } from "../math/points"
 import { Entity } from "../entities/entity"
+import { PcbParameter } from "./pcb"
 
 // What a pad is (D18): the cut is per pad, so a footprint can mix them.
 enum PcbPadKind {
@@ -237,4 +238,41 @@ class PcbBoardSymbol : Entity {
 
   override fn objectType(): ObjectType => ObjectType.UNLISTED
   override fn objectName(): string => "MERCATOR_PCB_BOARD_SYMBOL"
+}
+
+// What an instrument is (docs/mercator_simulation_PRD.md D7).
+enum PcbInstrumentKind {
+  // A battery: a constant voltage, plus and minus.
+  Supply = 0,
+  // One instrument, whose setting `function` says what it measures (D4).
+  Multimeter = 1,
+  // A voltage against ground, at one point.
+  Probe = 2,
+  Oscilloscope = 3,
+  Generator = 4,
+  // A sine or a pulse, with two terminals as a supply has.
+  Source = 5,
+  Bode = 6,
+  Wattmeter = 7,
+  LogicAnalyser = 8,
+  Clock = 9,
+  WordGenerator = 10,
+}
+
+// An instrument on a sheet (docs/mercator_simulation_PRD.md D2). It is no part, so nothing that reads parts sees it: no footprint, no line in the
+// parts list. For the board it is nothing, or a wire where a current goes through it (D4).
+class PcbInstrument : Entity {
+  // The middle of the instrument, or a probe's point.
+  var location: XYZ = xyzZero
+  var rotation: f64 = 0.0
+  // Mirrored in its own x axis, before it is turned.
+  var mirrored: bool = false
+  var kind: PcbInstrumentKind = PcbInstrumentKind.Multimeter
+  // Its own name on the sheets (M1), which its panel has as title.
+  var designator: string = ""
+  // What the user set (D8), by name. What is not here has its usual value.
+  var settings: List<PcbParameter> = List<PcbParameter>()
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "MERCATOR_PCB_INSTRUMENT"
 }

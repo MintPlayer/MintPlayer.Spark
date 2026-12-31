@@ -13,6 +13,7 @@ import {
   DRAWING3D_PANE,
   CHECKS_PANE,
   CONNECTIONS_PANE,
+  SIMULATION_PANE,
   CUSTOMIZE_PANE,
   defaultToolLayout,
   DRAWING_PANE,
@@ -85,7 +86,7 @@ describe('toolWindows', () => {
     expect(toolWindows(tree, false, t).some((window) => window.pane === CHECKS_PANE)).toBe(false);
     const design = toolWindows(tree, false, t, true);
     expect(design.find((window) => window.pane === CHECKS_PANE)).toEqual({ pane: CHECKS_PANE, title: 'app.windowChecks', icon: 'tool-pcbErc' });
-    expect(design.map((window) => window.pane).slice(-9)).toEqual([TYPED_NUMBERS_PANE, PARTS_PANE, CHECKS_PANE, BOARD_PANE, BOARD3D_PANE, CONNECTIONS_PANE, ASSEMBLY_PANE, LINKS_PANE, STYLES_PANE]);
+    expect(design.map((window) => window.pane).slice(-10)).toEqual([TYPED_NUMBERS_PANE, PARTS_PANE, CHECKS_PANE, BOARD_PANE, BOARD3D_PANE, CONNECTIONS_PANE, SIMULATION_PANE, ASSEMBLY_PANE, LINKS_PANE, STYLES_PANE]);
     // A list window, as the points are: it opens with room for its rows.
     const options = toolPaneOptions(design, false, t);
     const untitled = (pane: string) => ({ ...options[pane], title: '' });

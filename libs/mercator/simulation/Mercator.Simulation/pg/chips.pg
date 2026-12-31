@@ -1,0 +1,127 @@
+// A chip without a model (docs/mercator_simulation_PRD.md D34): each pin is set by the user, and a flowchart adds sequences and reactions. The pins are
+// driven and read through the solver's logic pins; the flowchart's own run keeps the pulses and the states.
+
+import "std.collections"
+import "std.strings"
+import { Flow, FlowPulse, FlowRun, PinState, flowDuty, flowHertz } from "@mintplayer/circuit-solver/flowchart"
+import { InputPin, Logic, OutputPin, Signal } from "@mintplayer/circuit-solver/logic"
+import { Source } from "@mintplayer/circuit-solver/sources"
+import { PlacedPart } from "./plan"
+
+// The model's name of such a chip.
+const PINS_MODEL: string = "pins"
+// How far past a moment a flowchart is taken, so that a step that ended a rounding error early still meets it.
+const CHIP_SLACK: f64 = 0.00000000001
+
+// What a pin does when a run starts: `period` is 0 for one that does not pulse.
+class PinBehaviour {
+  var state: PinState
+  var period: f64 = 0.0
+  var duty: f64 = 0.5
+  constructor(state: PinState) { this.state = state }
+}
+
+// "input", "open", "high", "low" or "pulse 1kHz 50%"; null for anything else. An empty text is an input, and a pulse without a duty cycle has half.
+fn pinBehaviour(text: string): PinBehaviour? {
+  let small = text.trimAscii().toLowerAscii()
+  if small == "" || small == "input" || small == "open" { return PinBehaviour(PinState.Open) }
+  if small == "high" { return PinBehaviour(PinState.High) }
+  if small == "low" { return PinBehaviour(PinState.Low) }
+  if !small.startsWith("pulse ") { return null }
+  var rate = small.substring(6, small.len()).trimAscii()
+  var duty = "50"
+  if rate.endsWith("%") {
+    var space = rate.len() - 2
+    while space > 0 && rate.substring(space, space + 1) != " " { space = space - 1 }
+    if space <= 0 { return null }
+    duty = rate.substring(space + 1, rate.len())
+    rate = rate.substring(0, space)
+  }
+  let hertz = flowHertz(rate)
+  let share = flowDuty(duty)
+  if hertz == null || share == null { return null }
+  if share! <= 0.0 { return PinBehaviour(PinState.Low) }
+  let out = PinBehaviour(PinState.High)
+  if share! < 1.0 {
+    out.period = 1.0 / hertz!
+    out.duty = share!
+  }
+  return out
+}
+
+class ChipPin {
+  // The pin's number, by which the flowchart and the bench name it.
+  var number: string
+  var output: OutputPin
+  var input: InputPin
+  // What it drives, and whether it drives.
+  var value: Signal = Signal()
+  var enable: Signal = Signal()
+  constructor(number: string, output: OutputPin, input: InputPin) {
+    this.number = number
+    this.output = output
+    this.input = input
+  }
+}
+
+class Chip {
+  var part: PlacedPart
+  var run: FlowRun
+  var pins: List<ChipPin> = List<ChipPin>()
+  // The supply of its own, for a chip without a supply pin.
+  var supply: Source? = null
+  constructor(part: PlacedPart, flow: Flow) {
+    this.part = part
+    this.run = FlowRun(flow)
+  }
+
+  fn find(number: string): ChipPin? {
+    for each in this.pins {
+      if each.number == number { return each }
+    }
+    return null
+  }
+
+  fn behave(number: string, behaviour: PinBehaviour) {
+    this.run.still(number)
+    if behaviour.period > 0.0 { this.run.pulses.add(FlowPulse(number, this.run.now, behaviour.period, behaviour.duty)) }
+    this.run.drive(number, behaviour.state)
+  }
+
+  // Before a start: every pin as its setting says, at once.
+  fn begin(t: f64) {    this.run.start(t)
+    for pin in this.pins {
+      let text = this.part.setting("pin.${pin.number}")
+      if text == null { continue }
+      let behaviour = pinBehaviour(text!)
+      if behaviour != null { this.behave(pin.number, behaviour!) }
+    }
+    this.run.take()
+    for pin in this.pins {
+      let state = this.run.state(pin.number)
+      pin.value.high = state == PinState.High
+      pin.enable.high = state != PinState.Open
+      pin.output.put(pin.value.high)
+      pin.output.drives = pin.enable.high
+    }
+  }
+
+  // The changes of the flowchart and the user, into the circuit.
+  fn apply(logic: Logic, t: f64) {
+    for change in this.run.take() {
+      let pin = this.find(change.pin)
+      if pin == null { continue }
+      logic.set(pin!.value, change.state == PinState.High, t)
+      logic.set(pin!.enable, change.state != PinState.Open, t)
+    }
+  }
+
+  // At a moment of the run: what is due, then what the pins read, and what follows from that.
+  fn serve(logic: Logic, t: f64) {
+    this.run.advance(t + CHIP_SLACK)
+    this.apply(logic, t)
+    for pin in this.pins { this.run.reads(pin.number, pin.input.signal.high) }
+    this.run.advance(t + CHIP_SLACK)
+    this.apply(logic, t)
+  }
+}
