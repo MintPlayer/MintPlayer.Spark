@@ -580,6 +580,11 @@ Branch `feat/circuit-engine`, from master, in the working copy `C:\Repos\a\MintP
 - **The solver** (`libs/circuits/solver`, `@mintplayer/circuit-solver` and `MintPlayer.Circuits`) is a Polyglot library since 0.13.3 (Polyglot #129 to #131, #132): another `.pg` package imports its
   classes by name and gets no copy. It has every analogue part and analysis of D28. Modules: `arrays`, `matrix`, `engine`, `passive`, `waves`, `sources`, `formulas`, `links` (switch, delay line),
   `semiconductors`, `fets`, `sweeps`. All its JavaScript is 19 kB with gzip.
+- **The reader** (`libs/circuits/spice`, `@mintplayer/circuit-spice` and `MintPlayer.Circuits.Spice`) is written (D20, D26), with the value parser of D21 (`values`). Modules: `problems`, `values`,
+  `expressions`, `library` (the text taken apart), `frames` (sub-circuits in one another), `elements`, `circuit`. `circuit.problems` names what it could not make, as a kind and a subject without a
+  sentence: Mercator says it in its own languages. A line that is named there is not in the circuit.
+- **A circuit starts in one of three ways,** and `Engine.start` says which: at rest; at rest after its supplies were switched on (the LM358); or from nothing with the power going on, when it never rests
+  (a switching regulator with its clock). The app must show the last one, because its first microseconds are a start and not a steady state.
 - **Choices made on the way:**
   - The AC sweep asks nothing of a part. Every charge adds its capacitance times the slope of the rule in use, so the equations at two slopes tell the conductances from the capacitances. Only a
     source and a delay line add something of their own.
@@ -595,13 +600,16 @@ Branch `feat/circuit-engine`, from master, in the working copy `C:\Repos\a\MintP
   | Switching of diode, transistor, JFET, MOSFET, a line that reflects | ngspice | 0.13 % of the span; 0.1 ns |
   | The ten hard circuits of S2 | before the rewrite | the same answers |
 
-  In .NET it compiles, and the README's example gives the right answer. The shared tests are to prove the rest.
+  In .NET it compiles, the README's examples give the right answer, and the OPA2134's model gives the same as in TypeScript. The shared tests are to prove the rest.
+- **S5's twenty makers' models on the new packages: 18 right** (S5: 17, and the LM358 after a wrong start). The LM358 rests properly in 0.24 s. The LM2596 takes 14 s for its 3 ms, half of what it took.
+  Not right: the FQD30N06 (BSIM, refused by name) and the TPS54331, which gets stuck at 28 µs, sooner than in S5 (161 µs).
+- **`.ic` is refused by name,** as D26 has it, and two of the regulators use it to set a latch. The LM2596 is right without it. Whether the TPS54331 needs it is not known yet.
+- **Texts that mean harm** (a hundred thousand brackets, functions or sub-circuits that double forty times) end within 0.3 s at a limit.
 - **Next, in this order:**
-  1. The SPICE reader (`libs/circuits/spice`), from S5's script, judged on S5's twenty circuits: at least the same 17 right.
-  2. The value parser of D21, in the same package.
-  3. The models (`libs/circuits/models`, D19) with S10's numbers, and a better rule for a power MOSFET's gate charge.
-  4. S10's 58 V case and the LM358's resting point, on the new engine.
-  5. The tests in both languages on shared data, the registration in the workspace and the publishing. Then push and open the pull request.
+  1. ~~The SPICE reader, and the value parser of D21.~~ Done 2026-12-31.
+  2. The models (`libs/circuits/models`, D19) with S10's numbers, and a better rule for a power MOSFET's gate charge.
+  3. S10's 58 V case on the new engine, and what stops the TPS54331.
+  4. The tests in both languages on shared data, the registration in the workspace and the publishing. Then push and open the pull request.
 - **Beside it:** the other six Polyglot projects of the repository are still on 0.12.0. Moving them is a pull request of its own.
 - **The flowchart editor of D34 is released:** `@mintplayer/ng-bootstrap/flowchart` in 22.45.0 (its #187). By its types it has what D34 needs: kinds of our own, marks for the active block and for
   mistakes, view-only, undo, loops, rules for connections, and a document that is plain JSON. It has not been tried in Mercator.
@@ -641,3 +649,4 @@ Branch `feat/circuit-engine`, from master, in the working copy `C:\Repos\a\MintP
 - **2026-12-30, the spikes:** S5, S10, S9, S3, S1 and S6 run and recorded (§6.1). Models from datasheets missed their target, and power MOSFETs are why. Their test found that the engine of S2 could call a
   wrong resting point settled; its ten hard circuits agreed with ngspice, so they had not shown it. The owner asked for the datasheet's link beside a model's origin (D35).
 - **2026-12-31:** P1 under way (§8.1). Polyglot can now build libraries on each other, so the three packages of D29 need no copies.
+  The reader of SPICE models and values is written, and gives 18 of S5's 20 models right.
