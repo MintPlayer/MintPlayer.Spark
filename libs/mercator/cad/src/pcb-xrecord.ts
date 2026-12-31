@@ -21,6 +21,8 @@ import {
   PcbLayer,
   PcbLayerRole,
   PcbLengthGroup,
+  PcbModelPin,
+  PcbModelText,
   PcbNet,
   PcbNetClass,
   PcbPadNet,
@@ -38,6 +40,7 @@ import {
   PcbRules,
   PcbShape,
   PcbSheetBoard,
+  PcbSimulation,
   PcbPanel,
   PcbPanelBoard,
   PcbStack,
@@ -98,7 +101,8 @@ type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 // a member that is itself a class instance is stored by its members, and rebuilt by its class from here.
 const children = new Map<Ctor, Record<string, Ctor>>([
   [PcbShape, { zone: PcbZone, part: PcbPart, keepOut: PcbKeepOut }],
-  [PcbPart, { parameters: PcbParameter, padNets: PcbPadNet, pinSwaps: PcbPinSwap }],
+  [PcbPart, { parameters: PcbParameter, padNets: PcbPadNet, pinSwaps: PcbPinSwap, simulation: PcbSimulation }],
+  [PcbSimulation, { settings: PcbParameter, pins: PcbModelPin }],
   [
     PcbDesign,
     {
@@ -113,6 +117,7 @@ const children = new Map<Ctor, Record<string, Ctor>>([
       diffPairs: PcbDiffPair,
       lengthGroups: PcbLengthGroup,
       variants: PcbVariant,
+      models: PcbModelText,
     },
   ],
   [PcbBoard, { rules: PcbRules, stackup: PcbStackup, links: PcbOutlineLink, exclusions: PcbExclusion }],
@@ -121,7 +126,7 @@ const children = new Map<Ctor, Record<string, Ctor>>([
   [PcbConnection, { contacts: PcbContact, plugs: PcbPlug }],
   [PcbStack, { boards: PcbStackBoard }],
   [PcbOutlineLink, { shapes: PcbLinkedShape }],
-  [PcbComponent, { gates: PcbGate, footprints: PcbFootprintChoice, parameters: PcbParameter, swapGroups: PcbSwapGroup }],
+  [PcbComponent, { gates: PcbGate, footprints: PcbFootprintChoice, parameters: PcbParameter, swapGroups: PcbSwapGroup, simulation: PcbSimulation }],
   [PcbFootprintChoice, { pinPads: PcbPinPads, body: PcbBody3D }],
   [PcbPartInfo, { body: PcbBody3D }],
   [PcbPad, { layerShapes: PcbPadLayerShape }],
