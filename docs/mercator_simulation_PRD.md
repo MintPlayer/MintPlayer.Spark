@@ -9,8 +9,8 @@ scope (PCB §1 and §6, on the owner's word of 2026-12-16; MB §9). The owner's 
 ## 0. Resume here
 
 - **Every question is answered** (grill, 2026-12-30, §5).
-- **P1, the engine, is merged** (#966, 2026-12-31). §8.1 says what it is; §8.2 is P2, #967, on the branch `feat/mercator-simulation-parts`, from master.
-- **NEXT, when P2 is merged: P3's first step (§8.3).** This branch is rebased onto master first, which needs a force-push and the owner's word.
+- **P1, the engine, is merged** (#966, 2026-12-31). §8.1 says what it is; **P2, the analogue parts, is merged too** (#967, 2026-12-31, §8.2).
+- **NOW: P3's first step (§8.3),** on this branch, `feat/mercator-simulation`, which was rebased onto master after P2. It is worked on in `C:\Repos\a\MintPlayer.Spark`.
 - The spikes of before P1 are run (§6.1): S2, S4, S5, S6 and S9 passed, S1 and S3 passed for what they covered, **S10 missed its target**. S8 needs the owner's phone.
 - **The order:** P1 the engine, P2 the analogue parts, then P3, the whole simulation in Mercator in **one** pull request (#964, which holds this file and stays a draft until then).
 - **The one result to know:** we can write the engine ourselves. A test solver of 160 lines gave ngspice's answers within 0.1 % on three circuits, took a changed part while
@@ -567,11 +567,11 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
   - [x] AC and DC sweep.
   - [x] The value parser (D21) and the SPICE reader; S5.
   - [x] The generic models (D19).
-- [ ] P2, the analogue parts (steps in §8.2):
+- [x] P2, the analogue parts (steps in §8.2):
   - [x] `SheetLabel` keeps the power port's style (D22).
   - [x] `PcbSimulation` on the component and on the library's `PcbComponent`. The packs and a migration are not needed (D37).
-  - [ ] The model in the part's properties, the pin map, and adding a vendor's model: tried by hand on a desktop and at 390 px (§8.2, steps 5 to 7).
-  - [ ] Its pull request.
+  - [x] The model in the part's properties, the pin map, and adding a vendor's model: tried by hand on a desktop and at 390 px (§8.2, steps 5 to 7).
+  - [x] Its pull request: #967, merged 2026-12-31.
 - [ ] Read and note the terms of Analog Devices, Texas Instruments, onsemi, Infineon, STMicroelectronics, Nexperia, Vishay, Microchip and Diodes Incorporated (D35).
 - [ ] Later, with the owner: the requests to the makers whose terms do not allow it.
 - [ ] P3, the simulation: the seven steps of §7, planned in detail when P2 is done.
@@ -698,9 +698,9 @@ Steps:
      - A stray `.include` in a library file refused every model in it. It is now a warning, and only what the picked model itself misses refuses it.
      - EAGLE's `!RST!` and `GND@2` are read as "rst" and "gnd".
    - Seen to work: the proposal per part with its datasheet, the refusals, the pins marked on the symbol, the choice after a reload, undo, and the window at 390 px.
-7. [ ] Finish:
+7. [x] Finish:
    - [x] Translations (en, nl, fr), the E2E (its "Save to library" step is `PCBSAVELIB`), the guide's chapter, the check by hand.
-   - [ ] Push and open the pull request. No test has run here: CI runs them.
+   - [x] The pull request. CI's first run found four mistakes in the tests and none in the app.
 
 ### 8.3 P3, the first step in detail
 
@@ -709,8 +709,9 @@ voltages on the sheet, and the board is the same as without the instruments.
 
 **Settle first, because more is built on it:**
 
-- [ ] **Model names of two texts can clash.** A `Netlist` of the SPICE package takes one `Library`, and two makers' texts may each have a `.model d1`. Joining the texts would give a part the other maker's model
-  without an error. Either `place` takes the library of its own text, or the builder gives each text its own prefix. The first is cleaner, and changes `@mintplayer/circuit-spice`. A test has two texts with the same names.
+- [x] **Model names of two texts can clash.** A `Netlist` of the SPICE package takes one `Library`, and two makers' texts may each have a `.model d1`. Joining the texts would give a part the other maker's model
+  without an error. So `placeOffer` (`offers.pg` of `@mintplayer/circuit-spice`) places a part with the library of its own text, and looks up every name in that one alone. Tried with two texts that
+  share a sub-circuit's and a parameter's name: 3 V, where a mix gives 2 V. What a part misses is named with the part's own name in front.
 - [ ] **Where the builder lives:** a Polyglot project of its own, `libs/mercator/simulation`, on top of the three circuit packages. It gets plain lists (parts with model and pins, nets, instruments) and knows no
   drawing, so it is tested without one. `pcb-simulation.ts` in `@mintplayer/mercator-snap` fills those lists from the design.
 
