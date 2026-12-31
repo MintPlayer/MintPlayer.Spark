@@ -624,10 +624,9 @@ Branch `feat/circuit-engine`, from master, in the working copy `C:\Repos\a\MintP
 - **The shared data** is in `libs/circuits/fixtures`: `circuits.json` (26 circuits; `record.mjs` works out the theory and records ngspice), `parts.json` (67 figures of the 35 parts) and `texts.json` (values,
   formulas, refusals). A script of its own compared the TypeScript with all of it: 246 numbers, all within their range.
 - **The LM393B's 300 ns** is what its falling output gives, and that went into the model. Its rising output takes 268 ns. Our notes on the sheet name one figure and no edge.
-- **Before P1 is merged, by the owner:** merging releases the packages by itself, and both registries refuse a new name.
-  1. npm offers a trusted publisher only for a package that exists. So the three npm packages are published once by hand, and each then gets a trusted publisher that names this repository and
-     `dotnet-build-master.yml`.
-  2. The policy on nuget.org gets the pattern `MintPlayer.Circuits*`. Its form does not show the patterns that are there: all of them are entered again.
+- **P1's pull request is #966.** Its first run had the circuit tests of both languages green: 74 in C#, 197 in TypeScript.
+- **The registries were set up on 2026-12-31.** The three npm packages were published by hand as `0.0.1`, and each has a trusted publisher; nuget.org's policy has `MintPlayer.Circuits*`. npm wants the
+  first publish from CI before 2027-01-02 12:45 UTC, or the three publishers have to be set up again. The steps are in the README of #966, under "Publishing a new package".
 - **Beside it:** the other six Polyglot projects of the repository are still on 0.12.0. Moving them is a pull request of its own.
 - **The flowchart editor of D34 is released:** `@mintplayer/ng-bootstrap/flowchart` in 22.45.0 (its #187). By its types it has what D34 needs: kinds of our own, marks for the active block and for
   mistakes, view-only, undo, loops, rules for connections, and a document that is plain JSON. It has not been tried in Mercator.
