@@ -9,8 +9,8 @@ scope (PCB §1 and §6, on the owner's word of 2026-12-16; MB §9). The owner's 
 ## 0. Resume here
 
 - **Every question is answered** (grill, 2026-12-30, §5).
-- **NEXT:** P1, the engine, which the owner started on 2026-12-30: §8.1 says what is done and what comes next. The spikes of before P1 are run (§6.1): S2, S4, S5, S6 and S9 passed, S1 and S3 passed for what they covered, **S10 missed its target**. S8 needs the
-  owner's phone.
+- **P1, the engine, is merged** (#966, 2026-12-31). §8.1 says what it is; §8.2 is **NEXT: P2**, on the branch `feat/mercator-simulation-parts`, from master.
+- The spikes of before P1 are run (§6.1): S2, S4, S5, S6 and S9 passed, S1 and S3 passed for what they covered, **S10 missed its target**. S8 needs the owner's phone.
 - **The order:** P1 the engine, P2 the analogue parts, then P3, the whole simulation in Mercator in **one** pull request (#964, which holds this file and stays a draft until then).
 - **The one result to know:** we can write the engine ourselves. A test solver of 160 lines gave ngspice's answers within 0.1 % on three circuits, took a changed part while
   running, and was faster on small circuits (§2.3, E14 to E16).
@@ -556,16 +556,16 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
   - [x] S5, vendors' models. [x] S10, datasheets (target missed). [x] S9, digital. [x] S6, the oscilloscope.
   - [x] S3, the instrument: model and files. [x] S1, from sheet to answer: one design of three. What they did not cover is P3's first step.
   - [ ] S8, the phone.
-- [ ] P1, the engine:
+- [x] P1, the engine (#966, merged 2026-12-31):
   - [x] What S2 left: Gear's method, a sparse way to choose the order, charge inside the parts, and a run in .NET.
   - [x] What S5 and S10 found (D28): the check on currents, limiting for switches, a start that finds the LM358's resting point, the TPS54331. [x] What S9 found: digital events without an analogue step.
   - [x] A better rule for a power MOSFET's gate charge.
-  - [ ] What a new npm and NuGet package needs for its first publication from this repository.
-  - [x] The parts of D28, compared with theory and ngspice (§8.1). [ ] Those comparisons as tests, with ngspice's answers recorded as data.
+  - [x] What a new npm and NuGet package needs for its first publication from this repository (README, "Publishing a new package").
+  - [x] The parts of D28, compared with theory and ngspice (§8.1). [x] Those comparisons as tests, with ngspice's answers recorded as data.
   - [x] AC and DC sweep.
   - [x] The value parser (D21) and the SPICE reader; S5.
   - [x] The generic models (D19).
-- [ ] P2, the analogue parts:
+- [ ] P2, the analogue parts (steps in §8.2):
   - [ ] `SheetLabel` keeps the power port's style (D22).
   - [ ] `PcbSimulation` on the component, the library's `PcbComponent`, the packs, and the migration.
   - [ ] The model in the part's properties, the pin map, and adding a vendor's model.
@@ -630,6 +630,31 @@ Branch `feat/circuit-engine`, from master, in the working copy `C:\Repos\a\MintP
 - **Beside it:** the other six Polyglot projects of the repository are still on 0.12.0. Moving them is a pull request of its own.
 - **The flowchart editor of D34 is released:** `@mintplayer/ng-bootstrap/flowchart` in 22.45.0 (its #187). By its types it has what D34 needs: kinds of our own, marks for the active block and for
   mistakes, view-only, undo, loops, rules for connections, and a document that is plain JSON. It has not been tried in Mercator.
+
+### 8.2 P2, the design and its steps
+
+Branch `feat/mercator-simulation-parts`, from master, in the working copy `C:\Repos\a\MintPlayer.Spark`. It is pushed, and its pull request opened, only when P2 is finished.
+
+- **D36: a family's model is proposed by a rule, and written into the design.** The rule gets a component's prefix, name and pins (gate, number, name, kind) and answers a model with its pin map, or
+  nothing. It knows nothing of Mercator, so it is a module of `@mintplayer/circuit-models` (Polyglot).
+  - The packs are not rebuilt and no document is migrated: a part placed before P2 gets its proposal when its model is first asked for.
+  - What was proposed is then stored with the design's copy of the component (D16). A better rule or a better model later changes no old simulation by itself (D35).
+  - A name the catalogue knows (1N4148) gets the datasheet's model; another part of a known family gets the generic one; a part with pins the rule does not understand gets none (D18). It never
+    guesses a pin: a wrong order gives a wrong answer without an error (D20).
+- **What is stored** (`pcb.pg`): `PcbSimulation` on `PcbComponent`, and on `PcbPart` where a placed part differs: a kind, parameters, the name of a model text, where the model comes from (D35), and a row
+  for each pin (gate, pin number, model node). The model texts stand once in the design (D16). The library's `PcbComponent` has the same, for a model the user added.
+- **Found on the way:** a power port made where a supply net is cut between two boards had no glyph of its own, so it was drawn as ground. With D22 it would have joined the supply to ground. Its
+  glyph now comes from the port that is cut.
+
+Steps:
+
+1. [ ] D22: the netlist says which nets are ground, from the port's glyph and never from the name. (Written with its tests on 2026-12-31; type check and commit to do.)
+2. [ ] The rule of D36, with the pins of KiCad's and LibrePCB's own symbols as its test data.
+3. [ ] `PcbSimulation` in the design: the classes, the records, DXF and DWG, copying at PLACE and at "Update from library".
+4. [ ] The library's component on the server: the entity, the model synchronize, limits, the copy from a pack.
+5. [ ] The Properties window: the model, where it comes from, the datasheet's link, and what it misses.
+6. [ ] The dialog: pick a model, paste or load a maker's text, and confirm the pins on the drawn symbol.
+7. [ ] Translations (en, nl, fr), the E2E, the guide's chapter, a check by hand on a desktop and at 390 px. Then push and open the pull request.
 
 ## 9. Out of scope
 
