@@ -2968,6 +2968,11 @@
       "fr": "Joindre en un seul objet des lignes, arcs et polylignes qui se touchent",
       "nl": "Lijnen, bogen en polylijnen die elkaar raken samenvoegen tot één object"
     },
+    "cmdJoinWords": {
+      "en": "connect, merge, one line",
+      "fr": "relier, fusionner, une seule ligne",
+      "nl": "verbinden, samenvoegen tot een lijn, aaneen"
+    },
     "cmdKeepView": {
       "en": "Keep view",
       "fr": "Garder la vue",
@@ -2982,11 +2987,6 @@
       "en": "front view, side view, top view, isometric, projection, elevation, image of a view",
       "fr": "vue de face, vue de côté, vue de dessus, isométrique, projection, élévation",
       "nl": "vooraanzicht, zijaanzicht, bovenaanzicht, isometrisch, projectie, gevelaanzicht"
-    },
-    "cmdJoinWords": {
-      "en": "connect, merge, one line",
-      "fr": "relier, fusionner, une seule ligne",
-      "nl": "verbinden, samenvoegen tot een lijn, aaneen"
     },
     "cmdLabelsRefresh": {
       "en": "Update boundary labels",
@@ -6360,20 +6360,10 @@
       "fr": "Supprimer cette coupe",
       "nl": "Deze snede verwijderen"
     },
-    "cutSections": {
-      "en": "Sections",
-      "fr": "Coupes",
-      "nl": "Doorsneden"
-    },
-    "cutSectionsTitle": {
-      "en": "The sections that were kept with a name",
-      "fr": "Les coupes gardées avec un nom",
-      "nl": "De doorsneden die met een naam bewaard zijn"
-    },
-    "cutSectionUse": {
-      "en": "Cut this window by this section",
-      "fr": "Couper cette fenêtre par cette coupe",
-      "nl": "Dit venster met deze doorsnede doorsnijden"
+    "cutSection": {
+      "en": "Section",
+      "fr": "Coupe",
+      "nl": "Doorsnede"
     },
     "cutSectionLeave": {
       "en": "No longer cut this window by this section. The section is kept.",
@@ -6385,15 +6375,25 @@
       "fr": "Supprimer cette coupe, pour tout le monde",
       "nl": "Deze doorsnede verwijderen, voor iedereen"
     },
-    "cutSection": {
-      "en": "Section",
-      "fr": "Coupe",
-      "nl": "Doorsnede"
-    },
     "cutSectionTitle": {
       "en": "Cut it open: click a face to put a cutting plane there, then drag the plane (SECTIONPLANE)",
       "fr": "Couper : cliquez sur une face pour y poser un plan de coupe, puis faites glisser le plan (SECTIONPLANE)",
       "nl": "Opensnijden: klik op een vlak om er een snijvlak op te leggen, en versleep het (SECTIONPLANE)"
+    },
+    "cutSectionUse": {
+      "en": "Cut this window by this section",
+      "fr": "Couper cette fenêtre par cette coupe",
+      "nl": "Dit venster met deze doorsnede doorsnijden"
+    },
+    "cutSections": {
+      "en": "Sections",
+      "fr": "Coupes",
+      "nl": "Doorsneden"
+    },
+    "cutSectionsTitle": {
+      "en": "The sections that were kept with a name",
+      "fr": "Les coupes gardées avec un nom",
+      "nl": "De doorsneden die met een naam bewaard zijn"
     },
     "cutStrip": {
       "en": "Strip",
@@ -9360,6 +9360,11 @@
       "fr": "Cette image pointe vers une caméra supprimée. Choisissez une autre source, sinon l'export ne peut pas s'exécuter.",
       "nl": "Deze afbeelding wijst naar een verwijderde camera. Kies een andere bron, anders kan de export niet draaien."
     },
+    "imgRowMissingNote": {
+      "en": "This image points at a zone that was deleted. Choose another source, or the export cannot run.",
+      "fr": "Cette image pointe vers une zone supprimée. Choisissez une autre source, sinon l'export ne peut pas s'exécuter.",
+      "nl": "Deze afbeelding wijst naar een verwijderde zone. Kies een andere bron, anders kan de export niet draaien."
+    },
     "imgRowMissingView": {
       "en": "(view is gone)",
       "fr": "(la vue n'existe plus)",
@@ -9369,11 +9374,6 @@
       "en": "This image points at a view that was deleted. Choose another source, or the export cannot run.",
       "fr": "Cette image pointe vers une vue supprimée. Choisissez une autre source, sinon l'export ne peut pas s'exécuter.",
       "nl": "Deze afbeelding wijst naar een verwijderd aanzicht. Kies een andere bron, anders kan de export niet draaien."
-    },
-    "imgRowMissingNote": {
-      "en": "This image points at a zone that was deleted. Choose another source, or the export cannot run.",
-      "fr": "Cette image pointe vers une zone supprimée. Choisissez une autre source, sinon l'export ne peut pas s'exécuter.",
-      "nl": "Deze afbeelding wijst naar een verwijderde zone. Kies een andere bron, anders kan de export niet draaien."
     },
     "imgRowRemove": {
       "en": "Remove this image",
@@ -32360,6 +32360,11 @@
             "en": "Designator prefix",
             "fr": "Préfixe du repère",
             "nl": "Referentieprefix"
+          }
+        },
+        "Simulation": {
+          "description": {
+            "en": "What the part is in a simulation: its model, and which pin is which node. Empty: the design proposes a model itself."
           }
         },
         "Source": {

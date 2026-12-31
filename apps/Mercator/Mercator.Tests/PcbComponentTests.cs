@@ -244,6 +244,17 @@ public sealed class PcbComponentTests : MercatorTest
                 var save = () => actions.OnBeforeSaveAsync(bad, Save(bad, PersistentObjectOperation.New)).AsTask();
                 (await save.Should().ThrowAsync<SparkValidationException>()).Which.AttributeName.Should().Be(nameof(PcbComponent.UpstreamVersion));
             }
+
+            // Its simulation model (simulation PRD D20): what the window writes, or none.
+            var simulated = new PcbComponent { Name = "R", Simulation = """{"kind":1,"part":"","settings":[],"pins":[]}""" };
+            await actions.OnBeforeSaveAsync(simulated, Save(simulated, PersistentObjectOperation.New));
+            simulated.Simulation.Should().NotBeNull();
+            var plain = new PcbComponent { Name = "R", Simulation = "" };
+            await actions.OnBeforeSaveAsync(plain, Save(plain, PersistentObjectOperation.New));
+            plain.Simulation.Should().BeNull();
+            var broken = new PcbComponent { Name = "R", Simulation = "{}" };
+            var saveBroken = () => actions.OnBeforeSaveAsync(broken, Save(broken, PersistentObjectOperation.New)).AsTask();
+            (await saveBroken.Should().ThrowAsync<SparkValidationException>()).Which.AttributeName.Should().Be(nameof(PcbComponent.Simulation));
         }
         finally
         {
