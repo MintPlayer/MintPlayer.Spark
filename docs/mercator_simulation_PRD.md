@@ -635,7 +635,7 @@ Branch `feat/circuit-engine`, from master, in the working copy `C:\Repos\a\MintP
 
 Branch `feat/mercator-simulation-parts`, from master, in the working copy `C:\Repos\a\MintPlayer.Spark`. It is pushed, and its pull request opened, only when P2 is finished.
 
-- **D36: a family's model is proposed by a rule, and written into the design.** The rule gets a component's prefix, name and pins (gate, number, name, kind) and answers a model with its pin map, or
+- **D37: a family's model is proposed by a rule, and written into the design.** The rule gets a component's prefix, name and pins (gate, number, name, kind) and answers a model with its pin map, or
   nothing. It knows nothing of Mercator, so it is a module of `@mintplayer/circuit-models` (Polyglot).
   - The packs are not rebuilt and no document is migrated: a part placed before P2 gets its proposal when its model is first asked for.
   - What was proposed is then stored with the design's copy of the component (D16). A better rule or a better model later changes no old simulation by itself (D35).
@@ -649,7 +649,7 @@ Branch `feat/mercator-simulation-parts`, from master, in the working copy `C:\Re
 Steps:
 
 1. [ ] D22: the netlist says which nets are ground, from the port's glyph and never from the name. (Written with its tests on 2026-12-31; type check and commit to do.)
-2. [ ] The rule of D36, with the pins of KiCad's and LibrePCB's own symbols as its test data.
+2. [ ] The rule of D37, with the pins of KiCad's and LibrePCB's own symbols as its test data.
 3. [ ] `PcbSimulation` in the design: the classes, the records, DXF and DWG, copying at PLACE and at "Update from library".
 4. [ ] The library's component on the server: the entity, the model synchronize, limits, the copy from a pack.
 5. [ ] The Properties window: the model, where it comes from, the datasheet's link, and what it misses.
