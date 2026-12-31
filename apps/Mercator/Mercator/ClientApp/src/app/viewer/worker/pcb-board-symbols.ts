@@ -155,14 +155,11 @@ export async function cutCommand(
     const symbol = Object.assign(new PcbBoardSymbol(), { location: at });
     const ends: PcbLabel[] = [];
     cuts.forEach((cut, row) => {
-      // The glyph of the port that is cut: without it a supply's new ports would be drawn as ground, and count as ground.
-      const old = items.get(cut.sheet)!.get(index.handles.get(cut.labels[0])!)?.entity;
-      const style = old instanceof PcbLabel ? old.style : new PcbLabel().style;
       const y = at.y + (ROW * (cuts.length - 1)) / 2 - ROW * row;
       const [a, b]: [number, number][] = [[at.x - NAME_HALF, y], [at.x + NAME_HALF, y]];
       symbol.signals.push(signal(a, b, at, cut.name));
       for (const [[x, atY], label, rotation] of [[a, cut.name, Math.PI], [b, cut.other, 0]] as const) {
-        ends.push(Object.assign(new PcbLabel(), { name: label, kind: LABEL_KINDS.get(cut.kind) ?? PcbLabelKind.Local, style, location: new XYZ(x, atY, 0), rotation }));
+        ends.push(Object.assign(new PcbLabel(), { name: label, kind: LABEL_KINDS.get(cut.kind) ?? PcbLabelKind.Local, location: new XYZ(x, atY, 0), rotation }));
       }
     });
     symbolsOn.set(sheet, [...(symbolsOn.get(sheet) ?? []), symbol]);

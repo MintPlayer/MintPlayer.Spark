@@ -2117,6 +2117,7 @@ PcbDesign
   components = []
   implementations = []
   boards = []
+  models = []
   nextId = 1
   part = null
   exclusions = []
@@ -2128,7 +2129,6 @@ PcbDesign
   lengthGroups = []
   variants = []
   activeVariant = ""
-  models = []
 PcbDiffPair
   id = 0
   name = ""

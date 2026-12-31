@@ -41,7 +41,7 @@ describe('the model that is proposed for a component (simulation PRD D37)', () =
     );
     const simulation = proposedSimulation(component, blocks);
     expect([simulation.kind, simulation.part, simulation.chosen]).toEqual([PcbModelKind.Part, 'LM358', false]);
-    expect(pinsOf(simulation)).toEqual(['0 o=A1', '0 n=A2', '0 p=A3', '0 vee=C4', '0 vcc=C8', '1 p=B5', '1 n=B6', '1 o=B7', '1 vee=C4', '1 vcc=C8']);
+    expect(pinsOf(simulation)).toEqual(['0 o=A1', '0 n=A2', '0 p=A3', '1 p=B5', '1 n=B6', '1 o=B7', '0 vee=C4', '0 vcc=C8', '1 vee=C4', '1 vcc=C8']);
     expect(modelFacts(new PcbDesign(), simulation, '', componentPins(component, blocks))).toMatchObject({ origin: 'datasheet', name: 'LM358', maker: 'Texas Instruments', needs: '', idle: [] });
   });
 
