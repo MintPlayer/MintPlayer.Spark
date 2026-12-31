@@ -40,6 +40,7 @@ export * from './schematic-sheets';
 export * from './pcb-place';
 export * from './pcb-simulation';
 export * from './pcb-simulation-choices';
+export * from './pcb-simulation-plan';
 export * from './pcb-placeholders';
 export * from './pcb-body3d';
 export * from './pcb-annotate';

@@ -14,6 +14,7 @@ import {
 import { find } from '@mintplayer/circuit-models/catalog';
 import { ModelSetting, PartPin, PinKind, propose, settingByValue, sheetFor } from '@mintplayer/circuit-models/proposal';
 import { partValue as valueOfText } from '@mintplayer/circuit-spice/values';
+import { amountOf } from '@mintplayer/mercator-simulation';
 
 // What a part is in a simulation (docs/mercator_simulation_PRD.md D16, D35, D37): the proposal for a component, the copy the design keeps, and what
 // the page says about it. The rule itself and the models are packages of their own, which know nothing of a drawing.
@@ -138,6 +139,8 @@ export interface ModelFacts {
 }
 
 const SETTINGS = ['volt', 'ohm'];
+/** What the value beside a part is an amount of, for a part that has no more of a model than that. */
+const UNITS: Partial<Record<PcbModelKind, string>> = { [PcbModelKind.Resistor]: 'Ohm', [PcbModelKind.Capacitor]: 'F', [PcbModelKind.Inductor]: 'H', [PcbModelKind.Battery]: 'V' };
 
 /** The settings as numbers, with the one that the value beside the part gives. */
 export function modelSettings(simulation: PcbSimulation, value: string): ModelSetting[] {
@@ -186,7 +189,7 @@ export function modelFacts(design: PcbDesign, simulation: PcbSimulation, value: 
     default: {
       // A resistor, a switch: a setting takes the place of the value.
       const own = simulation.kind === PcbModelKind.Switch || simulation.settings.length > 0;
-      return { ...facts, origin: own ? 'generic' : 'value', needs: own || valueOfText(value) !== null ? '' : 'value' };
+      return { ...facts, origin: own ? 'generic' : 'value', needs: own || amountOf(value, UNITS[simulation.kind] ?? '') !== null ? '' : 'value' };
     }
   }
 }

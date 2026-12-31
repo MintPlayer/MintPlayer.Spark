@@ -717,7 +717,7 @@ voltages on the sheet, and the board is the same as without the instruments.
 
 **Then, in this order:**
 
-1. [ ] The builder: parts, nets and the ground (`SchematicNet.ground`) become a circuit, with the way back: which node is which net, which element is which part's pin.
+1. [x] The builder: parts, nets and the ground (`SchematicNet.ground`) become a circuit, with the way back: which node is which net, which element is which part's pin.
    - [x] **From plain lists to a circuit** (`builder.pg`: `build(plan)` gives a `Built`). Tried with S1's divider and follower: 4.50 V, and the currents into the pins add up to what the supply delivers.
      - Every pin's current can be asked for: each pin gets a wire of a micro-ohm whose current is a variable. That costs two variables a pin, so `plan.currents` can turn it off.
      - What cannot be placed is in `flaws`, with its part: no model, an unreadable value, a missing setting, a node without a pin, or something in the SPICE text.
@@ -725,10 +725,15 @@ voltages on the sheet, and the board is the same as without the instruments.
      - A switch stands open, or on the first of its two contacts, unless its setting `closed` is 1.
      - A resistance is not measured yet: that needs the supplies off (D4), and comes with the multimeter in step 3.
      - **A mistake of P2 found here:** the window for a model named the nodes of a change-over switch otherwise than the proposal did, so a proposed one showed the wrong pins. Fixed; the builder reads both.
-   - [ ] **From the design to those lists** (`pcb-simulation.ts`).
+   - [x] **From the design to those lists** (`simulationPlan` in `pcb-simulation-plan.ts`). Its numbers are the schematic's own: a net's place in the netlist, `SheetPin.id`, `PcbPart.id`.
+     - **A unit of which nothing is connected is left out, and named in `unwired`.** An unused half of an LM358 is on many sheets, and with its inputs in the air the whole circuit had no answer.
+       The page must show `unwired` with the list of D18 (step 6).
+     - One input in the air has the same effect. The check of step 2 must name it before the run.
+     - With several grounds and none chosen, `plan.ground` is -1 and `grounds` lists them, for the question of D22. Where the choice is kept is still open.
+     - Properties and the run read a value by one rule (`amountOf`).
    - A part with several units (LM358) is placed once per unit. A part with its own model (`PcbPart`) has that one, others their component's.
-   - Two loose ends of S1: a sheet inside a sheet, and swapped pins. A part that is not in the variant is left out.
-2. [ ] The check before the run (D23, D18): no ground, no way to ground, supplies in a loop, a part without a model, an unreadable value. Each names its parts and nets.
+   - Two loose ends of S1: a sheet inside a sheet and swapped pins are both solved by the netlist, whose pins have the number of the pad they reach. A part that is not in the variant is left out.
+2. [ ] **Next.** The check before the run (D23, D18). To know what has no way to ground, each kind of part in the engine must say between which of its nodes a direct current passes. It names: a pin in the air, and no ground, no way to ground, supplies in a loop, a part without a model, an unreadable value. Each names its parts and nets.
 3. [ ] `PcbInstrument` in the drawing library, as S3 did it: records, DXF and DWG, undo, the golden file of the schema. Kinds: DC supply and multimeter.
    - A new record class means that a tab with an older version refuses a design with instruments. S3 saw that it damages nothing.
    - The test of D3 comes with it: with and without instruments, the netlist, checks, parts list and files are the same. The files for the maker were not in S3.
