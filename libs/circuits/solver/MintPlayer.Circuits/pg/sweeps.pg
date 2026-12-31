@@ -1,0 +1,114 @@
+// The analyses beside the course in time: what a circuit does at each frequency, and at each value of a source.
+
+import "std.collections"
+import { Math } from "std.math"
+import { F64Array } from "./arrays"
+import { Engine, Rule } from "./engine"
+import { ComplexMatrix } from "./matrix"
+import { Source } from "./sources"
+import { TURN } from "./waves"
+
+// Small alternating signals around the operating point, which must have been found. The sources' `swing` is what drives it.
+class SmallSignal {
+  var e: Engine
+  var matrix: ComplexMatrix
+  var cells: List<i32> = List<i32>()
+  // The answer of the last frequency, by variable.
+  var re: F64Array
+  var im: F64Array
+  var conductance: F64Array
+  constructor(e: Engine) {
+    this.e = e
+    this.matrix = ComplexMatrix(e.size)
+    this.re = F64Array(e.size)
+    this.im = F64Array(e.size)
+    this.conductance = F64Array(e.stamped)
+    for i in 0..e.stamped { this.cells.add(this.matrix.cell(e.matrix.cellRow[i], e.matrix.cellCol[i])) }
+  }
+
+  // Every charge adds its capacitance times the slope of the rule in use. So the equations at two slopes tell the conductances from the
+  // capacitances, for any part, without the part knowing of frequencies.
+  fn at(hertz: f64): bool {
+    let e = this.e
+    let omega = TURN * hertz
+    let h = e.h
+    let rule = e.rule
+    let slope = e.slope
+    e.rule = Rule.Euler
+    e.h = 1.0 / omega
+    e.slope = omega
+    e.load()
+    for i in 0..e.stamped { this.conductance[i] = e.matrix.values[i] }
+    e.h = 0.5 / omega
+    e.slope = 2.0 * omega
+    e.load()
+    this.matrix.clear()
+    for i in 1..e.stamped {
+      let once = this.conductance[i]
+      let more = e.matrix.values[i] - once
+      this.matrix.add(this.cells[i], once - more, more)
+    }
+    for d in e.devices { d.swing(e, omega, this.matrix) }
+    e.h = h
+    e.rule = rule
+    e.slope = slope
+    if !this.matrix.solve() { return false }
+    for i in 1..e.size {
+      this.re[i] = this.matrix.answer[i]
+      this.im[i] = this.matrix.answer[this.matrix.half(i)]
+    }
+    return true
+  }
+
+  // The size of the voltage of `a` over `b`, and its phase in degrees.
+  fn size(a: i32, b: i32): f64 {
+    let x = this.re[a] - this.re[b]
+    let y = this.im[a] - this.im[b]
+    return Math.sqrt(x * x + y * y)
+  }
+  fn phase(a: i32, b: i32): f64 => Math.atan2(this.im[a] - this.im[b], this.re[a] - this.re[b]) * 360.0 / TURN
+}
+
+// The frequencies from `from` to `to`, `each` for every factor ten, both ends included.
+fn decades(from: f64, to: f64, each: i32): List<f64> {
+  let out = List<f64>()
+  let count = Math.max(1.0, Math.ceil(Math.log(to / from) / 2.302585092994046 * (f64)each - 0.000001))
+  let n = (i32)count
+  for i in 0..n { out.add(from * Math.pow(to / from, (f64)i / count)) }
+  out.add(to)
+  return out
+}
+
+// The operating point at each value of a source, each one starting from the last. After `next`, the engine's `x` is the answer.
+class DcSweep {
+  var e: Engine
+  var source: Source
+  var from: f64
+  var to: f64
+  var count: i32
+  var index: i32 = 0
+  var value: f64 = 0.0
+  var before: f64
+  // The values at which no operating point was found.
+  var missed: List<f64> = List<f64>()
+  constructor(e: Engine, source: Source, from: f64, to: f64, count: i32) {
+    this.e = e
+    this.source = source
+    this.from = from
+    this.to = to
+    this.count = count
+    this.before = source.wave.base
+  }
+  // False when all have been done; the source then has its own value back.
+  fn next(): bool {
+    while this.index < this.count {
+      this.value = if this.count > 1 { this.from + (this.to - this.from) * (f64)this.index / (f64)(this.count - 1) } else { this.from }
+      this.index = this.index + 1
+      this.source.wave.base = this.value
+      if this.e.operatingPoint() { return true }
+      this.missed.add(this.value)
+    }
+    this.source.wave.base = this.before
+    return false
+  }
+}

@@ -1,0 +1,269 @@
+// The junction FET, and the MOSFET with a body of its own (levels 1 to 3), from their published equations.
+//
+// They give their currents and charges as a function of a few voltages; `Nonlinear` finds the slopes with small differences. The parts a
+// circuit has many of (diode, bipolar transistor, power MOSFET) work theirs out by formula, in semiconductors.pg.
+
+import "std.collections"
+import { Math } from "std.math"
+import { F64Array } from "./arrays"
+import { Device, Engine, GMIN, NEVER, Storage, THERMAL } from "./engine"
+import { criticalVoltage, Depletion, limitJunction } from "./semiconductors"
+
+// A voltage that such a part looks at: `p` over `n`, turned for the other polarity.
+class Eye {
+  var p: i32
+  var n: i32
+  // A junction's voltage is limited on its exponential; another one changes no more than `most` a round (0 = as it likes).
+  var saturation: f64 = 0.0
+  var most: f64 = 0.0
+  constructor(p: i32, n: i32) {
+    this.p = p
+    this.n = n
+  }
+  static fn junction(p: i32, n: i32, saturation: f64): Eye {
+    let eye = Eye(p, n)
+    eye.saturation = saturation
+    return eye
+  }
+  static fn slow(p: i32, n: i32, most: f64): Eye {
+    let eye = Eye(p, n)
+    eye.most = most
+    return eye
+  }
+}
+
+abstract class Nonlinear : Device {
+  var polarity: f64 = 1.0
+  var eyes: List<Eye> = List<Eye>()
+  // Currents and charges from one node to another.
+  var from: List<i32> = List<i32>()
+  var to: List<i32> = List<i32>()
+  var u: F64Array = F64Array(0)
+  var last: F64Array = F64Array(0)
+  var i0: F64Array = F64Array(0)
+  var q0: F64Array = F64Array(0)
+  var i1: F64Array = F64Array(0)
+  var q1: F64Array = F64Array(0)
+  var was: F64Array = F64Array(0)
+  var slopes: F64Array = F64Array(0)
+  var right: F64Array = F64Array(0)
+  var stores: List<Storage> = List<Storage>()
+  var cells: List<i32> = List<i32>()
+
+  // The currents `i` and the charges `q` at the voltages `u`, all as for the N kind.
+  abstract fn work(u: F64Array, i: F64Array, q: F64Array)
+
+  fn path(from: i32, to: i32) {
+    this.from.add(from)
+    this.to.add(to)
+  }
+  override fn setup(e: Engine) {
+    let n = this.from.count
+    let m = this.eyes.count
+    this.u = F64Array(m)
+    this.last = F64Array(m)
+    this.i0 = F64Array(n)
+    this.q0 = F64Array(n)
+    this.i1 = F64Array(n)
+    this.q1 = F64Array(n)
+    this.was = F64Array(n)
+    this.right = F64Array(n)
+    this.slopes = F64Array(n * m)
+    for k in 0..n {
+      this.stores.add(Storage())
+      for eye in this.eyes {
+        this.cells.add(e.matrix.cell(this.from[k], eye.p))
+        this.cells.add(e.matrix.cell(this.from[k], eye.n))
+        this.cells.add(e.matrix.cell(this.to[k], eye.p))
+        this.cells.add(e.matrix.cell(this.to[k], eye.n))
+      }
+    }
+  }
+  override fn load(e: Engine) {
+    let n = this.from.count
+    let m = this.eyes.count
+    for j in 0..m {
+      let eye = this.eyes[j]
+      let wanted = this.polarity * (e.x[eye.p] - e.x[eye.n])
+      var got = wanted
+      if eye.saturation > 0.0 {
+        got = limitJunction(wanted, this.last[j], criticalVoltage(eye.saturation, THERMAL), THERMAL)
+      } else if eye.most > 0.0 {
+        got = Math.max(this.last[j] - eye.most, Math.min(this.last[j] + eye.most, wanted))
+      }
+      if Math.abs(got - wanted) > 0.000001 { e.limited = true }
+      this.u[j] = got
+    }
+    this.work(this.u, this.i0, this.q0)
+    for k in 0..n {
+      var told = this.was[k]
+      for j in 0..m { told = told + this.slopes[k * m + j] * (this.u[j] - this.last[j]) }
+      e.current(this, this.i0[k], told)
+      this.was[k] = this.i0[k]
+      this.right[k] = 0.0 - this.i0[k]
+      if !e.still {
+        this.stores[k].put(e, this.q0[k])
+        this.right[k] = this.right[k] - this.stores[k].rate
+      }
+    }
+    let v = e.matrix.values
+    for j in 0..m {
+      let here = this.u[j]
+      let d = 0.000001 * Math.max(1.0, Math.abs(here) * 0.1)
+      this.last[j] = here
+      this.u[j] = here + d
+      this.work(this.u, this.i1, this.q1)
+      this.u[j] = here
+      for k in 0..n {
+        let slope = (this.i1[k] - this.i0[k]) / d
+        this.slopes[k * m + j] = slope
+        let g = if e.still { slope } else { slope + e.slope * (this.q1[k] - this.q0[k]) / d }
+        if g != 0.0 {
+          this.right[k] = this.right[k] + g * here
+          let c = 4 * (k * m + j)
+          v[this.cells[c]] = v[this.cells[c]] + g
+          v[this.cells[c + 1]] = v[this.cells[c + 1]] - g
+          v[this.cells[c + 2]] = v[this.cells[c + 2]] - g
+          v[this.cells[c + 3]] = v[this.cells[c + 3]] + g
+        }
+      }
+    }
+    let r = e.matrix.rhs
+    for k in 0..n {
+      let i = this.polarity * this.right[k]
+      r[this.from[k]] = r[this.from[k]] + i
+      r[this.to[k]] = r[this.to[k]] - i
+    }
+  }
+  override fn rest(e: Engine) { for k in 0..this.stores.count { this.stores[k].rest(this.q0[k]) } }
+  override fn accept(e: Engine) { for store in this.stores { store.accept(e) } }
+  override fn allowed(e: Engine): f64 {
+    var least = NEVER
+    for store in this.stores {
+      if store.q != 0.0 { least = Math.min(least, store.allowed(e, 0.000000000001)) }
+    }
+    return least
+  }
+}
+
+fn junctionCurrent(saturation: f64, u: f64): f64 => saturation * (Math.exp(Math.min(u / THERMAL, 80.0)) - 1.0) + GMIN * u
+
+// A junction FET (Shichman-Hodges). polarity: 1 N, -1 P; the threshold is negative for both.
+class Jfet : Nonlinear {
+  var threshold: f64
+  var beta: f64
+  var lambda: f64
+  var saturation: f64
+  var sourceLayer: Depletion = Depletion(0.0, 1.0, 0.5)
+  var drainLayer: Depletion = Depletion(0.0, 1.0, 0.5)
+  constructor(d: i32, g: i32, s: i32, polarity: f64, threshold: f64, beta: f64, lambda: f64, saturation: f64) {
+    super()
+    this.polarity = polarity
+    this.threshold = threshold
+    this.beta = beta
+    this.lambda = lambda
+    this.saturation = saturation
+    this.eyes.add(Eye.junction(g, s, saturation))
+    this.eyes.add(Eye.junction(g, d, saturation))
+    this.path(g, s)
+    this.path(g, d)
+    this.path(d, s)
+  }
+  override fn work(u: F64Array, i: F64Array, q: F64Array) {
+    let ds = u[0] - u[1]
+    let x = Math.abs(ds)
+    let over = (if ds < 0.0 { u[1] } else { u[0] }) - this.threshold
+    var f = 0.0
+    if over > 0.0 {
+      f = (if x < over { this.beta * x * (2.0 * over - x) } else { this.beta * over * over }) * (1.0 + this.lambda * x)
+    }
+    i[0] = junctionCurrent(this.saturation, u[0])
+    i[1] = junctionCurrent(this.saturation, u[1])
+    i[2] = if ds < 0.0 { 0.0 - f } else { f }
+    this.sourceLayer.at(u[0])
+    q[0] = this.sourceLayer.charge
+    this.drainLayer.at(u[1])
+    q[1] = this.drainLayer.charge
+  }
+}
+
+// The numbers of a MOSFET's channel, for a transistor of its size; the reader of a model works them out from the model's own.
+class Channel {
+  // 1, 2 (worked out as 1) or 3.
+  var level: i32 = 1
+  // As for the N kind, so negative for one that conducts at 0 V.
+  var threshold: f64 = 0.0
+  // The transconductance times width over length.
+  var beta: f64 = 0.00002
+  var lambda: f64 = 0.0
+  // The body's effect on the threshold.
+  var gamma: f64 = 0.0
+  var phi: f64 = 0.6
+  // Level 3: how the gate slows the carriers down, the voltage over the channel at which they reach their top speed (0 = never), how
+  // much the drain lowers the threshold per volt, and how the channel shortens past saturation (KAPPA, and its depletion depth over its length).
+  var theta: f64 = 0.0
+  var speedLimit: f64 = 0.0
+  var drainEffect: f64 = 0.0
+  var kappa: f64 = 0.0
+  var depth: f64 = 0.0
+
+  // The current with the drain above the source, `sb` the source above the body.
+  fn current(gs: f64, ds: f64, sb: f64): f64 {
+    let bulk = Math.sqrt(Math.max(this.phi + sb, 0.001))
+    let threshold = this.threshold + this.gamma * (bulk - Math.sqrt(this.phi)) - this.drainEffect * ds
+    let over = gs - threshold
+    if over <= 0.0 { return 0.0 }
+    if this.level < 3 {
+      let i = if ds < over { this.beta * (over - 0.5 * ds) * ds } else { 0.5 * this.beta * over * over }
+      return i * (1.0 + this.lambda * ds)
+    }
+    let slowed = 1.0 / (1.0 + this.theta * over)
+    let body = 1.0 + this.gamma / (4.0 * bulk)
+    let top = this.speedLimit / slowed
+    let pinch = over / body
+    let edge = if top > 0.0 { pinch + top - Math.sqrt(pinch * pinch + top * top) } else { pinch }
+    let x = Math.min(ds, edge)
+    var i = this.beta * slowed * (over - 0.5 * body * x) * x
+    if top > 0.0 { i = i / (1.0 + x / top) }
+    if ds > edge && this.kappa > 0.0 {
+      // How much of the channel the drain takes away, as a share of its length. With a top speed there is a field at its end already.
+      let square = this.depth * this.depth
+      let field = if top > 0.0 { 0.5 * square * top * (top + edge) / Math.max(edge, 0.000001) } else { 0.0 }
+      let share = Math.sqrt(field * field + this.kappa * square * (ds - edge)) - field
+      // Past half of the length it slows down, so that something is always left.
+      i = if share < 0.5 { i / (1.0 - share) } else { i * 4.0 * share }
+    }
+    return i
+  }
+}
+
+// A MOSFET with a body connection. Its charges are steady capacitances; the diodes between body, drain and source are diodes beside it.
+class BodyMosfet : Nonlinear {
+  var channel: Channel
+  var gateSource: f64 = 0.0
+  var gateDrain: f64 = 0.0
+  var gateBody: f64 = 0.0
+  constructor(d: i32, g: i32, s: i32, b: i32, polarity: f64, channel: Channel) {
+    super()
+    this.polarity = polarity
+    this.channel = channel
+    this.eyes.add(Eye.slow(g, s, 2.0))
+    this.eyes.add(Eye.slow(d, s, 4.0))
+    this.eyes.add(Eye.slow(s, b, 4.0))
+    this.path(d, s)
+    this.path(g, s)
+    this.path(g, d)
+    this.path(g, b)
+  }
+  override fn work(u: F64Array, i: F64Array, q: F64Array) {
+    let gs = u[0]
+    let ds = u[1]
+    let sb = u[2]
+    // With the drain below the source, the two change places.
+    let f = if ds >= 0.0 { this.channel.current(gs, ds, sb) } else { 0.0 - this.channel.current(gs - ds, 0.0 - ds, sb + ds) }
+    i[0] = f + GMIN * ds
+    q[1] = this.gateSource * gs
+    q[2] = this.gateDrain * (gs - ds)
+    q[3] = this.gateBody * (gs + sb)
+  }
+}

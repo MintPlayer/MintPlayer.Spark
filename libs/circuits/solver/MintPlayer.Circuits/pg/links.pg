@@ -1,0 +1,241 @@
+// A switch that a voltage works, and a line that delays.
+
+import "std.collections"
+import { Math } from "std.math"
+import { Device, Engine, NEVER } from "./engine"
+import { ComplexMatrix } from "./matrix"
+
+// A control that must pass the band where it acts goes through no more than a part of it a round, as a junction's voltage does (spike S5).
+fn limitBand(wanted: f64, last: f64, low: f64, high: f64): f64 {
+  let part = 0.3 * (high - low)
+  if wanted > last { return if last >= high || wanted <= low { wanted } else { Math.min(wanted, Math.max(last, low) + part) } }
+  return if last <= low || wanted >= high { wanted } else { Math.max(wanted, Math.min(last, high) - part) }
+}
+
+// A switch between `a` and `b`: the resistance `on` when the voltage of `p` over `n` is past `closed`, `off` when it is past `open`, and
+// smoothly in between. A switch that a hand works is a resistor whose value changes, followed by the engine's `jump`.
+class Switch : Device {
+  var a: i32
+  var b: i32
+  var p: i32
+  var n: i32
+  var on: f64
+  var off: f64
+  var closed: f64
+  var opened: f64
+  var last: f64 = 0.0
+  var was: f64 = 0.0
+  var wasByU: f64 = 0.0
+  var wasByC: f64 = 0.0
+  var lastU: f64 = 0.0
+  var cells: List<i32> = List<i32>()
+  constructor(a: i32, b: i32, p: i32, n: i32, on: f64, off: f64, closed: f64, opened: f64) {
+    super()
+    this.a = a
+    this.b = b
+    this.p = p
+    this.n = n
+    this.on = on
+    this.off = off
+    this.closed = closed
+    this.opened = opened
+    this.last = opened
+  }
+  override fn setup(e: Engine) {
+    let m = e.matrix
+    this.cells.add(m.cell(this.a, this.a))
+    this.cells.add(m.cell(this.a, this.b))
+    this.cells.add(m.cell(this.b, this.a))
+    this.cells.add(m.cell(this.b, this.b))
+    this.cells.add(m.cell(this.a, this.p))
+    this.cells.add(m.cell(this.a, this.n))
+    this.cells.add(m.cell(this.b, this.p))
+    this.cells.add(m.cell(this.b, this.n))
+  }
+  override fn load(e: Engine) {
+    let wanted = e.x[this.p] - e.x[this.n]
+    let c = limitBand(wanted, this.last, Math.min(this.opened, this.closed), Math.max(this.opened, this.closed))
+    if Math.abs(c - wanted) > 0.000001 { e.limited = true }
+    let wide = this.closed - this.opened
+    let s = (c - 0.5 * (this.closed + this.opened)) / wide
+    // The logarithm of the conductance goes from the one to the other without a bend at either end.
+    var g = 0.0
+    var slope = 0.0
+    if s >= 0.5 {
+      g = 1.0 / this.on
+    } else if s <= -0.5 {
+      g = 1.0 / this.off
+    } else {
+      let ratio = Math.log(this.off / this.on)
+      g = Math.exp(0.0 - 0.5 * Math.log(this.on * this.off) + ratio * (1.5 * s - 2.0 * s * s * s))
+      slope = g * ratio * (1.5 - 6.0 * s * s) / wide
+    }
+    let u = e.x[this.a] - e.x[this.b]
+    let i = g * u
+    let byC = slope * u
+    e.current(this, i, this.was + this.wasByU * (u - this.lastU) + this.wasByC * (c - this.last))
+    this.was = i
+    this.wasByU = g
+    this.wasByC = byC
+    this.lastU = u
+    this.last = c
+    let v = e.matrix.values
+    let k = this.cells
+    v[k[0]] = v[k[0]] + g
+    v[k[1]] = v[k[1]] - g
+    v[k[2]] = v[k[2]] - g
+    v[k[3]] = v[k[3]] + g
+    v[k[4]] = v[k[4]] + byC
+    v[k[5]] = v[k[5]] - byC
+    v[k[6]] = v[k[6]] - byC
+    v[k[7]] = v[k[7]] + byC
+    let r = e.matrix.rhs
+    r[this.a] = r[this.a] + byC * c
+    r[this.b] = r[this.b] - byC * c
+  }
+}
+
+fn after(list: List<f64>, first: i32): List<f64> {
+  let out = List<f64>()
+  for i in first..list.count { out.add(list[i]) }
+  return out
+}
+
+// A line without loss: what goes in at one end comes out at the other after `delay`. Between its ends there is no other connection.
+class DelayLine : Device {
+  var a: i32
+  var b: i32
+  var c: i32
+  var d: i32
+  var ohm: f64
+  var delay: f64
+  // The waves that left each end, by time.
+  var times: List<f64> = List<f64>()
+  var left: List<f64> = List<f64>()
+  var right: List<f64> = List<f64>()
+  var first: i32 = 0
+  // When a bend that went in comes out. Without a step that ends there, the bend would be smeared over the step it falls in.
+  var bends: List<f64> = List<f64>()
+  var cornered: bool = false
+  var cells: List<i32> = List<i32>()
+  var across: List<i32> = List<i32>()
+  constructor(a: i32, b: i32, c: i32, d: i32, ohm: f64, delay: f64) {
+    super()
+    this.a = a
+    this.b = b
+    this.c = c
+    this.d = d
+    this.ohm = ohm
+    this.delay = delay
+  }
+  override fn branches(): i32 => 2
+  override fn setup(e: Engine) {
+    let m = e.matrix
+    let i = this.branch
+    let j = this.branch + 1
+    this.cells.add(m.cell(this.a, i))
+    this.cells.add(m.cell(this.b, i))
+    this.cells.add(m.cell(this.c, j))
+    this.cells.add(m.cell(this.d, j))
+    this.cells.add(m.cell(i, this.a))
+    this.cells.add(m.cell(i, this.b))
+    this.cells.add(m.cell(i, i))
+    this.cells.add(m.cell(j, this.c))
+    this.cells.add(m.cell(j, this.d))
+    this.cells.add(m.cell(j, j))
+    this.across.add(m.cell(i, this.c))
+    this.across.add(m.cell(i, this.d))
+    this.across.add(m.cell(i, j))
+    this.across.add(m.cell(j, this.a))
+    this.across.add(m.cell(j, this.b))
+    this.across.add(m.cell(j, i))
+  }
+  // Of a cell of `cells`, in turn, and of `across`.
+  fn factor(k: i32): f64 => if k == 6 || k == 9 { 0.0 - this.ohm } else if k == 1 || k == 3 || k == 5 || k == 8 { -1.0 } else { 1.0 }
+  fn factorAcross(k: i32): f64 => if k == 2 || k == 5 { 0.0 - this.ohm } else if k == 1 || k == 4 { 1.0 } else { -1.0 }
+  override fn load(e: Engine) {
+    let v = e.matrix.values
+    for k in 0..10 { v[this.cells[k]] = v[this.cells[k]] + this.factor(k) }
+    if e.still {
+      // At rest the two ends are one wire.
+      for k in 0..6 { v[this.across[k]] = v[this.across[k]] + this.factorAcross(k) }
+      return
+    }
+    let t = e.t - this.delay
+    let n = this.times.count
+    if n == 0 { return }
+    var i = this.first
+    while i + 1 < n && this.times[i + 1] <= t { i = i + 1 }
+    var share = 0.0
+    if i + 1 < n && t > this.times[i] { share = (t - this.times[i]) / (this.times[i + 1] - this.times[i]) }
+    let next = Math.min(i + 1, n - 1)
+    let r = e.matrix.rhs
+    r[this.branch] = r[this.branch] + this.right[i] + share * (this.right[next] - this.right[i])
+    r[this.branch + 1] = r[this.branch + 1] + this.left[i] + share * (this.left[next] - this.left[i])
+  }
+  override fn swing(e: Engine, omega: f64, m: ComplexMatrix) {
+    // The wave from the other end, turned by the delay.
+    let re = Math.cos(omega * this.delay)
+    let im = 0.0 - Math.sin(omega * this.delay)
+    let i = this.branch
+    let j = this.branch + 1
+    m.add(m.cell(i, this.c), 0.0 - re, 0.0 - im)
+    m.add(m.cell(i, this.d), re, im)
+    m.add(m.cell(i, j), 0.0 - this.ohm * re, 0.0 - this.ohm * im)
+    m.add(m.cell(j, this.a), 0.0 - re, 0.0 - im)
+    m.add(m.cell(j, this.b), re, im)
+    m.add(m.cell(j, i), 0.0 - this.ohm * re, 0.0 - this.ohm * im)
+  }
+  fn note(e: Engine) {
+    this.times.add(e.t)
+    this.left.add(e.x[this.a] - e.x[this.b] + this.ohm * e.x[this.branch])
+    this.right.add(e.x[this.c] - e.x[this.d] + this.ohm * e.x[this.branch + 1])
+  }
+  override fn rest(e: Engine) {
+    this.times.clear()
+    this.left.clear()
+    this.right.clear()
+    this.first = 0
+    this.bends.clear()
+    this.cornered = false
+    this.note(e)
+  }
+  // The change of slope of a wave at its point before last, as a share of a volt over a hundredth of the delay.
+  fn bend(wave: List<f64>): f64 {
+    let n = this.times.count
+    let after = (wave[n - 1] - wave[n - 2]) / (this.times[n - 1] - this.times[n - 2])
+    let before = (wave[n - 2] - wave[n - 3]) / (this.times[n - 2] - this.times[n - 3])
+    return Math.abs(after - before) * this.delay * 0.01
+  }
+  override fn corner(after: f64): f64 {
+    for time in this.bends {
+      if time > after + 0.000000000001 * Math.abs(after) { return time }
+    }
+    return NEVER
+  }
+  override fn accept(e: Engine) {
+    this.note(e)
+    let n = this.times.count
+    if this.cornered && n > 2 && Math.max(this.bend(this.left), this.bend(this.right)) > 0.001 {
+      let time = this.times[n - 2] + this.delay
+      var ahead = List<f64>()
+      for known in this.bends {
+        if known > e.t { ahead.add(known) }
+      }
+      ahead.add(time)
+      this.bends = ahead
+      e.corner = Math.min(e.corner, time)
+    }
+    this.cornered = e.t == e.corner
+    while this.first + 1 < this.times.count && this.times[this.first + 1] <= e.t - this.delay { this.first = this.first + 1 }
+    // What nobody will ask for any more is dropped now and then, not at every step.
+    if this.first > 4096 {
+      this.times = after(this.times, this.first)
+      this.left = after(this.left, this.first)
+      this.right = after(this.right, this.first)
+      this.first = 0
+    }
+  }
+  // A step longer than the delay would need a wave that has not left yet.
+  override fn allowed(e: Engine): f64 => this.delay
+}

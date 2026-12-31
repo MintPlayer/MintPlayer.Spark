@@ -18,7 +18,7 @@ class Resistor : Device {
     this.b = b
     this.ohm = ohm
   }
-  override fn setup(e: Engine, branch: i32) {
+  override fn setup(e: Engine) {
     this.aa = e.matrix.cell(this.a, this.a)
     this.bb = e.matrix.cell(this.b, this.b)
     this.ab = e.matrix.cell(this.a, this.b)
@@ -51,7 +51,7 @@ class Capacitor : Device {
     this.farad = farad
     this.initial = initial
   }
-  override fn setup(e: Engine, branch: i32) {
+  override fn setup(e: Engine) {
     this.aa = e.matrix.cell(this.a, this.a)
     this.bb = e.matrix.cell(this.b, this.b)
     this.ab = e.matrix.cell(this.a, this.b)
@@ -86,7 +86,6 @@ class Inductor : Device {
   var a: i32
   var b: i32
   var henry: f64
-  var branch: i32 = 0
   var others: List<Inductor> = List<Inductor>()
   var mutual: List<f64> = List<f64>()
   var mutualCell: List<i32> = List<i32>()
@@ -110,13 +109,14 @@ class Inductor : Device {
     other.mutual.add(m)
   }
   override fn branches(): i32 => 1
-  override fn setup(e: Engine, branch: i32) {
-    this.branch = branch
-    this.ai = e.matrix.cell(this.a, branch)
-    this.bi = e.matrix.cell(this.b, branch)
-    this.ia = e.matrix.cell(branch, this.a)
-    this.ib = e.matrix.cell(branch, this.b)
-    this.ii = e.matrix.cell(branch, branch)
+  override fn setup(e: Engine) {
+    this.ai = e.matrix.cell(this.a, this.branch)
+    this.bi = e.matrix.cell(this.b, this.branch)
+    this.ia = e.matrix.cell(this.branch, this.a)
+    this.ib = e.matrix.cell(this.branch, this.b)
+    this.ii = e.matrix.cell(this.branch, this.branch)
+    this.mutualCell.clear()
+    for other in this.others { this.mutualCell.add(e.matrix.cell(this.branch, other.branch)) }
   }
   fn flux(e: Engine): f64 {
     var sum = this.henry * e.x[this.branch]
@@ -129,9 +129,6 @@ class Inductor : Device {
     v[this.bi] = v[this.bi] - 1.0
     v[this.ia] = v[this.ia] + 1.0
     v[this.ib] = v[this.ib] - 1.0
-    if this.mutualCell.count < this.others.count {
-      for k in this.mutualCell.count..this.others.count { this.mutualCell.add(e.matrix.cell(this.branch, this.others[k].branch)) }
-    }
     if e.still { return }
     let flux = this.flux(e)
     this.store.put(e, flux)

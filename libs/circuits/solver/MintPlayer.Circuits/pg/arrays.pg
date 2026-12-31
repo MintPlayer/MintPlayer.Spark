@@ -1,0 +1,55 @@
+// Plain arrays of numbers: `double[]` and `int[]` in C#, `Float64Array` and `Int32Array` in TypeScript.
+
+import "std.collections"
+
+extern class F64Array {
+  type {
+    actual(csharp) extern("double[]")
+    actual(typescript) extern("Float64Array")
+  }
+  constructor(n: i32) {
+    actual(csharp) extern("new double[$0]")
+    actual(typescript) extern("new Float64Array($0)")
+  }
+  let count: i32 {
+    actual(csharp) extern("$this.Length")
+    actual(typescript) extern("$this.length")
+  }
+  operator fn get(i: i32): f64 {
+    actual(csharp) extern("$this[$0]")
+    actual(typescript) extern("$this[$0]")
+  }
+  operator fn set(i: i32, v: f64) {
+    actual(csharp) extern("$this[$0] = $1")
+    actual(typescript) extern("$this[$0] = $1")
+  }
+}
+
+extern class I32Array {
+  type {
+    actual(csharp) extern("int[]")
+    actual(typescript) extern("Int32Array")
+  }
+  constructor(n: i32) {
+    actual(csharp) extern("new int[$0]")
+    actual(typescript) extern("new Int32Array($0)")
+  }
+  let count: i32 {
+    actual(csharp) extern("$this.Length")
+    actual(typescript) extern("$this.length")
+  }
+  operator fn get(i: i32): i32 {
+    actual(csharp) extern("$this[$0]")
+    actual(typescript) extern("$this[$0]")
+  }
+  operator fn set(i: i32, v: i32) {
+    actual(csharp) extern("$this[$0] = $1")
+    actual(typescript) extern("$this[$0] = $1")
+  }
+}
+
+fn packed(list: List<i32>): I32Array {
+  let out = I32Array(list.count)
+  for i in 0..list.count { out[i] = list[i] }
+  return out
+}

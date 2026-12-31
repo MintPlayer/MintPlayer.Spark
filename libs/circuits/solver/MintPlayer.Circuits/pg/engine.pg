@@ -4,294 +4,14 @@
 
 import "std.collections"
 import { Math } from "std.math"
+import { F64Array, I32Array } from "./arrays"
+import { ComplexMatrix, SparseMatrix } from "./matrix"
 
 // The thermal voltage at 27 degrees, and the conductance laid over every junction so that no node is cut off.
 const THERMAL: f64 = 0.025864925786328
 const GMIN: f64 = 0.000000000001
 
 const NEVER: f64 = 1000000000.0
-
-// Plain arrays of numbers: `double[]` and `int[]` in C#, `Float64Array` and `Int32Array` in TypeScript. Only this file names them, and that
-// is why the matrix is in it: an imported extern class breaks the generated TypeScript (MintPlayer.Polyglot #131).
-extern class F64Array {
-  type {
-    actual(csharp) extern("double[]")
-    actual(typescript) extern("Float64Array")
-  }
-  constructor(n: i32) {
-    actual(csharp) extern("new double[$0]")
-    actual(typescript) extern("new Float64Array($0)")
-  }
-  let count: i32 {
-    actual(csharp) extern("$this.Length")
-    actual(typescript) extern("$this.length")
-  }
-  operator fn get(i: i32): f64 {
-    actual(csharp) extern("$this[$0]")
-    actual(typescript) extern("$this[$0]")
-  }
-  operator fn set(i: i32, v: f64) {
-    actual(csharp) extern("$this[$0] = $1")
-    actual(typescript) extern("$this[$0] = $1")
-  }
-}
-
-extern class I32Array {
-  type {
-    actual(csharp) extern("int[]")
-    actual(typescript) extern("Int32Array")
-  }
-  constructor(n: i32) {
-    actual(csharp) extern("new int[$0]")
-    actual(typescript) extern("new Int32Array($0)")
-  }
-  let count: i32 {
-    actual(csharp) extern("$this.Length")
-    actual(typescript) extern("$this.length")
-  }
-  operator fn get(i: i32): i32 {
-    actual(csharp) extern("$this[$0]")
-    actual(typescript) extern("$this[$0]")
-  }
-  operator fn set(i: i32, v: i32) {
-    actual(csharp) extern("$this[$0] = $1")
-    actual(typescript) extern("$this[$0] = $1")
-  }
-}
-
-fn packed(list: List<i32>): I32Array {
-  let out = I32Array(list.count)
-  for i in 0..list.count { out[i] = list[i] }
-  return out
-}
-
-// A pivot under this is no pivot.
-const SMALLEST: f64 = 0.00000000000001
-
-// The sparse matrix: cells are asked for once, by row and column, and written by their number.
-class SparseMatrix {
-  var size: i32 = 0
-  var cells: Map<i32, i32> = Map<i32, i32>()
-  var cellRow: List<i32> = List<i32>()
-  var cellCol: List<i32> = List<i32>()
-  var values: F64Array = F64Array(1)
-  var rhs: F64Array = F64Array(1)
-  var work: F64Array = F64Array(1)
-  var ready: bool = false
-  var analyses: i32 = 0
-  // The elimination, replayed at every solution.
-  var pivotCell: I32Array = I32Array(0)
-  var pivotRow: I32Array = I32Array(0)
-  var pivotCol: I32Array = I32Array(0)
-  var lowerStart: I32Array = I32Array(0)
-  var lowerCell: I32Array = I32Array(0)
-  var lowerRow: I32Array = I32Array(0)
-  var upperStart: I32Array = I32Array(0)
-  var upperCell: I32Array = I32Array(0)
-  var upperCol: I32Array = I32Array(0)
-  var target: I32Array = I32Array(0)
-
-  constructor(size: i32) {
-    this.size = size
-    this.cellRow.add(0)
-    this.cellCol.add(0)
-    this.rhs = F64Array(size)
-    this.work = F64Array(size)
-  }
-
-  fn cell(row: i32, col: i32): i32 {
-    if row == 0 || col == 0 { return 0 }
-    let key = row * this.size + col
-    if this.cells.has(key) { return this.cells.get(key)! }
-    let at = this.cellRow.count
-    this.cellRow.add(row)
-    this.cellCol.add(col)
-    this.cells.set(key, at)
-    return at
-  }
-
-  fn allocate() {
-    if this.values.count < this.cellRow.count { this.values = F64Array(this.cellRow.count) }
-  }
-
-  fn clear() {
-    let values = this.values
-    let n = values.count
-    for i in 0..n { values[i] = 0.0 }
-    let rhs = this.rhs
-    for i in 0..this.size { rhs[i] = 0.0 }
-  }
-
-  // Chooses the order for the values now in the matrix: the sparsest pivot that is not small in its column (Markowitz). It walks only
-  // the cells there are, and the ones the elimination adds.
-  fn analyse(): bool {
-    this.analyses = this.analyses + 1
-    let n = this.size
-    let value = List<f64>()
-    let rows = List<List<i32>>()
-    let cols = List<List<i32>>()
-    for i in 0..n {
-      rows.add(List<i32>())
-      cols.add(List<i32>())
-    }
-    value.add(0.0)
-    for c in 1..this.cellRow.count {
-      value.add(this.values[c])
-      rows[this.cellRow[c]].add(c)
-      cols[this.cellCol[c]].add(c)
-    }
-    let rowDone = I32Array(n)
-    let colDone = I32Array(n)
-    let rowCount = I32Array(n)
-    let colCount = I32Array(n)
-    for i in 1..n {
-      rowCount[i] = rows[i].count
-      colCount[i] = cols[i].count
-    }
-    let pivotCell = List<i32>()
-    let pivotRow = List<i32>()
-    let pivotCol = List<i32>()
-    let lowerStart = List<i32>()
-    let lowerCell = List<i32>()
-    let lowerRow = List<i32>()
-    let upperStart = List<i32>()
-    let upperCell = List<i32>()
-    let upperCol = List<i32>()
-    let target = List<i32>()
-    for k in 1..n {
-      var best = 0
-      var bestCost = 0.0
-      var bestSize = 0.0
-      for col in 1..n {
-        // A column that cannot beat the best one so far is passed by.
-        if colDone[col] == 0 && (best == 0 || bestCost > 0.0 || colCount[col] == 1) {
-          var largest = 0.0
-          for c in cols[col] {
-            if rowDone[this.cellRow[c]] == 0 { largest = Math.max(largest, Math.abs(value[c])) }
-          }
-          if largest > SMALLEST {
-            for c in cols[col] {
-              let row = this.cellRow[c]
-              let size = Math.abs(value[c])
-              if rowDone[row] == 0 && size >= largest * 0.01 {
-                let cost = (f64)(rowCount[row] - 1) * (f64)(colCount[col] - 1)
-                if best == 0 || cost < bestCost || (cost == bestCost && size > bestSize) {
-                  best = c
-                  bestCost = cost
-                  bestSize = size
-                }
-              }
-            }
-          }
-        }
-      }
-      if best == 0 { return false }
-      let row0 = this.cellRow[best]
-      let col0 = this.cellCol[best]
-      rowDone[row0] = 1
-      colDone[col0] = 1
-      pivotCell.add(best)
-      pivotRow.add(row0)
-      pivotCol.add(col0)
-      lowerStart.add(lowerCell.count)
-      upperStart.add(upperCell.count)
-      let from = upperCell.count
-      for c in rows[row0] {
-        let col = this.cellCol[c]
-        if colDone[col] == 0 {
-          upperCell.add(c)
-          upperCol.add(col)
-          colCount[col] = colCount[col] - 1
-        }
-      }
-      let down = cols[col0].count
-      for d in 0..down {
-        let c = cols[col0][d]
-        let row = this.cellRow[c]
-        if rowDone[row] == 0 {
-          lowerCell.add(c)
-          lowerRow.add(row)
-          rowCount[row] = rowCount[row] - 1
-          let m = value[c] / value[best]
-          for u in from..upperCell.count {
-            let col = upperCol[u]
-            let known = this.cellRow.count
-            let at = this.cell(row, col)
-            if at == known {
-              value.add(0.0)
-              rows[row].add(at)
-              cols[col].add(at)
-              rowCount[row] = rowCount[row] + 1
-              colCount[col] = colCount[col] + 1
-            }
-            target.add(at)
-            value[at] = value[at] - m * value[upperCell[u]]
-          }
-        }
-      }
-    }
-    lowerStart.add(lowerCell.count)
-    upperStart.add(upperCell.count)
-    this.pivotCell = packed(pivotCell)
-    this.pivotRow = packed(pivotRow)
-    this.pivotCol = packed(pivotCol)
-    this.lowerStart = packed(lowerStart)
-    this.lowerCell = packed(lowerCell)
-    this.lowerRow = packed(lowerRow)
-    this.upperStart = packed(upperStart)
-    this.upperCell = packed(upperCell)
-    this.upperCol = packed(upperCol)
-    this.target = packed(target)
-    this.ready = true
-    return true
-  }
-
-  // Factors and solves into `out`. False when a pivot has become too small for the order in use.
-  fn solve(out: F64Array): bool {
-    let values = this.values
-    let rhs = this.rhs
-    let lowerStart = this.lowerStart
-    let lowerCell = this.lowerCell
-    let lowerRow = this.lowerRow
-    let upperStart = this.upperStart
-    let upperCell = this.upperCell
-    let upperCol = this.upperCol
-    let target = this.target
-    let pivotCell = this.pivotCell
-    let pivotRow = this.pivotRow
-    let pivotCol = this.pivotCol
-    let steps = pivotCell.count
-    var op = 0
-    for k in 0..steps {
-      let pivot = values[pivotCell[k]]
-      if !(Math.abs(pivot) > SMALLEST) { return false }
-      let inverse = 1.0 / pivot
-      let u0 = upperStart[k]
-      let u1 = upperStart[k + 1]
-      let right = rhs[pivotRow[k]]
-      for l in lowerStart[k]..lowerStart[k + 1] {
-        let m = values[lowerCell[l]] * inverse
-        if m != 0.0 {
-          for u in u0..u1 {
-            let t = target[op + u - u0]
-            values[t] = values[t] - m * values[upperCell[u]]
-          }
-          let r = lowerRow[l]
-          rhs[r] = rhs[r] - m * right
-        }
-        op = op + u1 - u0
-      }
-    }
-    var k = steps - 1
-    while k >= 0 {
-      var sum = rhs[pivotRow[k]]
-      for u in upperStart[k]..upperStart[k + 1] { sum = sum - values[upperCell[u]] * out[upperCol[u]] }
-      out[pivotCol[k]] = sum / values[pivotCell[k]]
-      k = k - 1
-    }
-    return true
-  }
-}
 
 // How a charge's rate follows from its values.
 enum Rule {
@@ -374,15 +94,19 @@ class Storage {
 abstract class Device {
   // The name the messages give it.
   var name: string = ""
-  // A branch current of its own, when it needs one.
+  // The variable of its first branch current, when it has one. Known before any part is set up, so another part can read it.
+  var branch: i32 = 0
   open fn branches(): i32 => 0
-  abstract fn setup(e: Engine, branch: i32)
+  // Asks the matrix for its cells.
+  abstract fn setup(e: Engine)
   abstract fn load(e: Engine)
   open fn rest(e: Engine) {}
   open fn accept(e: Engine) {}
   open fn allowed(e: Engine): f64 => NEVER
   // The next moment at which it jumps.
   open fn corner(after: f64): f64 => NEVER
+  // What it adds at a frequency (in radians a second) beside its conductances and capacitances: a source its swing, a line its delay.
+  open fn swing(e: Engine, omega: f64, m: ComplexMatrix) {}
 }
 
 class Engine {
@@ -396,6 +120,8 @@ class Engine {
   var x2: F64Array = F64Array(1)
   var diagonal: I32Array = I32Array(0)
   var size: i32 = 1
+  // The cells that parts write; the matrix adds more of its own.
+  var stamped: i32 = 0
   var t: f64 = 0.0
   var h: f64 = 0.000000001
   var h1: f64 = 0.000000001
@@ -445,14 +171,11 @@ class Engine {
     for n in 1..this.nodes + 1 { this.diagonal[n] = this.matrix.cell(n, n) }
     var branch = this.nodes + 1
     for d in this.devices {
-      d.setup(this, branch)
+      d.branch = branch
       branch = branch + d.branches()
     }
-    // The coils' shared cells are known once every coil has its branch.
-    this.matrix.allocate()
-    this.still = true
-    for d in this.devices { d.load(this) }
-    this.still = false
+    for d in this.devices { d.setup(this) }
+    this.stamped = this.matrix.cellRow.count
     this.matrix.allocate()
   }
 
@@ -535,6 +258,44 @@ class Engine {
     return ok
   }
 
+  // The operating point by switching the supplies on in time, for a circuit in which Newton finds none: the sources rise in a thousandth of a
+  // second, and then the circuit gets the time to come to rest (spike S5, the LM358).
+  fn switchOn(): bool {
+    let largest = this.largestStep
+    let end = 0.02
+    this.zero()
+    this.shunt = 0.0
+    this.t = 0.0
+    this.sources = 0.0
+    this.failed = false
+    for d in this.devices { d.rest(this) }
+    this.begin()
+    this.largestStep = 0.00001
+    var ok = true
+    var tries = 0
+    while ok && this.t < end && tries < 20000 {
+      this.sources = Math.min(1.0, (this.t + this.wantedStep) / 0.001)
+      ok = this.step(end)
+      tries = tries + 1
+    }
+    ok = ok && this.t >= end
+    this.largestStep = largest
+    this.sources = 1.0
+    this.t = 0.0
+    if ok {
+      // From so near, Newton usually finds the exact answer; where the circuit rests without one, this is it.
+      let near = F64Array(this.size)
+      for i in 0..this.size { near[i] = this.x[i] }
+      this.still = true
+      if !this.newton(100) { for i in 0..this.size { this.x[i] = near[i] } }
+      this.load()
+      this.still = false
+      for d in this.devices { d.rest(this) }
+      this.begin()
+    }
+    return ok
+  }
+
   // From here without looking for an operating point: the charges are the ones the parts were given.
   fn begin() {
     for i in 0..this.size {
@@ -586,7 +347,7 @@ class Engine {
         h = (stop - from) * 0.5
       }
       this.h = h
-      this.t = from + h
+      this.t = if lands { this.corner } else { from + h }
       this.slope = this.slopeFor(h)
       let ratio = if this.sinceJump > 1 { h / this.h1 } else { 0.0 }
       for i in 0..this.size { this.x[i] = this.x1[i] + (this.x1[i] - this.x2[i]) * ratio }

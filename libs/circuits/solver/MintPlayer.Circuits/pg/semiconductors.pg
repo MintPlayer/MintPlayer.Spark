@@ -93,6 +93,13 @@ class Diode : Device {
   var critical: f64
   // The breakdown voltage; 0 = none.
   var breakdown: f64
+  // The current at the breakdown voltage (IBV), and how sharply it rises there (NBV times the thermal voltage). 0 = as the junction itself.
+  var breakdownCurrent: f64 = 0.0
+  var breakdownVt: f64 = 0.0
+  // Where the slope halves at large currents (IKF; 0 = nowhere), and the recombination at small ones (ISR, NR).
+  var knee: f64 = 0.0
+  var recombination: f64 = 0.0
+  var recombinationEmission: f64 = 2.0
   var last: f64 = 0.0
   var lastCurrent: f64 = 0.0
   var lastSlope: f64 = 0.0
@@ -114,7 +121,7 @@ class Diode : Device {
     this.critical = criticalVoltage(saturation, emission * THERMAL)
     this.breakdown = breakdown
   }
-  override fn setup(e: Engine, branch: i32) {
+  override fn setup(e: Engine) {
     this.aa = e.matrix.cell(this.a, this.a)
     this.kk = e.matrix.cell(this.k, this.k)
     this.ak = e.matrix.cell(this.a, this.k)
@@ -125,7 +132,9 @@ class Diode : Device {
     let wanted = e.x[this.a] - e.x[this.k]
     var u = 0.0
     if this.breakdown > 0.0 && wanted < 0.0 - this.breakdown + 10.0 * this.vt {
-      u = 0.0 - this.breakdown - limitJunction(0.0 - wanted - this.breakdown, 0.0 - this.last - this.breakdown, this.critical, this.vt)
+      let vt = if this.breakdownVt > 0.0 { this.breakdownVt } else { this.vt }
+      let critical = if this.breakdownCurrent > 0.0 { criticalVoltage(this.breakdownCurrent, vt) } else { this.critical }
+      u = 0.0 - this.breakdown - limitJunction(0.0 - wanted - this.breakdown, 0.0 - this.last - this.breakdown, critical, vt)
     } else {
       u = limitJunction(wanted, this.last, this.critical, this.vt)
     }
@@ -133,12 +142,30 @@ class Diode : Device {
     let before = this.last
     this.last = u
     let x = Math.exp(Math.min(u / this.vt, 80.0))
-    var i = this.saturation * (x - 1.0) + e.gmin * u
-    var g = this.saturation * x / this.vt + e.gmin
+    var i = this.saturation * (x - 1.0)
+    var g = this.saturation * x / this.vt
+    if this.knee > 0.0 && i > 0.0 {
+      let bend = Math.sqrt(this.knee / (this.knee + i))
+      g = g * bend * (1.0 - 0.5 * i / (this.knee + i))
+      i = i * bend
+    }
+    if this.recombination > 0.0 {
+      let vt = this.recombinationEmission * THERMAL
+      let y = Math.exp(Math.min(u / vt, 80.0))
+      // It happens in the depletion layer, which is as wide as the voltage leaves it.
+      let left = 1.0 - u / this.layer.built
+      let wide = Math.pow(left * left + 0.005, 0.5 * this.layer.grading)
+      let bend = 0.0 - this.layer.grading * left / (left * left + 0.005) / this.layer.built
+      i = i + this.recombination * (y - 1.0) * wide
+      g = g + this.recombination * wide * (y / vt + (y - 1.0) * bend)
+    }
+    i = i + e.gmin * u
+    g = g + e.gmin
     if this.breakdown > 0.0 {
-      let back = this.saturation * Math.exp(Math.min((0.0 - u - this.breakdown) / this.vt, 80.0))
+      let vt = if this.breakdownVt > 0.0 { this.breakdownVt } else { this.vt }
+      let back = Math.max(this.breakdownCurrent, this.saturation) * Math.exp(Math.min((0.0 - u - this.breakdown) / vt, 80.0))
       i = i - back
-      g = g + back / this.vt
+      g = g + back / vt
     }
     e.current(this, i, this.lastCurrent + this.lastSlope * (u - before))
     this.lastCurrent = i
@@ -170,6 +197,8 @@ class Bipolar : Device {
   var forward: f64
   var reverse: f64
   var early: f64
+  // The Early voltage the other way round (VAR); 0 = none.
+  var earlyReverse: f64 = 0.0
   var emissionForward: f64 = 1.0
   var emissionReverse: f64 = 1.0
   // Where the gain falls off at large currents (IKF, IKR; 0 = nowhere), and the leaks of both junctions (ISE, NE, ISC, NC).
@@ -210,7 +239,7 @@ class Bipolar : Device {
     this.emitterCharge = Inside(b, em)
     this.collectorCharge = Inside(b, c)
   }
-  override fn setup(e: Engine, branch: i32) {
+  override fn setup(e: Engine) {
     let m = e.matrix
     this.cells.add(m.cell(this.c, this.c))
     this.cells.add(m.cell(this.c, this.b))
@@ -240,8 +269,11 @@ class Bipolar : Device {
     let gf = this.saturation * xf / vtf
     let gr = this.saturation * xr / vtr
     // The charge in the base: 1 at small currents, more with the Early voltage and past the knee.
-    let shape = if this.early > 0.0 { 1.0 / Math.max(0.0001, 1.0 - bc / this.early) } else { 1.0 }
-    let bend = if this.early > 0.0 { shape * shape / this.early } else { 0.0 }
+    let byBc = if this.early > 0.0 { 1.0 / this.early } else { 0.0 }
+    let byBe = if this.earlyReverse > 0.0 { 1.0 / this.earlyReverse } else { 0.0 }
+    let shape = 1.0 / Math.max(0.0001, 1.0 - bc * byBc - be * byBe)
+    let bend = shape * shape * byBc
+    let bendBe = shape * shape * byBe
     var fill = 0.0
     var fillBe = 0.0
     var fillBc = 0.0
@@ -255,7 +287,7 @@ class Bipolar : Device {
     }
     let root = Math.sqrt(Math.max(1.0 + 4.0 * fill, 0.0001))
     let inBase = shape * (1.0 + root) * 0.5
-    let inBaseBe = shape * fillBe / root
+    let inBaseBe = bendBe * (1.0 + root) * 0.5 + shape * fillBe / root
     let inBaseBc = bend * (1.0 + root) * 0.5 + shape * fillBc / root
     var base = f / this.forward + r / this.reverse + e.gmin * be + e.gmin * bc
     var baseBe = gf / this.forward + e.gmin
@@ -359,7 +391,7 @@ class Mosfet : Device {
     this.sourceCharge = Inside(g, s)
     this.drainCharge = Inside(g, d)
   }
-  override fn setup(e: Engine, branch: i32) {
+  override fn setup(e: Engine) {
     this.cells.add(e.matrix.cell(this.d, this.d))
     this.cells.add(e.matrix.cell(this.d, this.g))
     this.cells.add(e.matrix.cell(this.d, this.s))

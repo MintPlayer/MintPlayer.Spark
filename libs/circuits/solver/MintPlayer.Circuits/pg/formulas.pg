@@ -1,0 +1,432 @@
+// Formulas over voltages and currents, with their slopes, and the sources that follow one.
+//
+// A formula is a tree. `now` works out the value from the leaves up and every node keeps its own; `back` then goes down once and adds each
+// reading's share of the slope. A formula is data: whoever writes one can do sums and nothing else.
+
+import "std.collections"
+import { Math } from "std.math"
+import { F64Array } from "./arrays"
+import { Device, Engine, THERMAL } from "./engine"
+
+abstract class Formula {
+  var v: f64 = 0.0
+  // Its value, from the readings `c` at the time `t`.
+  abstract fn now(c: F64Array, t: f64): f64
+  // Adds `k` times its slope to each reading's place in `g`. Asked after `now`.
+  open fn back(g: F64Array, k: f64) {}
+}
+
+class Constant : Formula {
+  constructor(value: f64) {
+    super()
+    this.v = value
+  }
+  override fn now(c: F64Array, t: f64): f64 => this.v
+}
+
+// The time in seconds.
+class Clock : Formula {
+  override fn now(c: F64Array, t: f64): f64 {
+    this.v = t
+    return t
+  }
+}
+
+// One of the source's readings, by its place.
+class Reading : Formula {
+  var at: i32
+  constructor(at: i32) {
+    super()
+    this.at = at
+  }
+  override fn now(c: F64Array, t: f64): f64 {
+    this.v = c[this.at]
+    return this.v
+  }
+  override fn back(g: F64Array, k: f64) { g[this.at] = g[this.at] + k }
+}
+
+enum Fn1 {
+  Negative = 0,
+  Not = 1,
+  Abs = 2,
+  Exp = 3,
+  Log = 4,
+  Log10 = 5,
+  Sqrt = 6,
+  Sin = 7,
+  Cos = 8,
+  Tan = 9,
+  Atan = 10,
+  Tanh = 11,
+  Sign = 12,
+  // 1 above zero.
+  Step = 13,
+  // Itself above zero.
+  Ramp = 14,
+  Whole = 15,
+  Sinh = 16,
+  Cosh = 17,
+  Asin = 18,
+  Acos = 19
+}
+
+class Unary : Formula {
+  var kind: Fn1
+  var a: Formula
+  constructor(kind: Fn1, a: Formula) {
+    super()
+    this.kind = kind
+    this.a = a
+  }
+  override fn now(c: F64Array, t: f64): f64 {
+    let x = this.a.now(c, t)
+    // Outside a function's reach comes the nearest value it has, so that Newton can find its way back.
+    this.v = match this.kind {
+      Fn1.Negative => 0.0 - x
+      Fn1.Not => if x > 0.5 { 0.0 } else { 1.0 }
+      Fn1.Abs => Math.abs(x)
+      Fn1.Exp => Math.exp(Math.min(x, 200.0))
+      Fn1.Log => Math.log(Math.max(x, 1e-300))
+      Fn1.Log10 => Math.log(Math.max(x, 1e-300)) / 2.302585092994046
+      Fn1.Sqrt => Math.sqrt(Math.max(x, 0.0))
+      Fn1.Sin => Math.sin(x)
+      Fn1.Cos => Math.cos(x)
+      Fn1.Tan => Math.tan(x)
+      Fn1.Atan => Math.atan(x)
+      Fn1.Tanh => Math.tanh(x)
+      Fn1.Sign => if x > 0.0 { 1.0 } else if x < 0.0 { -1.0 } else { 0.0 }
+      Fn1.Step => if x > 0.0 { 1.0 } else { 0.0 }
+      Fn1.Ramp => Math.max(x, 0.0)
+      Fn1.Whole => if x < 0.0 { 0.0 - Math.floor(0.0 - x) } else { Math.floor(x) }
+      Fn1.Sinh => (Math.exp(Math.min(x, 200.0)) - Math.exp(Math.min(0.0 - x, 200.0))) * 0.5
+      Fn1.Cosh => (Math.exp(Math.min(x, 200.0)) + Math.exp(Math.min(0.0 - x, 200.0))) * 0.5
+      Fn1.Asin => Math.asin(Math.max(-1.0, Math.min(1.0, x)))
+      Fn1.Acos => Math.acos(Math.max(-1.0, Math.min(1.0, x)))
+    }
+    return this.v
+  }
+  override fn back(g: F64Array, k: f64) {
+    let x = this.a.v
+    let slope = match this.kind {
+      Fn1.Negative => -1.0
+      Fn1.Not => 0.0
+      Fn1.Abs => if x < 0.0 { -1.0 } else { 1.0 }
+      Fn1.Exp => if x > 200.0 { 0.0 } else { this.v }
+      Fn1.Log => if x > 1e-30 { 1.0 / x } else { 0.0 }
+      Fn1.Log10 => if x > 1e-30 { 1.0 / (x * 2.302585092994046) } else { 0.0 }
+      Fn1.Sqrt => if x > 0.0 { 0.5 / this.v } else { 0.0 }
+      Fn1.Sin => Math.cos(x)
+      Fn1.Cos => 0.0 - Math.sin(x)
+      Fn1.Tan => 1.0 + this.v * this.v
+      Fn1.Atan => 1.0 / (1.0 + x * x)
+      Fn1.Tanh => 1.0 - this.v * this.v
+      Fn1.Sign => 0.0
+      Fn1.Step => 0.0
+      Fn1.Ramp => if x > 0.0 { 1.0 } else { 0.0 }
+      Fn1.Whole => 0.0
+      Fn1.Sinh => (Math.exp(Math.min(x, 200.0)) + Math.exp(Math.min(0.0 - x, 200.0))) * 0.5
+      Fn1.Cosh => (Math.exp(Math.min(x, 200.0)) - Math.exp(Math.min(0.0 - x, 200.0))) * 0.5
+      Fn1.Asin => if Math.abs(x) < 1.0 { 1.0 / Math.sqrt(1.0 - x * x) } else { 0.0 }
+      Fn1.Acos => if Math.abs(x) < 1.0 { -1.0 / Math.sqrt(1.0 - x * x) } else { 0.0 }
+    }
+    if slope != 0.0 { this.a.back(g, k * slope) }
+  }
+}
+
+enum Fn2 {
+  Add = 0,
+  Subtract = 1,
+  Multiply = 2,
+  Divide = 3,
+  Less = 4,
+  Greater = 5,
+  LessOrEqual = 6,
+  GreaterOrEqual = 7,
+  Equal = 8,
+  Different = 9,
+  And = 10,
+  Or = 11,
+  Min = 12,
+  Max = 13,
+  Power = 14,
+  // |a| ^ b, and the same with the sign of a.
+  PowerOfSize = 15,
+  PowerWithSign = 16,
+  Atan2 = 17
+}
+
+fn truth(yes: bool): f64 => if yes { 1.0 } else { 0.0 }
+
+// Never exactly zero, so that a division has an answer.
+fn divisor(x: f64): f64 => if Math.abs(x) < 1e-30 { if x < 0.0 { -1e-30 } else { 1e-30 } } else { x }
+
+class Binary : Formula {
+  var kind: Fn2
+  var a: Formula
+  var b: Formula
+  constructor(kind: Fn2, a: Formula, b: Formula) {
+    super()
+    this.kind = kind
+    this.a = a
+    this.b = b
+  }
+  override fn now(c: F64Array, t: f64): f64 {
+    let x = this.a.now(c, t)
+    let y = this.b.now(c, t)
+    this.v = match this.kind {
+      Fn2.Add => x + y
+      Fn2.Subtract => x - y
+      Fn2.Multiply => x * y
+      Fn2.Divide => x / divisor(y)
+      Fn2.Less => truth(x < y)
+      Fn2.Greater => truth(x > y)
+      Fn2.LessOrEqual => truth(x <= y)
+      Fn2.GreaterOrEqual => truth(x >= y)
+      Fn2.Equal => truth(x == y)
+      Fn2.Different => truth(x != y)
+      Fn2.And => truth(x > 0.5 && y > 0.5)
+      Fn2.Or => truth(x > 0.5 || y > 0.5)
+      Fn2.Min => Math.min(x, y)
+      Fn2.Max => Math.max(x, y)
+      Fn2.Power => Math.pow(x, y)
+      Fn2.PowerOfSize => Math.pow(Math.abs(x), y)
+      Fn2.PowerWithSign => if x < 0.0 { 0.0 - Math.pow(0.0 - x, y) } else { Math.pow(x, y) }
+      Fn2.Atan2 => Math.atan2(x, y)
+    }
+    return this.v
+  }
+  override fn back(g: F64Array, k: f64) {
+    let x = this.a.v
+    let y = this.b.v
+    var byA = 0.0
+    var byB = 0.0
+    if this.kind == Fn2.Add {
+      byA = 1.0
+      byB = 1.0
+    } else if this.kind == Fn2.Subtract {
+      byA = 1.0
+      byB = -1.0
+    } else if this.kind == Fn2.Multiply {
+      byA = y
+      byB = x
+    } else if this.kind == Fn2.Divide {
+      let d = divisor(y)
+      byA = 1.0 / d
+      byB = 0.0 - x / d / d
+    } else if this.kind == Fn2.Min {
+      if x <= y { byA = 1.0 } else { byB = 1.0 }
+    } else if this.kind == Fn2.Max {
+      if x >= y { byA = 1.0 } else { byB = 1.0 }
+    } else if this.kind == Fn2.Power {
+      byA = y * Math.pow(x, y - 1.0)
+      if x > 0.0 { byB = this.v * Math.log(x) }
+    } else if this.kind == Fn2.PowerOfSize || this.kind == Fn2.PowerWithSign {
+      let size = Math.abs(x)
+      byA = y * Math.pow(size, y - 1.0)
+      if x < 0.0 && this.kind == Fn2.PowerOfSize { byA = 0.0 - byA }
+      if size > 0.0 { byB = this.v * Math.log(size) }
+    } else if this.kind == Fn2.Atan2 {
+      let r = divisor(x * x + y * y)
+      byA = y / r
+      byB = 0.0 - x / r
+    }
+    // A slope without an end, such as a root's at zero, helps nobody.
+    if byA != 0.0 && Math.abs(byA) < 1e30 { this.a.back(g, k * byA) }
+    if byB != 0.0 && Math.abs(byB) < 1e30 { this.b.back(g, k * byB) }
+  }
+}
+
+// `yes` when the test is above a half, else `no`.
+class Choice : Formula {
+  var test: Formula
+  var yes: Formula
+  var no: Formula
+  var first: bool = false
+  constructor(test: Formula, yes: Formula, no: Formula) {
+    super()
+    this.test = test
+    this.yes = yes
+    this.no = no
+  }
+  override fn now(c: F64Array, t: f64): f64 {
+    this.first = this.test.now(c, t) > 0.5
+    this.v = if this.first { this.yes.now(c, t) } else { this.no.now(c, t) }
+    return this.v
+  }
+  override fn back(g: F64Array, k: f64) { if this.first { this.yes.back(g, k) } else { this.no.back(g, k) } }
+}
+
+// `a`, held between two limits given in either order.
+class Limits : Formula {
+  var a: Formula
+  var low: Formula
+  var high: Formula
+  var free: bool = false
+  constructor(a: Formula, low: Formula, high: Formula) {
+    super()
+    this.a = a
+    this.low = low
+    this.high = high
+  }
+  override fn now(c: F64Array, t: f64): f64 {
+    let x = this.a.now(c, t)
+    let l = this.low.now(c, t)
+    let h = this.high.now(c, t)
+    this.v = Math.max(Math.min(l, h), Math.min(Math.max(l, h), x))
+    this.free = this.v == x
+    return this.v
+  }
+  override fn back(g: F64Array, k: f64) { if this.free { this.a.back(g, k) } }
+}
+
+// Straight lines between points; beyond them the first or the last value.
+class Table : Formula {
+  var a: Formula
+  var xs: List<f64>
+  var ys: List<f64>
+  var slope: f64 = 0.0
+  constructor(a: Formula, xs: List<f64>, ys: List<f64>) {
+    super()
+    this.a = a
+    this.xs = xs
+    this.ys = ys
+  }
+  override fn now(c: F64Array, t: f64): f64 {
+    let x = this.a.now(c, t)
+    let n = this.xs.count
+    this.slope = 0.0
+    if x <= this.xs[0] {
+      this.v = this.ys[0]
+    } else if x >= this.xs[n - 1] {
+      this.v = this.ys[n - 1]
+    } else {
+      var i = 1
+      while this.xs[i] < x { i = i + 1 }
+      this.slope = (this.ys[i] - this.ys[i - 1]) / divisor(this.xs[i] - this.xs[i - 1])
+      this.v = this.ys[i - 1] + this.slope * (x - this.xs[i - 1])
+    }
+    return this.v
+  }
+  override fn back(g: F64Array, k: f64) { if this.slope != 0.0 { this.a.back(g, k * this.slope) } }
+}
+
+// What a formula reads: the voltage of `p` over `n`, or the current through a part that has a branch.
+class Probe {
+  var p: i32
+  var n: i32
+  var part: Device? = null
+  constructor(p: i32, n: i32) {
+    this.p = p
+    this.n = n
+  }
+  static fn current(part: Device): Probe {
+    let probe = Probe(0, 0)
+    probe.part = part
+    return probe
+  }
+}
+
+// No source gives more than this: a formula that runs away while Newton searches must not take the circuit along (spike S5).
+const CEILING: f64 = 10000000000.0
+
+// A voltage (`a` over `b`) or a current (from `a` through it to `b`) that follows a formula.
+class FormulaSource : Device {
+  var a: i32
+  var b: i32
+  var volt: bool
+  var formula: Formula
+  var probes: List<Probe>
+  var now: F64Array = F64Array(0)
+  var slopes: F64Array = F64Array(0)
+  var plus: List<i32> = List<i32>()
+  var minus: List<i32> = List<i32>()
+  var own: List<i32> = List<i32>()
+  var cells: List<i32> = List<i32>()
+  constructor(a: i32, b: i32, volt: bool, formula: Formula, probes: List<Probe>) {
+    super()
+    this.a = a
+    this.b = b
+    this.volt = volt
+    this.formula = formula
+    this.probes = probes
+  }
+  override fn branches(): i32 => if this.volt { 1 } else { 0 }
+  override fn setup(e: Engine) {
+    let m = e.matrix
+    this.now = F64Array(this.probes.count)
+    this.slopes = F64Array(this.probes.count)
+    if this.volt {
+      this.own.add(m.cell(this.a, this.branch))
+      this.own.add(m.cell(this.b, this.branch))
+      this.own.add(m.cell(this.branch, this.a))
+      this.own.add(m.cell(this.branch, this.b))
+    }
+    for probe in this.probes {
+      let part = probe.part
+      let p = if part != null { part.branch } else { probe.p }
+      let n = if part != null { 0 } else { probe.n }
+      this.plus.add(p)
+      this.minus.add(n)
+      if this.volt {
+        this.cells.add(m.cell(this.branch, p))
+        this.cells.add(m.cell(this.branch, n))
+        this.cells.add(0)
+        this.cells.add(0)
+      } else {
+        this.cells.add(m.cell(this.a, p))
+        this.cells.add(m.cell(this.a, n))
+        this.cells.add(m.cell(this.b, p))
+        this.cells.add(m.cell(this.b, n))
+      }
+    }
+  }
+  override fn load(e: Engine) {
+    let count = this.probes.count
+    for i in 0..count {
+      this.now[i] = e.x[this.plus[i]] - e.x[this.minus[i]]
+      this.slopes[i] = 0.0
+    }
+    var value = this.formula.now(this.now, e.t)
+    if Math.abs(value) < CEILING {
+      this.formula.back(this.slopes, 1.0)
+    } else {
+      value = if value > 0.0 { CEILING } else if value < 0.0 { 0.0 - CEILING } else { 0.0 }
+    }
+    let v = e.matrix.values
+    for i in 0..count {
+      let g = this.slopes[i]
+      if g != 0.0 && Math.abs(g) < 1e12 {
+        value = value - g * this.now[i]
+        let c = 4 * i
+        if this.volt {
+          v[this.cells[c]] = v[this.cells[c]] - g
+          v[this.cells[c + 1]] = v[this.cells[c + 1]] + g
+        } else {
+          v[this.cells[c]] = v[this.cells[c]] + g
+          v[this.cells[c + 1]] = v[this.cells[c + 1]] - g
+          v[this.cells[c + 2]] = v[this.cells[c + 2]] - g
+          v[this.cells[c + 3]] = v[this.cells[c + 3]] + g
+        }
+      }
+    }
+    let r = e.matrix.rhs
+    if this.volt {
+      v[this.own[0]] = v[this.own[0]] + 1.0
+      v[this.own[1]] = v[this.own[1]] - 1.0
+      v[this.own[2]] = v[this.own[2]] + 1.0
+      v[this.own[3]] = v[this.own[3]] - 1.0
+      r[this.branch] = r[this.branch] + value
+    } else {
+      r[this.a] = r[this.a] - value
+      r[this.b] = r[this.b] + value
+    }
+  }
+}
+
+// A source of `gain` times one reading: the four controlled sources of SPICE (E, F, G and H).
+fn controlled(a: i32, b: i32, volt: bool, gain: f64, by: Probe): FormulaSource {
+  let probes = List<Probe>()
+  probes.add(by)
+  return FormulaSource(a, b, volt, Binary(Fn2.Multiply, Constant(gain), Reading(0)), probes)
+}
