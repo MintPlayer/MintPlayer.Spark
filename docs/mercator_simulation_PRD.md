@@ -566,9 +566,9 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
   - [x] The value parser (D21) and the SPICE reader; S5.
   - [x] The generic models (D19).
 - [ ] P2, the analogue parts (steps in §8.2):
-  - [ ] `SheetLabel` keeps the power port's style (D22).
-  - [ ] `PcbSimulation` on the component, the library's `PcbComponent`, the packs, and the migration.
-  - [ ] The model in the part's properties, the pin map, and adding a vendor's model.
+  - [x] `SheetLabel` keeps the power port's style (D22).
+  - [x] `PcbSimulation` on the component and on the library's `PcbComponent`. The packs and a migration are not needed (D37).
+  - [ ] The model in the part's properties, the pin map, and adding a vendor's model: written, not tried in a browser yet (§8.2, steps 5 to 7).
 - [ ] Read and note the terms of Analog Devices, Texas Instruments, onsemi, Infineon, STMicroelectronics, Nexperia, Vishay, Microchip and Diodes Incorporated (D35).
 - [ ] Later, with the owner: the requests to the makers whose terms do not allow it.
 - [ ] P3, the simulation: the seven steps of §7, planned in detail when P2 is done.
@@ -627,6 +627,7 @@ Branch `feat/circuit-engine`, from master, in the working copy `C:\Repos\a\MintP
 - **P1's pull request is #966.** Its first run had the circuit tests of both languages green: 74 in C#, 197 in TypeScript.
 - **The registries were set up on 2026-12-31.** The three npm packages were published by hand as `0.0.1`, and each has a trusted publisher; nuget.org's policy has `MintPlayer.Circuits*`. npm wants the
   first publish from CI before 2027-01-02 12:45 UTC, or the three publishers have to be set up again. The steps are in the README of #966, under "Publishing a new package".
+- **Released on 2026-12-31** by the two release lines, from CI: the three npm packages as 1.0.0, the three NuGet packages as 11.0.0. All six were seen on their registries, so the date above is met.
 - **Beside it:** the other six Polyglot projects of the repository are still on 0.12.0. Moving them is a pull request of its own.
 - **The flowchart editor of D34 is released:** `@mintplayer/ng-bootstrap/flowchart` in 22.45.0 (its #187). By its types it has what D34 needs: kinds of our own, marks for the active block and for
   mistakes, view-only, undo, loops, rules for connections, and a document that is plain JSON. It has not been tried in Mercator.
@@ -675,10 +676,18 @@ Steps:
    - LibrePCB's own pin names are not tried yet: only the usual ones are in.
 3. [ ] `PcbSimulation` in the design:
    - [x] The classes (`PcbSimulation`, `PcbModelPin`, `PcbModelText`), the records, and DXF and DWG, with their tests.
-   - [ ] Proposing when a part is placed or first asked for, copying at PLACE and at "Update from library", and a board cut or a split that keeps them.
-4. [ ] The library's component on the server: the entity, the model synchronize, limits, the copy from a pack.
-5. [ ] The Properties window: the model, where it comes from, the datasheet's link, and what it misses.
-6. [ ] The dialog: pick a model, paste or load a maker's text, and confirm the pins on the drawn symbol.
+   - [x] Proposing when a part is placed, copying at PLACE, at ADDUNIT and at "Update from library". An update keeps a model the user chose, unless the library's component has one.
+  - [ ] A board cut and a split keep them: to be seen in a test.
+4. [x] The library's component on the server. **It is one text, not rows:** `PcbComponent.Simulation` holds the model as JSON, on no form and in no list. `PcbSimulationText` refuses anything that is not
+   exactly what the window writes, and a model text over 200,000 signs. Rows would have been four nested types that nobody edits as rows.
+5. [x] The Properties window: the model, where it comes from, the datasheet's link, what it misses and which pins do nothing (`app-pcb-model-facts`). Written; not tried in a browser yet.
+6. [x] The window SIMULATIONMODEL (also in a part's menu and the toolbar). Written; not tried in a browser yet.
+   - It picks what Mercator proposes, nothing, a simple part, one of our 39 models, or a SPICE text that is pasted or opened.
+   - A text is read in the worker. `Library.offers` lists its models, and `problemsOf` (`offers.pg`) tries the one that was picked: what the engine can't run is refused by name.
+   - `fitNodes` (`proposal.pg`) proposes the pins: by the rule, by the names of the nodes read as pins, by equal names, or by the usual order ("1 2 3 4 5" of an op-amp). Ten cases for both languages in
+     `fits.json`. The order counts only for a maker's text, never for our own models.
+   - The rows are per node, as a pin can be on two nodes (the common pin of two diodes) and a node can have two pins (a MOSFET's drain). The pin of the row in use is marked on the symbol.
+   - The choice is for all parts of the component, or for the selected ones only. "Save to library" takes the first along.
 7. [ ] Translations (en, nl, fr), the E2E, the guide's chapter, a check by hand on a desktop and at 390 px. Then push and open the pull request.
 
 ## 9. Out of scope
@@ -717,3 +726,4 @@ Steps:
   wrong resting point settled; its ten hard circuits agreed with ngspice, so they had not shown it. The owner asked for the datasheet's link beside a model's origin (D35).
 - **2026-12-31:** P1 under way (§8.1). Polyglot can now build libraries on each other, so the three packages of D29 need no copies.
   The reader of SPICE models and values is written, and gives 19 of S5's 20 models right. The models package is written too.
+- **2026-12-31, later:** P1 merged and released. P2 has its code (§8.2, steps 1 to 6); what is left is the proof: tests on CI, the E2E, the guide and a check by hand.
