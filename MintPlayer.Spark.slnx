@@ -177,6 +177,11 @@
     <Project Path="libs/music/note-hearing/MintPlayer.NoteHearing/MintPlayer.NoteHearing.csproj" />
     <Project Path="libs/music/note-hearing/MintPlayer.NoteHearing.Training/MintPlayer.NoteHearing.Training.csproj" />
   </Folder>
+  <Folder Name="/libs/circuits/">
+    <Project Path="libs/circuits/solver/MintPlayer.Circuits/MintPlayer.Circuits.csproj" />
+    <Project Path="libs/circuits/spice/MintPlayer.Circuits.Spice/MintPlayer.Circuits.Spice.csproj" />
+    <Project Path="libs/circuits/models/MintPlayer.Circuits.Models/MintPlayer.Circuits.Models.csproj" />
+  </Folder>
   <Folder Name="/libs/node_packages/">
     <Project Path="libs/node_packages/ng-spark/ng-spark.esproj">
       <Platform Project="AnyCPU" />
@@ -265,6 +270,7 @@
     <Project Path="tests/MintPlayer.MP3.Tests/MintPlayer.MP3.Tests.csproj" />
     <Project Path="tests/MintPlayer.GuitarPro.Tests/MintPlayer.GuitarPro.Tests.csproj" />
     <Project Path="tests/MintPlayer.NoteHearing.Tests/MintPlayer.NoteHearing.Tests.csproj" />
+    <Project Path="tests/MintPlayer.Circuits.Tests/MintPlayer.Circuits.Tests.csproj" />
     <Project Path="tests/MintPlayer.Spark.Relational.Tests/MintPlayer.Spark.Relational.Tests.csproj" />
     <Project Path="tests/MintPlayer.Spark.Templates.Tests/MintPlayer.Spark.Templates.Tests.csproj" />
     <Project Path="tests/MintPlayer.Spark.Cli.Tests/MintPlayer.Spark.Cli.Tests.csproj" />

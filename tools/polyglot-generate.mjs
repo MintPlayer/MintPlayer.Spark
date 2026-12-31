@@ -7,6 +7,8 @@
 // and the C# always come from the same compiler. A missing package is restored first.
 //
 // Usage: node tools/polyglot-generate.mjs <folder of the csproj>   (the Nx `generate` targets run it)
+//        node tools/polyglot-generate.mjs <folder of the csproj> --pack   (the Nx `pack` targets: writes ../polyglot, the sources that
+//        another Polyglot project's compiler reads, and that the npm package ships)
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -67,4 +69,12 @@ if (!fs.existsSync(cli)) {
 if (process.platform !== 'win32') {
   fs.chmodSync(cli, 0o755);
 }
-execFileSync(cli, ['build', '--only', 'typescript'], { cwd: folder, stdio: 'inherit' });
+if (process.argv.includes('--pack')) {
+  const out = path.join(folder, '..', 'polyglot');
+  const { version } = JSON.parse(fs.readFileSync(path.join(folder, '..', 'package.json'), 'utf8'));
+  // A module that was renamed must not stay behind.
+  fs.rmSync(out, { recursive: true, force: true });
+  execFileSync(cli, ['pack', '--version', version, '--out', out], { cwd: folder, stdio: 'inherit' });
+} else {
+  execFileSync(cli, ['build', '--only', 'typescript'], { cwd: folder, stdio: 'inherit' });
+}

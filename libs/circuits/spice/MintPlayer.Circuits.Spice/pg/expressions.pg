@@ -1,0 +1,383 @@
+// Formulas in a SPICE text, read into the solver's formulas: PSpice's functions and operators, and the ternary of the others.
+
+import "std.collections"
+import "std.strings"
+import { F64Array } from "@mintplayer/circuit-solver/arrays"
+import { THERMAL } from "@mintplayer/circuit-solver/engine"
+import { Binary, Choice, Clock, Constant, Fn1, Fn2, Formula, Limits, Table, Unary } from "@mintplayer/circuit-solver/formulas"
+import { SpiceError, Trouble } from "./problems"
+import { at, isDigit, isLetter, scanSpice } from "./values"
+
+enum Tok {
+  Number = 0,
+  Name = 1,
+  // v(..) or i(..), whose names may hold any sign.
+  Probe = 2,
+  Sign = 3,
+  End = 4
+}
+
+class Token {
+  var kind: Tok
+  var text: string
+  var value: f64 = 0.0
+  var names: List<string> = List<string>()
+  constructor(kind: Tok, text: string) {
+    this.kind = kind
+    this.text = text
+  }
+}
+
+fn isName(c: i32): bool => isLetter(c) || isDigit(c) || c == 95 || c == 46 || c == 36 || c == 35
+
+// The words of a formula in lower case.
+fn tokensOf(s: string): List<Token> {
+  let out = List<Token>()
+  var i = 0
+  while i < s.len() {
+    let c = at(s, i)
+    if c == 32 || c == 9 {
+      i = i + 1
+    } else if isDigit(c) || (c == 46 && isDigit(at(s, i + 1))) {
+      let number = scanSpice(s, i)
+      if number == null { throw SpiceError(Trouble.Unreadable, s) }
+      let token = Token(Tok.Number, "")
+      token.value = number.value
+      out.add(token)
+      i = number.end
+    } else if isLetter(c) || c == 95 || c == 36 {
+      let start = i
+      while isName(at(s, i)) { i = i + 1 }
+      let name = s.substring(start, i)
+      var brackets = i
+      while at(s, brackets) == 32 { brackets = brackets + 1 }
+      if (name == "v" || name == "i") && at(s, brackets) == 40 {
+        let close = s.indexOf(")", brackets)
+        if close < 0 { throw SpiceError(Trouble.Unreadable, s) }
+        let token = Token(Tok.Probe, name)
+        for piece in s.substring(brackets + 1, close).split(",") { token.names.add(piece.trimAscii()) }
+        out.add(token)
+        i = close + 1
+      } else {
+        out.add(Token(Tok.Name, name))
+      }
+    } else {
+      let two = if i + 2 <= s.len() { s.substring(i, i + 2) } else { "" }
+      if two == "**" || two == "&&" || two == "||" || two == "==" || two == "!=" || two == "<>" || two == "<=" || two == ">=" {
+        out.add(Token(Tok.Sign, two))
+        i = i + 2
+      } else {
+        if !"+-*/^<>&|~!?:(),{}".contains(s.charAt(i)) { throw SpiceError(Trouble.Unreadable, s) }
+        out.add(Token(Tok.Sign, s.charAt(i)))
+        i = i + 1
+      }
+    }
+  }
+  return out
+}
+
+// A function that the text itself defines (.func).
+class Function {
+  var args: List<string>
+  var body: List<Token>
+  constructor(args: List<string>, body: List<Token>) {
+    this.args = args
+    this.body = body
+  }
+}
+
+// What the names in a formula mean, where it stands.
+abstract class Names {
+  // How many more nodes formulas may have: a text of a few lines can call for millions.
+  var budget: i32 = 200000
+  abstract fn parameter(name: string): f64?
+  abstract fn routine(name: string): Function?
+  // A voltage (`kind` "v", one or two nodes) or a current ("i", a part).
+  abstract fn probe(kind: string, names: List<string>): Formula
+}
+
+// The words that a function's argument stands for, and where those have their meaning.
+class Bound {
+  var tokens: List<Token>
+  var inside: Bindings?
+  constructor(tokens: List<Token>, inside: Bindings?) {
+    this.tokens = tokens
+    this.inside = inside
+  }
+}
+class Bindings {
+  var of: Map<string, Bound> = Map<string, Bound>()
+}
+
+const DEEPEST: i32 = 200
+
+fn unaryOf(name: string): Fn1? => match name {
+  "abs" => Fn1.Abs
+  "exp" => Fn1.Exp
+  "log" => Fn1.Log
+  "ln" => Fn1.Log
+  "log10" => Fn1.Log10
+  "sqrt" => Fn1.Sqrt
+  "sin" => Fn1.Sin
+  "cos" => Fn1.Cos
+  "tan" => Fn1.Tan
+  "atan" => Fn1.Atan
+  "arctan" => Fn1.Atan
+  "tanh" => Fn1.Tanh
+  "sinh" => Fn1.Sinh
+  "cosh" => Fn1.Cosh
+  "asin" => Fn1.Asin
+  "arcsin" => Fn1.Asin
+  "acos" => Fn1.Acos
+  "arccos" => Fn1.Acos
+  "sgn" => Fn1.Sign
+  "stp" => Fn1.Step
+  "u" => Fn1.Step
+  "uramp" => Fn1.Ramp
+  "int" => Fn1.Whole
+  "inv" => Fn1.Not
+  _ => null
+}
+
+fn binaryOf(name: string): Fn2? => match name {
+  "min" => Fn2.Min
+  "max" => Fn2.Max
+  "pow" => Fn2.Power
+  "pwr" => Fn2.PowerOfSize
+  "pwrs" => Fn2.PowerWithSign
+  "atan2" => Fn2.Atan2
+  "arctan2" => Fn2.Atan2
+  _ => null
+}
+
+class FormulaReader {
+  var tokens: List<Token>
+  var names: Names
+  var bindings: Bindings?
+  var depth: i32
+  var at: i32 = 0
+  constructor(tokens: List<Token>, names: Names, bindings: Bindings?, depth: i32) {
+    this.tokens = tokens
+    this.names = names
+    this.bindings = bindings
+    this.depth = depth
+  }
+
+  fn whole(): Formula {
+    let out = this.choice()
+    if this.at < this.tokens.count { throw this.wrong() }
+    return out
+  }
+  fn wrong(): SpiceError => SpiceError(Trouble.Unreadable, if this.at < this.tokens.count { this.tokens[this.at].text } else { "" })
+
+  fn sees(sign: string): bool => this.at < this.tokens.count && this.tokens[this.at].kind == Tok.Sign && this.tokens[this.at].text == sign
+  fn takes(sign: string): bool {
+    if !this.sees(sign) { return false }
+    this.at = this.at + 1
+    return true
+  }
+  fn need(sign: string) { if !this.takes(sign) { throw this.wrong() } }
+  fn deeper() {
+    this.depth = this.depth + 1
+    if this.depth > DEEPEST { throw SpiceError(Trouble.TooLarge, "") }
+  }
+
+  // What is known beforehand is worked out now.
+  fn one(kind: Fn1, a: Formula): Formula => this.kept(Unary(kind, a), a.steady())
+  fn two(kind: Fn2, a: Formula, b: Formula): Formula => this.kept(Binary(kind, a, b), a.steady() && b.steady())
+  fn kept(f: Formula, steady: bool): Formula {
+    this.names.budget = this.names.budget - 1
+    if this.names.budget < 0 { throw SpiceError(Trouble.TooLarge, "") }
+    return if steady { Constant(f.now(F64Array(0), 0.0)) } else { f }
+  }
+
+  fn choice(): Formula {
+    this.deeper()
+    let test = this.either()
+    var out = test
+    if this.takes("?") {
+      let yes = this.choice()
+      this.need(":")
+      let no = this.choice()
+      out = this.kept(Choice(test, yes, no), test.steady() && yes.steady() && no.steady())
+    }
+    this.depth = this.depth - 1
+    return out
+  }
+  fn either(): Formula {
+    var a = this.both()
+    while this.takes("||") || this.takes("|") { a = this.two(Fn2.Or, a, this.both()) }
+    return a
+  }
+  fn both(): Formula {
+    var a = this.comparison()
+    while this.takes("&&") || this.takes("&") { a = this.two(Fn2.And, a, this.comparison()) }
+    return a
+  }
+  fn comparison(): Formula {
+    var a = this.sum()
+    while true {
+      if this.takes("<=") { a = this.two(Fn2.LessOrEqual, a, this.sum()) }
+      else if this.takes(">=") { a = this.two(Fn2.GreaterOrEqual, a, this.sum()) }
+      else if this.takes("==") { a = this.two(Fn2.Equal, a, this.sum()) }
+      else if this.takes("!=") || this.takes("<>") { a = this.two(Fn2.Different, a, this.sum()) }
+      else if this.takes("<") { a = this.two(Fn2.Less, a, this.sum()) }
+      else if this.takes(">") { a = this.two(Fn2.Greater, a, this.sum()) }
+      else { return a }
+    }
+  }
+  fn sum(): Formula {
+    var a = this.product()
+    while true {
+      if this.takes("+") { a = this.two(Fn2.Add, a, this.product()) }
+      else if this.takes("-") { a = this.two(Fn2.Subtract, a, this.product()) }
+      else { return a }
+    }
+  }
+  fn product(): Formula {
+    var a = this.signed()
+    while true {
+      if this.takes("*") { a = this.two(Fn2.Multiply, a, this.signed()) }
+      else if this.takes("/") { a = this.two(Fn2.Divide, a, this.signed()) }
+      else { return a }
+    }
+  }
+  fn signed(): Formula {
+    this.deeper()
+    var out: Formula? = null
+    if this.takes("-") { out = this.one(Fn1.Negative, this.signed()) }
+    else if this.takes("+") { out = this.signed() }
+    else if this.takes("~") || this.takes("!") { out = this.one(Fn1.Not, this.signed()) }
+    else {
+      let a = this.atom()
+      out = if this.takes("**") || this.takes("^") { this.two(Fn2.Power, a, this.signed()) } else { a }
+    }
+    this.depth = this.depth - 1
+    return out!
+  }
+
+  fn atom(): Formula {
+    if this.takes("(") {
+      let a = this.choice()
+      this.need(")")
+      return a
+    }
+    if this.takes("{") {
+      let a = this.choice()
+      this.need("}")
+      return a
+    }
+    if this.at >= this.tokens.count { throw this.wrong() }
+    let token = this.tokens[this.at]
+    if token.kind == Tok.Sign { throw this.wrong() }
+    this.at = this.at + 1
+    if token.kind == Tok.Number { return Constant(token.value) }
+    if token.kind == Tok.Probe { return this.probe(token) }
+    if this.sees("(") { return this.call(token.text) }
+    let bound = this.bound(token.text)
+    if bound != null { return FormulaReader(bound.tokens, this.names, bound.inside, this.depth + 1).nested() }
+    if token.text == "time" { return Clock() }
+    let value = this.names.parameter(token.text)
+    if value != null { return Constant(value!) }
+    if token.text == "pi" { return Constant(3.141592653589793) }
+    if token.text == "temp" { return Constant(27.0) }
+    if token.text == "vt" { return Constant(THERMAL) }
+    throw SpiceError(Trouble.MissingParameter, token.text)
+  }
+  fn nested(): Formula {
+    if this.depth > DEEPEST { throw SpiceError(Trouble.TooLarge, "") }
+    return this.whole()
+  }
+  fn bound(name: string): Bound? {
+    let bindings = this.bindings
+    return if bindings == null { null } else { bindings.of.get(name) }
+  }
+
+  // The nodes of a probe may be arguments of the function it stands in.
+  fn probe(token: Token): Formula {
+    let names = List<string>()
+    for name in token.names {
+      let bound = this.bound(name)
+      names.add(if bound != null && bound.tokens.count == 1 { bound.tokens[0].text } else { name })
+    }
+    return this.names.probe(token.text, names)
+  }
+
+  // The words of each argument, up to the closing bracket.
+  fn arguments(): List<List<Token>> {
+    let out = List<List<Token>>()
+    this.need("(")
+    var words = List<Token>()
+    var brackets = 0
+    while true {
+      if this.at >= this.tokens.count { throw this.wrong() }
+      let token = this.tokens[this.at]
+      if token.kind == Tok.Sign && brackets == 0 && (token.text == ")" || token.text == ",") {
+        if token.text == "," || words.count > 0 { out.add(words) }
+        words = List<Token>()
+        this.at = this.at + 1
+        if token.text == ")" { return out }
+      } else {
+        if token.kind == Tok.Sign && (token.text == "(" || token.text == "{") { brackets = brackets + 1 }
+        if token.kind == Tok.Sign && (token.text == ")" || token.text == "}") { brackets = brackets - 1 }
+        words.add(token)
+        this.at = this.at + 1
+      }
+    }
+  }
+
+  fn call(name: string): Formula {
+    let words = this.arguments()
+    let own = this.names.routine(name)
+    if own != null {
+      if own.args.count != words.count { throw SpiceError(Trouble.Incomplete, name) }
+      let bindings = Bindings()
+      for i in 0..words.count { bindings.of.set(own.args[i], Bound(words[i], this.bindings)) }
+      return FormulaReader(own.body, this.names, bindings, this.depth + 1).nested()
+    }
+    let args = List<Formula>()
+    for w in words { args.add(FormulaReader(w, this.names, this.bindings, this.depth + 1).nested()) }
+    let n = args.count
+    let single = unaryOf(name)
+    if single != null && n == 1 { return this.one(single!, args[0]) }
+    let double = binaryOf(name)
+    if double != null && n == 2 { return this.two(double!, args[0], args[1]) }
+    if double != null && n > 2 && (name == "min" || name == "max") {
+      var a = args[0]
+      for i in 1..n { a = this.two(double!, a, args[i]) }
+      return a
+    }
+    if name == "buf" && n == 1 { return this.two(Fn2.Greater, args[0], Constant(0.5)) }
+    if name == "if" && n == 3 {
+      return this.kept(Choice(args[0], args[1], args[2]), args[0].steady() && args[1].steady() && args[2].steady())
+    }
+    if name == "limit" && n == 3 {
+      return this.kept(Limits(args[0], args[1], args[2]), args[0].steady() && args[1].steady() && args[2].steady())
+    }
+    if (name == "table" || name == "tbl") && n >= 3 && n % 2 == 1 {
+      let points = List<f64>()
+      for i in 1..n {
+        if !args[i].steady() { throw SpiceError(Trouble.Unreadable, name) }
+        points.add(args[i].now(F64Array(0), 0.0))
+      }
+      return this.kept(tableOf(args[0], points), args[0].steady())
+    }
+    throw SpiceError(if single != null || double != null || name == "if" || name == "limit" || name == "table" { Trouble.Incomplete } else { Trouble.MissingFunction }, name)
+  }
+}
+
+// A table from x, y, x, y ..
+fn tableOf(a: Formula, points: List<f64>): Formula {
+  let xs = List<f64>()
+  let ys = List<f64>()
+  var i = 0
+  while i + 1 < points.count {
+    xs.add(points[i])
+    ys.add(points[i + 1])
+    i = i + 2
+  }
+  if xs.count == 0 { throw SpiceError(Trouble.Incomplete, "table") }
+  return Table(a, xs, ys)
+}
+
+fn readFormula(text: string, names: Names): Formula => FormulaReader(tokensOf(text), names, null, 0).whole()

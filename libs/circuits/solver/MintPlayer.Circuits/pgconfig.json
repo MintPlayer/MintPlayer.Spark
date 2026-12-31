@@ -1,0 +1,31 @@
+{
+  "targets": [
+    "csharp",
+    "typescript"
+  ],
+  "sourceRoot": "pg",
+  "library": {
+    "name": "@mintplayer/circuit-solver",
+    "packages": {
+      "csharp": "MintPlayer.Circuits",
+      "typescript": "@mintplayer/circuit-solver"
+    }
+  },
+  "targetOptions": {
+    "csharp": {
+      "namespace": "MintPlayer.Circuits",
+      "access": "public"
+    },
+    "typescript": {
+      "importExtension": "js"
+    }
+  },
+  "include": [
+    {
+      "pattern": "pg/**/*.pg",
+      "target": "typescript",
+      "output": "../src/generated/%(RecursiveDir)%(Filename)",
+      "owned": true
+    }
+  ]
+}

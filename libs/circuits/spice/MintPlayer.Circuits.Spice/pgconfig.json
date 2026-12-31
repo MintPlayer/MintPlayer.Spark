@@ -1,0 +1,34 @@
+{
+  "targets": [
+    "csharp",
+    "typescript"
+  ],
+  "sourceRoot": "pg",
+  "library": {
+    "name": "@mintplayer/circuit-spice",
+    "packages": {
+      "csharp": "MintPlayer.Circuits.Spice",
+      "typescript": "@mintplayer/circuit-spice"
+    }
+  },
+  "targetOptions": {
+    "csharp": {
+      "namespace": "MintPlayer.Circuits.Spice",
+      "access": "public"
+    },
+    "typescript": {
+      "importExtension": "js"
+    }
+  },
+  "include": [
+    {
+      "pattern": "pg/**/*.pg",
+      "target": "typescript",
+      "output": "../src/generated/%(RecursiveDir)%(Filename)",
+      "owned": true
+    }
+  ],
+  "libraries": [
+    "../../solver"
+  ]
+}
