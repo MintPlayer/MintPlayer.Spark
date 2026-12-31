@@ -136,15 +136,20 @@ export function simulationOfItem(item: PersistentObject): SimulationSource | und
 }
 
 /** The attribute with a model in it, as the server checks it (PcbSimulationText); null when the component has that model already. */
-export function simulationAttribute(item: PersistentObject, { kind, part, settings, pins, text }: SimulationSource): PersistentObjectAttribute | null {
+export function simulationAttribute(item: PersistentObject, source: SimulationSource): PersistentObjectAttribute | null {
   const loaded = item.attributes.find((attribute) => attribute.name === SIMULATION);
   if (loaded === undefined) throw new Error('The component has no Simulation attribute.');
-  const value = JSON.stringify({
+  const value = simulationValue(source);
+  return loaded.value === value ? null : { ...loaded, value, isValueChanged: true };
+}
+
+/** A model as the component's Simulation attribute holds it. */
+export function simulationValue({ kind, part, settings, pins, text }: SimulationSource): string {
+  return JSON.stringify({
     kind,
     part,
     settings: settings.map(({ name, value: set }) => ({ name, value: set })),
     pins: pins.map(({ unit, node, gate, pin }) => ({ unit, node, gate, number: pin })),
     text: text ? { name: text.name, entry: text.entry, text: text.text } : null,
   });
-  return loaded.value === value ? null : { ...loaded, value, isValueChanged: true };
 }

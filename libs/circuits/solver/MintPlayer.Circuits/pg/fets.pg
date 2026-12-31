@@ -6,7 +6,7 @@
 import "std.collections"
 import { Math } from "std.math"
 import { F64Array } from "./arrays"
-import { Device, Engine, GMIN, NEVER, Storage, THERMAL } from "./engine"
+import { Device, Engine, GMIN, NEVER, Paths, Storage, THERMAL } from "./engine"
 import { criticalVoltage, Depletion, limitJunction } from "./semiconductors"
 
 // A voltage that such a part looks at: `p` over `n`, turned for the other polarity.
@@ -172,6 +172,9 @@ class Jfet : Nonlinear {
     this.path(g, d)
     this.path(d, s)
   }
+  override fn conduct(paths: Paths) {
+    for i in 0..this.from.count { paths.join(this.from[i], this.to[i]) }
+  }
   override fn work(u: F64Array, i: F64Array, q: F64Array) {
     let ds = u[0] - u[1]
     let x = Math.abs(ds)
@@ -258,6 +261,8 @@ class BodyMosfet : Nonlinear {
     this.path(g, d)
     this.path(g, b)
   }
+  // From the drain to the source alone: the others are charges.
+  override fn conduct(paths: Paths) { paths.join(this.from[0], this.to[0]) }
   override fn work(u: F64Array, i: F64Array, q: F64Array) {
     let gs = u[0]
     let ds = u[1]

@@ -9,7 +9,7 @@ import { DrawingUploadService, type PartModel } from '../import/drawing-upload.s
 import { rowValue } from '../library/library-nodes';
 import { BASICS_SOURCE, type BasicDrawing, type BasicsData } from './basics';
 import { awaitModel } from './pcb-model-fetch';
-import { packagesOf, rowTypeResolver } from './pcb-component-rows';
+import { packagesOf, rowTypeResolver, simulationValue } from './pcb-component-rows';
 import { partId, partKey } from './pcb-parts';
 import {
   componentValues,
@@ -46,6 +46,14 @@ export interface CopyOutcome {
   readonly href?: string;
   /** Set when the copy was made without a 3D model the library names, because the mirror could not get it: the page shows it (#876). */
   readonly notice?: string;
+}
+
+/** An imported KiCad symbol with `Sim.*` fields: its component, and the symbols of its file. */
+interface SimulatedSymbol {
+  readonly library: string;
+  readonly component: PackComponent;
+  readonly fields: readonly { readonly name: string; readonly value: string }[];
+  readonly symbols: readonly PackSymbol[];
 }
 
 /** What an import of KiCad files made, and what it could not read. */
@@ -556,12 +564,19 @@ export class PcbPartsLibraryService {
    * or not), read by L3, EAGLE's libraries (`.lbr`, I3: their symbols and packages) and EasyEDA Standard's symbol and footprint files
    * (`.json`, I4) become the user's own parts, under their library's name. What the files hold that a part cannot keep is named; an
    * EasyEDA design is sent to "Import a design…".
+   *
+   * A KiCad symbol whose `Sim.*` fields give a simulation model (simulation PRD D17) also becomes a component that has it, with the
+   * footprint it names when that was imported too. A model file (`.lib`, `.sub`, `.cir`) picked with the symbols gives the text of
+   * the models that name it.
    */
   async importParts(files: readonly File[]): Promise<ImportOutcome> {
     const { easyedaKind, readEagleLibrary, readEasyedaPart, readKicadFootprint, readKicadSymbols } = await import('@mintplayer/mercator-pcb');
     const symbols: { library: string; symbol: PackSymbol }[] = [];
     const footprints: { library: string | null; footprint: PackFootprint }[] = [];
     const skipped: string[] = [];
+    const simulated: SimulatedSymbol[] = [];
+    const modelFiles: { name: string; text: string }[] = [];
+    const withSymbols = files.some((file) => file.name.toLowerCase().endsWith('.kicad_sym'));
     for (const file of files) {
       const name = file.name.toLowerCase();
       const text = await file.text();
@@ -570,6 +585,12 @@ export class PcbPartsLibraryService {
         const read = readKicadSymbols(text, library);
         symbols.push(...read.library.symbols.map((symbol) => ({ library, symbol })));
         skipped.push(...read.skipped.map((skip) => `${skip.library}:${skip.name}: ${skip.reason}`));
+        for (const { name: of, fields } of read.simulations) {
+          const component = read.library.components.find((one) => one.name === of);
+          if (component !== undefined) simulated.push({ library, component, fields, symbols: read.library.symbols });
+        }
+      } else if (withSymbols && /\.(lib|sub|cir)$/.test(name)) {
+        modelFiles.push({ name: file.name, text });
       } else if (name.endsWith('.kicad_mod')) {
         // A footprint's library is its `.pretty` folder, when the files were picked with it.
         const folder = (file.webkitRelativePath ?? '').split('/').slice(-2, -1)[0] ?? '';
@@ -600,13 +621,24 @@ export class PcbPartsLibraryService {
     if (symbols.length + footprints.length === 0) return { made: 0, kind: null, libraries: [], skipped };
     await this.ensureRoom({ symbols: symbols.length, footprints: footprints.length, components: 0 });
     const made: string[] = [];
+    // The drawing made of each symbol and footprint, by `library:name`, for the components that name them.
+    const ids = new Map<string, string>();
     try {
-      for (const { library, symbol } of symbols) made.push((await this.uploads.makePcbPart(symbol.name, { kind: 'PcbSymbol', symbol }, {}, { library })).key);
-      for (const { library, footprint } of footprints) made.push((await this.uploads.makePcbPart(footprint.name, { kind: 'PcbFootprint', footprint }, {}, { library })).key);
+      for (const { library, symbol } of symbols) {
+        const { key } = await this.uploads.makePcbPart(symbol.name, { kind: 'PcbSymbol', symbol }, {}, { library });
+        made.push(key);
+        ids.set(`${library}:${symbol.name}`, partId(key));
+      }
+      for (const { library, footprint } of footprints) {
+        const { key } = await this.uploads.makePcbPart(footprint.name, { kind: 'PcbFootprint', footprint }, {}, { library });
+        made.push(key);
+        ids.set(`${library ?? ''}:${footprint.name}`, partId(key));
+      }
     } catch (error) {
       for (const key of made) await this.uploads.discard(key);
       throw error;
     }
+    await this.importSimulated(simulated, modelFiles, ids, skipped);
     const shown = symbols.length > 0 ? symbols : footprints;
     return {
       made: made.length,
@@ -614,6 +646,47 @@ export class PcbPartsLibraryService {
       libraries: [...new Set(shown.map((part) => part.library ?? ''))],
       skipped,
     };
+  }
+
+  /**
+   * A component for each imported symbol whose `Sim.*` fields give a model, which the component then has. The parts are made by now,
+   * so a component that cannot be made is named in `skipped` and fails nothing; so is a model file that no symbol took.
+   */
+  private async importSimulated(
+    simulated: readonly SimulatedSymbol[],
+    modelFiles: readonly { name: string; text: string }[],
+    ids: ReadonlyMap<string, string>,
+    skipped: string[],
+  ): Promise<void> {
+    const used = new Set<string>();
+    if (simulated.length > 0) {
+      const { kicadSimulation } = await import('@mintplayer/mercator-snap');
+      for (const { library, component, fields, symbols } of simulated) {
+        const gates = component.gates.map((gate) => ({ name: gate.name, pins: symbols.find((symbol) => `${library}:${symbol.name}` === gate.symbol)?.pins ?? [] }));
+        const found = kicadSimulation({ ...component, gates }, fields, modelFiles);
+        if (found === null) continue;
+        if (found.file !== null) used.add(found.file);
+        // The footprint the symbol names, when it came too: from a `.pretty` folder by library and name, else by name.
+        const own = new Map(ids);
+        const footprints = component.footprints.filter(({ footprint }) => {
+          const id = ids.get(footprint) ?? ids.get(`:${splitRef(footprint)?.name ?? footprint}`);
+          if (id !== undefined) own.set(footprint, id);
+          return id !== undefined;
+        });
+        const parameters = component.parameters.filter(({ name }) => !name.startsWith('Sim.'));
+        try {
+          const types = await this.spark.getEntityTypes();
+          const type = types.find((candidate) => candidate.name === 'PcbComponent');
+          if (type === undefined) throw new Error('The model has no PcbComponent.');
+          const values = componentValues({ ...component, footprints, parameters } as PackComponent, library, '', own);
+          const po = dictToNestedPo({ ...values, Upstream: null, Simulation: simulationValue(found.source) }, type, rowTypeResolver(type, types));
+          if ((await this.spark.create(type.id, po)) === null) throw new Error(this.lang.t('app.pcbNewCancelled'));
+        } catch (error) {
+          skipped.push(`${library}:${component.name}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+    }
+    for (const { name } of modelFiles) if (!used.has(name)) skipped.push(fillText(this.lang.t('app.pcbPartsNotKicad'), name));
   }
 
   /** Refuses what does not fit the quota, before anything is made (D24). */

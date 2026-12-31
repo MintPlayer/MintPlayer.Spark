@@ -117,6 +117,21 @@ public class SpiceTests
     }
 
     [Fact]
+    public void Two_texts_with_the_same_names_give_each_part_its_own_model()
+    {
+        static Library Load(string ohm) => Library.read($".param size={ohm}\n.subckt load a b\nx1 a b inner\n.ends\n.subckt inner a b\nr1 a b {{size}}\n.ends");
+        var (first, second) = (Load("1k"), Load("3k"));
+        var circuit = new Circuit(new Library());
+        circuit.elements("v1 top 0 4");
+        var (top, middle) = (circuit.node("top"), circuit.node("middle"));
+        OffersModule.placeOffer(circuit, "U1", first, first.offers[0], [top, middle]);
+        OffersModule.placeOffer(circuit, "U2", second, second.offers[0], [middle, 0]);
+        circuit.finish().operatingPoint().Should().BeTrue();
+        circuit.problems.Should().BeEmpty();
+        Near(circuit.voltage("middle"), 3, 1e-6, "middle");
+    }
+
+    [Fact]
     public void Texts_that_grow_without_end_stop_at_a_limit()
     {
         var functions = string.Join('\n', Enumerable.Range(0, 40).Select(i => $".func f{i + 1}(x) {{f{i}(x)+f{i}(x)}}"));

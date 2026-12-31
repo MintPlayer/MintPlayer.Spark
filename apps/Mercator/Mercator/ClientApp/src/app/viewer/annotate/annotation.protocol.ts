@@ -87,7 +87,9 @@ export type PcbAdvancedAsk =
   /** Simulation PRD D16: the simulation model of the selected parts, and those they could get. */
   | { readonly q: 'simulation'; readonly handles: readonly string[] }
   /** D20: what a SPICE text has for a component (`PcbComponent.id`); `entry` is the model in it, empty for the first. */
-  | { readonly q: 'simulationText'; readonly component: number; readonly text: string; readonly entry: string };
+  | { readonly q: 'simulationText'; readonly component: number; readonly text: string; readonly entry: string }
+  /** The whole circuit, for a run (simulation PRD §8.3). */
+  | { readonly q: 'circuit' };
 
 /** What Properties says of a part's simulation model (D35). */
 export type PcbPartModel = ModelFacts;
@@ -114,7 +116,7 @@ export interface PcbSimulationFacts {
 
 /** A shape of a design: a part's gate or footprint, a wire, or a board connection symbol, and whether that one parts the circuit. */
 export interface PcbPickFacts {
-  readonly pick: 'part' | 'connector' | 'wire' | 'symbol';
+  readonly pick: 'part' | 'connector' | 'wire' | 'symbol' | 'instrument';
   readonly open: boolean;
 }
 
@@ -299,10 +301,12 @@ export type PcbAdvancedAnswer =
   | PcbFootprintFacts
   | PcbSimulationFacts
   | ModelTextFacts
+  | SimulationInput
   | PlaceChoice
   | { readonly owner: string }
   | null;
 import type { ReplacedFont } from '@mintplayer/mercator-text';
+import type { SimulationInput } from '../simulation/simulation-input';
 
 // What the page and the worker say to each other about blocks, attributes, text styles and fonts (annotation PRD M2, M3, M6).
 // The changes themselves travel as `modify` requests (`kind: 'block' | 'attribute' | 'textStyle'`); this is the rest: the questions

@@ -3,7 +3,7 @@
 
 import "std.collections"
 import { Math } from "std.math"
-import { Device, Engine, NEVER, Start } from "./engine"
+import { Device, Engine, NEVER, Paths, Start } from "./engine"
 
 enum GateKind {
   Buffer = 0,
@@ -14,7 +14,23 @@ enum GateKind {
   Nor = 5,
   Xor = 6,
   // Inputs: data, clock, and a reset that works when it is low. Takes the data when the clock rises.
-  FlipFlop = 7
+  FlipFlop = 7,
+  Xnor = 8,
+  // Inputs of the next two end with a set and a clear that work when high; with both, both outputs are high.
+  // data, clock, set, clear
+  DFlipFlop = 9,
+  // j, k, clock, set, clear
+  JkFlipFlop = 10,
+  // set, reset; both outputs are low while both are high.
+  SrLatch = 11,
+  // clock, clear, hold: counts rising edges up to `modulo`. The output is the bit `tap` of the count.
+  Counter = 12,
+  // As the counter: high while the count is `tap`.
+  OneOf = 13,
+  // As the counter: high in the first half of its counts, as a carry is.
+  Carry = 14,
+  // data, data, clock, clear: eight bits, of which the output is bit `tap`. What goes in is high when both data inputs are.
+  Shift = 15
 }
 
 // A digital signal, and what listens to it.
@@ -36,6 +52,12 @@ class Gate {
   var clock: bool = false
   // The value on its way to the output.
   var coming: bool = false
+  // What a gate remembers, and which part of it its output is: each output of a flip-flop or a counter is a gate of its own with the same inputs.
+  var state: i32 = 0
+  var tap: i32 = 0
+  var modulo: i32 = 16
+  // The output is the opposite: the Q with a bar over it.
+  var turned: bool = false
   constructor(kind: GateKind, inputs: List<Signal>, out: Signal, delay: f64) {
     this.kind = kind
     this.inputs = inputs
@@ -55,6 +77,7 @@ class Gate {
       if !this.inputs[2].high { return false }
       return if rises { a } else { this.coming }
     }
+    if this.remembers() { return this.recall() }
     var all = true
     var any = false
     var odd = false
@@ -67,7 +90,74 @@ class Gate {
     if this.kind == GateKind.Nand { return !all }
     if this.kind == GateKind.Or { return any }
     if this.kind == GateKind.Nor { return !any }
+    if this.kind == GateKind.Xnor { return !odd }
     return odd
+  }
+  fn remembers(): bool => this.kind == GateKind.DFlipFlop || this.kind == GateKind.JkFlipFlop || this.kind == GateKind.SrLatch || this.kind == GateKind.Counter
+    || this.kind == GateKind.OneOf || this.kind == GateKind.Carry || this.kind == GateKind.Shift
+  // Which input is the clock, or -1.
+  fn clockInput(): i32 => match this.kind {
+    GateKind.DFlipFlop => 1
+    GateKind.JkFlipFlop => 2
+    GateKind.Counter => 0
+    GateKind.OneOf => 0
+    GateKind.Carry => 0
+    GateKind.Shift => 2
+    _ => -1
+  }
+  fn recall(): bool {
+    var rises = false
+    let at = this.clockInput()
+    if at >= 0 {
+      let clock = this.inputs[at].high
+      rises = clock && !this.clock
+      this.clock = clock
+    }
+    if this.kind == GateKind.SrLatch {
+      let set = this.inputs[0].high
+      let reset = this.inputs[1].high
+      if set && reset {
+        this.state = 0
+        return false
+      }
+      if set { this.state = 1 }
+      if reset { this.state = 0 }
+      return (this.state == 1) != this.turned
+    }
+    if this.kind == GateKind.DFlipFlop || this.kind == GateKind.JkFlipFlop {
+      let set = this.inputs[this.inputs.count - 2].high
+      let clear = this.inputs[this.inputs.count - 1].high
+      if set && clear {
+        this.state = 0
+        return true
+      }
+      if set {
+        this.state = 1
+      } else if clear {
+        this.state = 0
+      } else if rises && this.kind == GateKind.DFlipFlop {
+        this.state = if this.inputs[0].high { 1 } else { 0 }
+      } else if rises {
+        let j = this.inputs[0].high
+        let k = this.inputs[1].high
+        if j && k { this.state = 1 - this.state }
+        else if j { this.state = 1 }
+        else if k { this.state = 0 }
+      }
+      return (this.state == 1) != this.turned
+    }
+    if this.kind == GateKind.Shift {
+      if this.inputs[3].high { this.state = 0 }
+      else if rises { this.state = (this.state * 2 + (if this.inputs[0].high && this.inputs[1].high { 1 } else { 0 })) % 256 }
+    } else {
+      if this.inputs[1].high { this.state = 0 }
+      else if rises && !this.inputs[2].high { this.state = (this.state + 1) % this.modulo }
+    }
+    if this.kind == GateKind.OneOf { return this.state == this.tap }
+    if this.kind == GateKind.Carry { return this.state < this.modulo / 2 }
+    var bit = 1
+    for _ in 0..this.tap { bit = bit * 2 }
+    return this.state % (2 * bit) >= bit
   }
 }
 
@@ -94,6 +184,13 @@ class OutputPin : Device {
     this.supply = supply
     this.ohm = ohm
     this.rise = Math.max(rise, 0.0000000001)
+  }
+  // A pin that has let go when the circuit is built, such as a chip's input, is no way to ground.
+  override fn conduct(paths: Paths) {
+    if this.drives {
+      paths.join(this.node, this.ground)
+      paths.join(this.node, this.supply)
+    }
   }
   fn share(t: f64): f64 {
     let part = (t - this.since) / this.rise
@@ -152,6 +249,9 @@ class InputPin {
   var high: f64
   var relative: bool
   var signal: Signal
+  // Its signal is high until the chip has power and it says otherwise: for an input that works when it is low, which would else set or clear a flip-flop
+  // as the power comes.
+  var holds: bool = false
   // Its voltage now and a step before, and the threshold it can cross next.
   var last: f64 = 0.0
   var before: f64 = 0.0
@@ -169,7 +269,10 @@ class InputPin {
     let level = if this.signal.high { this.low } else { this.high }
     return if this.relative { level * Math.max(1.0, e.x[this.supply] - e.x[this.ground]) } else { level }
   }
-  fn crossed(e: Engine): bool => if this.signal.high { this.volt(e) < this.level(e) } else { this.volt(e) > this.level(e) }
+  fn crossed(e: Engine): bool {
+    if this.holds && e.x[this.supply] - e.x[this.ground] <= 1.0 { return false }
+    return if this.signal.high { this.volt(e) < this.level(e) } else { this.volt(e) > this.level(e) }
+  }
 }
 
 class Event {
@@ -256,6 +359,24 @@ class Logic {
     if signal.pins.count + signal.enables.count > 0 { this.engine.jump() }
   }
 
+  // Power on: as the engine's, everything starts at nothing, and the chips wake up when their supply is there.
+  fn powerOn(seconds: f64) {
+    this.heap.clear()
+    this.reaches()
+    for gate in this.gates {
+      gate.out.high = false
+      gate.coming = false
+    }
+    for pin in this.inputs { pin.signal.high = pin.holds }
+    this.settle()
+    for pin in this.outputs { pin.powered = false }
+    this.engine.powerOn(seconds)
+    for pin in this.inputs {
+      pin.last = 0.0
+      pin.before = 0.0
+    }
+  }
+
   // Finds a start in which the pins and the analogue circuit agree. A circuit that keeps changing its mind, such as an oscillator, starts anyway.
   fn start(): Start {
     this.heap.clear()
@@ -265,6 +386,9 @@ class Logic {
         gate.out.high = false
         gate.coming = false
       }
+    }
+    for pin in this.inputs {
+      if pin.holds { pin.signal.high = true }
     }
     this.settle()
     var how = this.engine.start()
@@ -295,6 +419,12 @@ class Logic {
         if gate.kind == GateKind.FlipFlop {
           gate.clock = gate.inputs[1].high
         } else {
+          // A start remembers nothing: only what a set or a clear says now counts.
+          if gate.remembers() {
+            gate.state = 0
+            let at = gate.clockInput()
+            if at >= 0 { gate.clock = gate.inputs[at].high }
+          }
           let value = gate.value()
           if value != gate.out.high {
             gate.out.high = value

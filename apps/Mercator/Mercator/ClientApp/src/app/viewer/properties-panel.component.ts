@@ -130,6 +130,9 @@ export class PropertiesPanelComponent {
   /** Simulation PRD D35: what the selected parts of a design are in a simulation; null for any other selection. */
   readonly model = input<PcbPartModel | null>(null);
   readonly chooseModel = output<void>();
+  /** Simulation PRD D36: the one instrument selected, by its name; null for any other selection. */
+  readonly instrument = input<string | null>(null);
+  readonly openInstrument = output<void>();
   /** Styles PRD D29: the drawing's scale, shown with nothing selected, where the panel is the drawing's own. */
   readonly drawingScale = input<number | null>(null);
   readonly scaleEditable = input(false);

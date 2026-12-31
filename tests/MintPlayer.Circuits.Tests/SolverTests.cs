@@ -4,6 +4,23 @@ namespace MintPlayer.Circuits.Tests;
 public class SolverTests
 {
     [Fact]
+    public void It_tells_what_has_a_way_to_ground_and_where_a_current_is_forced_into_what_has_none()
+    {
+        var engine = new Engine(6);
+        engine.add(new Source(1, 0, 10));
+        engine.add(new Resistor(1, 2, 1000));
+        // Behind a capacitor.
+        engine.add(new Capacitor(2, 3, 1e-9, 0));
+        engine.add(new Diode(3, 4, 1e-14, 1, 0));
+        engine.add(new CurrentSource(1, 5, 1e-3));
+        // Round in what hangs together: nothing goes in or out.
+        engine.add(new CurrentSource(3, 4, 1e-3));
+        var paths = engine.paths(6);
+        new[] { 1, 2, 3, 4, 5, 6 }.Select(paths.root).Should().Equal(0, 0, 3, 3, 5, 6);
+        new[] { 3, 4, 5, 6 }.Select(paths.pushed).Should().Equal(false, false, true, false);
+    }
+
+    [Fact]
     public void A_knob_can_be_turned_while_it_runs()
     {
         var engine = new Engine(2);

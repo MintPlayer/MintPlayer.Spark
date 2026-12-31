@@ -38,6 +38,7 @@ export * from './animation-tracks';
 export * from './animation-xrecord';
 export * from './pcb-xrecord';
 export * from './pcb-schematic-marks';
+export * from './pcb-instruments';
 export * from './streamed-restore';
 export * from './generated/pcb/pcb';
 export * from './generated/pcb/pcbentities';

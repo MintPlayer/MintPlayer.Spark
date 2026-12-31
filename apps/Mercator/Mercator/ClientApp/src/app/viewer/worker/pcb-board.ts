@@ -104,7 +104,8 @@ export function circuitOf({ schematic, index, parts }: Pick<DesignSheets, 'schem
   });
 }
 
-export async function designSchematic(host: StylesHost, document: CadDocument, overlay: Overlay = new Map()): Promise<DesignSheets> {
+/** `simulate`: the instruments' terminals join the circuit (`addSheet`), which no reader for the board wants. */
+export async function designSchematic(host: StylesHost, document: CadDocument, overlay: Overlay = new Map(), simulate = false): Promise<DesignSheets> {
   const sheets = sheetsOf(document).filter((layout) => layout.associatedBlock !== null);
   const schematic = new Schematic();
   const index = newSheetIndex();
@@ -126,7 +127,7 @@ export async function designSchematic(host: StylesHost, document: CadDocument, o
       else items.delete(handle);
     }
     const entities = [...items];
-    addSheet(schematic, at + 1, entities, index, undefined, sheetOf);
+    addSheet(schematic, at + 1, entities, index, undefined, sheetOf, simulate);
     for (const [, entity] of entities) {
       if (!isPlacedGate(entity)) continue;
       const part = entity.pcb!.part!;

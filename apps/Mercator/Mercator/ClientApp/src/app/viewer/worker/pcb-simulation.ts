@@ -1,4 +1,4 @@
-import { Insert, type CadDocument, type Entity, type PcbComponent, type PcbDesign, type PcbPart } from '@mintplayer/mercator-cad';
+import { Insert, PcbParameter, type CadDocument, type Entity, type PcbComponent, type PcbDesign, type PcbPart } from '@mintplayer/mercator-cad';
 import { symbolPreview } from '@mintplayer/mercator-pcb';
 import {
   componentPins,
@@ -12,6 +12,7 @@ import {
   sourceOf,
   storedSimulation,
   type ModelTextFacts,
+  type PcbPartSettingsOp,
   type PcbSimulationOp,
 } from '@mintplayer/mercator-snap';
 import type { PcbPartModel, PcbSimulationFacts } from '../annotate/annotation.protocol';
@@ -73,6 +74,29 @@ export async function simulationFacts(host: StylesHost, document: CadDocument, d
 export function simulationText(document: CadDocument, design: PcbDesign, ask: { readonly component: number; readonly text: string; readonly entry: string }): ModelTextFacts | null {
   const component = design.components.find(({ id }) => id === ask.component);
   return component === undefined ? null : readModelText(component, document.blockRecords, ask.text, ask.entry);
+}
+
+/**
+ * Settings for one placed part alone: its model becomes its own, whatever it was before. The answer is the placed gates that changed; null when the
+ * design has the part no more.
+ */
+export async function changePartSettings(host: StylesHost, document: CadDocument, design: PcbDesign, op: PcbPartSettingsOp): Promise<PlacedCopy[] | null> {
+  const copies = (await placedParts(host)).filter(({ entity }) => entity.pcb?.part?.id === op.part && !onBoard(document, entity));
+  const component = componentOfPart(design, copies[0]?.entity.pcb?.part);
+  if (component === undefined) return null;
+  const changed = new Map(op.settings.map(({ name, value }) => [name, value.trim()]));
+  const before = simulationOf(copies[0].entity.pcb!.part!, component, document.blockRecords);
+  if ([...changed].every(([name, value]) => (before.settings.find((setting) => setting.name === name)?.value ?? '') === value)) return [];
+  for (const { entity } of copies) {
+    const own = storedSimulation(design, sourceOf(design, before));
+    own.chosen = before.chosen;
+    own.settings = [
+      ...own.settings.filter(({ name }) => !changed.has(name)),
+      ...[...changed].filter(([, value]) => value !== '').map(([name, value]) => Object.assign(new PcbParameter(), { name, value })),
+    ];
+    entity.pcb!.part!.simulation = own;
+  }
+  return copies;
 }
 
 /** The model that was chosen, on the component or on these parts alone. The design changes in place; the answer is the placed parts that did. */

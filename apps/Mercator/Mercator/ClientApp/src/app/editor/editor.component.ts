@@ -91,6 +91,8 @@ import {
   CONNECTIONS_PANE,
   PARTS_PANE,
   ASSEMBLY_PANE,
+  SIMULATION_PANE,
+  isInstrumentPane,
   BOARD3D_PANE,
   CASE3D_PANE,
   DRAWING3D_PANE,
@@ -107,6 +109,9 @@ import {
   WIDE_DOCK,
 } from './tool-windows';
 import { textWidthIn } from './text-width';
+import { instrumentOf, instrumentPane, keepInstruments, keptInstruments, openInstruments, withInstruments } from './instrument-panes';
+import { InstrumentPanelComponent } from '../viewer/simulation/instrument-panel.component';
+import { SimulationPanelComponent } from '../viewer/simulation/simulation-panel.component';
 
 /**
  * A drawing's key from the route's id (PRD §5.26). Spark's links name a drawing by its document id, `Drawings/{key}`
@@ -128,6 +133,8 @@ const OLD_LAYOUT_KEY = 'mercator.toolWindows';
 const FOLDED_KEY = 'mercator.foldedGroups';
 /** And where it keeps each drawing's sketches (§5.56, D88). */
 const SKETCHES_KEY = 'mercator.sketches';
+/** And each drawing's open instruments (docs/mercator_simulation_PRD.md D36). */
+const INSTRUMENTS_KEY = 'mercator.instrumentPanes';
 
 /** The Windows menu's items that are no window; no window's id has a colon. */
 const RESET = 'menu:reset';
@@ -170,6 +177,8 @@ const SIZE_TOOL = 'cycleSize';
     PcbBoard3dPanelComponent,
     Drawing3dPanelComponent,
     PcbConnectionsPanelComponent,
+    SimulationPanelComponent,
+    InstrumentPanelComponent,
     PcbChecksPanelComponent,
     LinksPanelComponent,
     BsPriorityNavComponent,
@@ -212,6 +221,10 @@ export default class EditorComponent {
   protected readonly boardPane = BOARD_PANE;
   protected readonly partsPane = PARTS_PANE;
   protected readonly connectionsPane = CONNECTIONS_PANE;
+  protected readonly simulationPane = SIMULATION_PANE;
+  protected readonly isInstrumentPane = isInstrumentPane;
+  protected readonly instrumentPane = instrumentPane;
+  protected readonly instrumentOf = instrumentOf;
   protected readonly board3dPane = BOARD3D_PANE;
   protected readonly case3dPane = CASE3D_PANE;
   protected readonly drawing3dPane = DRAWING3D_PANE;
@@ -263,7 +276,8 @@ export default class EditorComponent {
 
   private readonly toolOptions = computed(() => {
     this.lang.language();
-    return toolPaneOptions(this.windows(), this.customizing(), this.t);
+    const instruments = this.viewer()?.simulation.instruments() ?? [];
+    return toolPaneOptions([...this.windows(), ...instruments.map(({ handle, designator }) => ({ pane: instrumentPane(handle), title: designator, icon: '' }))], this.customizing(), this.t);
   });
   /** The drawing's sketches (§5.56), once it has opened. */
   private readonly sketches = computed<readonly Sketch[]>(() => {
@@ -363,6 +377,8 @@ export default class EditorComponent {
   private readonly paneIds = computed(() => Object.keys(this.toolOptions()).join(' '));
   /** The viewer whose sketches stand as the browser kept them (D88), by its id in `keys`; null while a drawing opens. */
   private readonly unfolded = signal<string | null>(null);
+  /** The viewer whose instruments stand as the browser kept them, by its id in `keys`. */
+  private instrumentsOf: string | null = null;
   /** Whether the sketches in the dock are the open drawing's. */
   private readonly sketched = computed(() => this.unfolded() !== null && this.unfolded() === this.keys()[0]?.id);
   /** The Windows menu scrolls past the viewport's height (§5.53). */
@@ -399,7 +415,8 @@ export default class EditorComponent {
       if (!this.sketched() || this.restored() === 0 || this.openSketches().size > 1 || situation === untracked(this.arranged)) return;
       untracked(() => {
         this.arranged.set(situation);
-        this.layout.set(this.withSketches(arrangedLayout(this.arrangements[situation], this.windowDock(), situation).layout));
+        const instruments = openInstruments(snapshotOf(this.layout()));
+        this.layout.set(withInstruments(this.withSketches(arrangedLayout(this.arrangements[situation], this.windowDock(), situation).layout), instruments, this.toolDock()));
       });
     });
     // Annotation PRD D23: the viewer reads the typed numbers while their window is open, and keeps the marks on the screen always.
@@ -429,6 +446,25 @@ export default class EditorComponent {
       untracked(() => {
         if (!opened) this.foldDrawing();
         else if (this.unfolded() !== id) this.unfoldDrawing(id);
+      });
+    });
+    // Simulation PRD D36: the instruments that were open in this drawing open again once it is known which it has; from then on they are kept.
+    effect(() => {
+      const id = this.keys()[0]?.id ?? null;
+      const viewer = this.viewer();
+      const layout = snapshotOf(this.layout());
+      const drawing = this.key();
+      if (!drawing || !this.sketched() || viewer === undefined || viewer.key() !== drawing || viewer.simulation.sheet() === null) return;
+      untracked(() => {
+        const stored = this.stored(INSTRUMENTS_KEY);
+        if (this.instrumentsOf === id) {
+          const open = openInstruments(layout);
+          if (open.length > 0 || keptInstruments(stored, drawing).length > 0) this.store(INSTRUMENTS_KEY, keepInstruments(stored, drawing, open));
+          return;
+        }
+        this.instrumentsOf = id;
+        const kept = keptInstruments(stored, drawing);
+        if (kept.length > 0) this.layout.set(withInstruments(layout, kept, this.toolDock()));
       });
     });
     // Command UI PRD D56: opened from the tabs of its enclosure, a design shows the view they name; the address is the design's again then.

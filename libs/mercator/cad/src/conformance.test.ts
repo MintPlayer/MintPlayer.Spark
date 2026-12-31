@@ -21,28 +21,32 @@ const targets: [string, ACadVersion, boolean][] = [
 ];
 
 describe('S4 conformance (TypeScript build)', () => {
-  it('writes every sample, as every target, to the bytes the C# build writes', () => {
+  const golden = readFileSync(join(conformance, 's4-written.golden.txt'), 'utf8').replace(/\r\n/g, '\n').trimEnd().split('\n');
+
+  it('has a golden line for the targets below, and for no other', () => {
+    expect([...new Set(golden.map((line) => line.split(' | ')[1]))].sort()).toEqual(targets.map(([target]) => target).sort());
+  });
+
+  // A test for each target: all 294 files in one took 10 to 18 s on CI, and past its 30 s when every project ran beside it (2026-12-31).
+  it.each(targets)('writes every sample as %s to the bytes the C# build writes', (target, version, dwg) => {
     const samples = [...unzip(readFileSync(join(conformance, 's4-samples.zip')))].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
     expect(samples.length).toBe(42);
     const lines: string[] = [];
     for (const [name, bytes] of samples) {
-      for (const [target, version, dwg] of targets) {
-        // A fresh read per target: a writer may change the document it writes.
-        const document = readDxf(new Uint8Array(bytes)).document;
-        document.header.version = version;
-        let written: Uint8Array;
-        try {
-          written = dwg ? writeDwg(document, new DwgWriterConfiguration()).data
-            : writeDxf(document, false, new DxfWriterConfiguration()).data;
-        } catch {
-          continue;
-        }
-        lines.push(`${name} | ${target} | ${written.length} | ${createHash('sha256').update(written).digest('hex')}`);
+      // A fresh read per target: a writer may change the document it writes.
+      const document = readDxf(new Uint8Array(bytes)).document;
+      document.header.version = version;
+      let written: Uint8Array;
+      try {
+        written = dwg ? writeDwg(document, new DwgWriterConfiguration()).data
+          : writeDxf(document, false, new DxfWriterConfiguration()).data;
+      } catch {
+        continue;
       }
+      lines.push(`${name} | ${target} | ${written.length} | ${createHash('sha256').update(written).digest('hex')}`);
     }
-    const golden = readFileSync(join(conformance, 's4-written.golden.txt'), 'utf8').replace(/\r\n/g, '\n');
     // Line by line, so a failure names the files that differ.
-    expect(lines).toEqual(golden.trimEnd().split('\n'));
+    expect(lines).toEqual(golden.filter((line) => line.split(' | ')[1] === target));
   });
 
   it('repairs the samples whose header names a missing entry, so that their DWG keeps every name', () => {

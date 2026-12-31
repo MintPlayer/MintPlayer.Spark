@@ -6,7 +6,7 @@
 import "std.collections"
 import { Math } from "std.math"
 import { F64Array } from "./arrays"
-import { Device, Engine, THERMAL } from "./engine"
+import { Device, Engine, Paths, THERMAL } from "./engine"
 
 abstract class Formula {
   var v: f64 = 0.0
@@ -353,6 +353,14 @@ class FormulaSource : Device {
     this.volt = volt
     this.formula = formula
     this.probes = probes
+  }
+  // A current that follows a voltage of its own nodes is a resistance written as a formula.
+  override fn conduct(paths: Paths) {
+    var own = this.volt
+    for probe in this.probes {
+      if probe.part == null && ((probe.p != 0 && (probe.p == this.a || probe.p == this.b)) || (probe.n != 0 && (probe.n == this.a || probe.n == this.b))) { own = true }
+    }
+    if own { paths.join(this.a, this.b) } else { paths.push(this.a, this.b) }
   }
   override fn branches(): i32 => if this.volt { 1 } else { 0 }
   override fn setup(e: Engine) {

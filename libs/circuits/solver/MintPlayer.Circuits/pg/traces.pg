@@ -1,0 +1,217 @@
+// What a circuit did over time: the samples of a run, and what a meter or an oscilloscope makes of them.
+
+import "std.collections"
+import { Math } from "std.math"
+import { F64Array } from "./arrays"
+
+// What a meter reads from a stretch of a channel, over whole cycles when it has them.
+class Measured {
+  var mean: f64 = 0.0
+  // Root mean square, of all of it and of what is left without the mean.
+  var rms: f64 = 0.0
+  var ripple: f64 = 0.0
+  var low: f64 = 0.0
+  var high: f64 = 0.0
+  // 0 when it has no cycles.
+  var hertz: f64 = 0.0
+}
+
+// The last samples of a number of channels, at one list of times. The oldest ones make room for the new, so a run of an hour needs no more memory than
+// one of a second.
+class Recorder {
+  var size: i32
+  var times: F64Array
+  var channels: List<F64Array> = List<F64Array>()
+  // From when each channel has samples.
+  var since: List<f64> = List<f64>()
+  // Where the oldest one is, and how many there are.
+  var oldest: i32 = 0
+  var count: i32 = 0
+  constructor(size: i32) {
+    this.size = size
+    this.times = F64Array(size)
+  }
+
+  fn channel(): i32 {
+    this.since.add(if this.count == 0 { -1000000000.0 } else { this.end() })
+    this.channels.add(F64Array(this.size))
+    return this.channels.count - 1
+  }
+  fn clear() {
+    this.oldest = 0
+    this.count = 0
+    for i in 0..this.since.count { this.since[i] = -1000000000.0 }
+  }
+  // A new sample; `put` gives it its values.
+  fn sample(t: f64) {
+    if this.count < this.size {
+      this.count = this.count + 1
+    } else {
+      this.oldest = (this.oldest + 1) % this.size
+    }
+    this.times[this.slot(this.count - 1)] = t
+  }
+  fn put(channel: i32, value: f64) { this.channels[channel][this.slot(this.count - 1)] = value }
+
+  fn slot(i: i32): i32 => (this.oldest + i) % this.size
+  fn time(i: i32): f64 => this.times[this.slot(i)]
+  fn value(channel: i32, i: i32): f64 => this.channels[channel][this.slot(i)]
+  fn begin(): f64 => if this.count == 0 { 0.0 } else { this.time(0) }
+  fn end(): f64 => if this.count == 0 { 0.0 } else { this.time(this.count - 1) }
+
+  // The last sample that is not after `t`; -1 when all are.
+  fn before(t: f64): i32 {
+    var low = 0
+    var high = this.count
+    while low < high {
+      let middle = (low + high) / 2
+      if this.time(middle) <= t { low = middle + 1 } else { high = middle }
+    }
+    return low - 1
+  }
+  fn has(channel: i32, t: f64): bool => this.count > 0 && t >= this.begin() && t <= this.end() && t >= this.since[channel]
+  // The value at a moment, on the line between two samples.
+  fn at(channel: i32, t: f64): f64 {
+    let i = this.before(t)
+    if i < 0 { return if this.count == 0 { 0.0 } else { this.value(channel, 0) } }
+    if i >= this.count - 1 { return this.value(channel, this.count - 1) }
+    let from = this.time(i)
+    let span = this.time(i + 1) - from
+    let a = this.value(channel, i)
+    return if span <= 0.0 { a } else { a + (this.value(channel, i + 1) - a) * (t - from) / span }
+  }
+
+  // The least and the most of a channel in each of the columns of a picture, whose number is `low.count`. A column without samples has a `low` above
+  // its `high`.
+  fn columns(channel: i32, from: f64, to: f64, low: F64Array, high: F64Array) {
+    let n = low.count
+    let step = (to - from) / (f64)n
+    var i = Math.max(0, this.before(from))
+    for k in 0..n {
+      let left = Math.max(from + step * (f64)k, Math.max(this.begin(), this.since[channel]))
+      let right = Math.min(from + step * (f64)(k + 1), this.end())
+      low[k] = 1.0
+      high[k] = -1.0
+      if this.count == 0 || left > right { continue }
+      let a = this.at(channel, left)
+      let b = this.at(channel, right)
+      var least = Math.min(a, b)
+      var most = Math.max(a, b)
+      while i < this.count && this.time(i) < left { i = i + 1 }
+      while i < this.count && this.time(i) <= right {
+        let v = this.value(channel, i)
+        least = Math.min(least, v)
+        most = Math.max(most, v)
+        i = i + 1
+      }
+      low[k] = least
+      high[k] = most
+    }
+  }
+
+  // The last moment, between two, at which a channel passes a level upwards or downwards; null for none.
+  fn trigger(channel: i32, level: f64, rising: bool, from: f64, to: f64): f64? {
+    var i = this.before(to)
+    if i >= this.count - 1 { i = this.count - 2 }
+    while i >= 0 && this.time(i + 1) >= from && this.time(i) >= this.since[channel] {
+      let a = this.value(channel, i)
+      let b = this.value(channel, i + 1)
+      if (rising && a < level && b >= level) || (!rising && a > level && b <= level) {
+        let t = this.time(i) + (this.time(i + 1) - this.time(i)) * (level - a) / (b - a)
+        if t >= from && t <= to { return t }
+      }
+      i = i - 1
+    }
+    return null
+  }
+
+  fn measure(channel: i32, from: f64, to: f64): Measured {
+    let out = Measured()
+    let first = Math.max(from, Math.max(this.begin(), this.since[channel]))
+    let last = Math.min(to, this.end())
+    if this.count == 0 || first >= last {
+      out.mean = this.at(channel, to)
+      out.rms = Math.abs(out.mean)
+      out.low = out.mean
+      out.high = out.mean
+      return out
+    }
+    this.range(channel, first, last, out)
+    // Cycles are counted where the channel comes up through its middle, and only after it has been clearly below: noise crosses it many times.
+    let middle = (out.low + out.high) * 0.5
+    let margin = (out.high - out.low) * 0.2
+    var start = first
+    var stop = last
+    var cycles = -1
+    var under = false
+    if margin > 0.0000001 * Math.max(Math.abs(out.low), Math.abs(out.high)) {
+      for i in Math.max(0, this.before(first))..this.count {
+        let t = this.time(i)
+        if t > last { break }
+        let v = this.value(channel, i)
+        if v < middle - margin { under = true }
+        if under && v >= middle && i > 0 {
+          let a = this.value(channel, i - 1)
+          let up = if v == a { t } else { this.time(i - 1) + (t - this.time(i - 1)) * (middle - a) / (v - a) }
+          under = false
+          if up >= first {
+            cycles = cycles + 1
+            if cycles == 0 { start = up } else { stop = up }
+          }
+        }
+      }
+    }
+    if cycles >= 1 {
+      out.hertz = (f64)cycles / (stop - start)
+    } else {
+      start = first
+      stop = last
+    }
+    this.integrate(channel, start, stop, out)
+    return out
+  }
+
+  fn range(channel: i32, from: f64, to: f64, out: Measured) {
+    let a = this.at(channel, from)
+    let b = this.at(channel, to)
+    out.low = Math.min(a, b)
+    out.high = Math.max(a, b)
+    for i in Math.max(0, this.before(from) + 1)..this.count {
+      if this.time(i) > to { break }
+      out.low = Math.min(out.low, this.value(channel, i))
+      out.high = Math.max(out.high, this.value(channel, i))
+    }
+  }
+
+  // The mean and the squares of the lines between the samples.
+  fn integrate(channel: i32, from: f64, to: f64, out: Measured) {
+    var sum = 0.0
+    var squares = 0.0
+    var t = from
+    var a = this.at(channel, from)
+    for i in this.before(from) + 1..this.count {
+      let next = Math.min(this.time(i), to)
+      let b = if next < this.time(i) { this.at(channel, next) } else { this.value(channel, i) }
+      sum = sum + (a + b) * 0.5 * (next - t)
+      squares = squares + (a * a + a * b + b * b) / 3.0 * (next - t)
+      t = next
+      a = b
+      if t >= to { break }
+    }
+    let span = to - from
+    out.mean = sum / span
+    out.rms = Math.sqrt(Math.max(0.0, squares / span))
+    out.ripple = Math.sqrt(Math.max(0.0, squares / span - out.mean * out.mean))
+  }
+
+  // The lines of a logic analyser as a number, the first one its lowest bit.
+  fn word(channels: List<i32>, level: f64, t: f64): i32 {
+    var sum = 0
+    var bit = 1
+    for each in channels {
+      if this.at(each, t) >= level { sum = sum + bit }
+      bit = bit * 2
+    }
+    return sum
+  }
+}

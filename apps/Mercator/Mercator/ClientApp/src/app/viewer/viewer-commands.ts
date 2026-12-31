@@ -23,6 +23,8 @@ import {
   PCB_ERC,
   PCB_FAB,
   PCB_FREEZE,
+  PCB_OPEN_INSTRUMENT,
+  PCB_SIMULATE,
   PCB_SAVE_LIBRARY,
   PCB_UPDATE,
   POINT_COMMANDS,
@@ -121,6 +123,9 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: PCB_BELOW, group: 'view', aliases: ['FLIPVIEW'], pcbSpace: 'board', name: keyOf('cmd', PCB_BELOW) },
   // Multi-board PRD D17: what joins the boards, in a window of its own.
   { id: PCB_CONNECTIONS, group: 'view', aliases: ['CONNECTIONS'], name: keyOf('cmd', PCB_CONNECTIONS) },
+  // docs/mercator_simulation_PRD.md D9, D36: the circuit runs, or stops; the selected instruments' windows.
+  { id: PCB_SIMULATE, group: 'view', aliases: ['SIMULATE'], name: keyOf('cmd', PCB_SIMULATE) },
+  { id: PCB_OPEN_INSTRUMENT, group: 'view', aliases: ['OPENINSTRUMENT'], name: keyOf('cmd', PCB_OPEN_INSTRUMENT) },
   // §5.11 I6: the design as a KiCad project.
   { id: PCB_KICAD_EXPORT, group: 'view', aliases: ['KICADEXPORT'], name: keyOf('cmd', PCB_KICAD_EXPORT) },
   ...MODIFY_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),

@@ -21,4 +21,18 @@ console.log(part.maker, part.link);
 - `part.misses` names the figures of the datasheet that a model does not give, such as a power MOSFET's switching times.
 - `parts()` lists them, and `part.sheet.pins()` gives the order of the pins.
 
+## Logic parts
+
+`@mintplayer/circuit-models/digital` describes the parts that run on the solver's `logic` module: their kind, thresholds, output resistance, delay and
+pin numbers. `logicPart(name)` gives one, `logicName('SN74HC00N')` the model of a part's name.
+
+| Models | Parts |
+|---|---|
+| `74HC`, `74HCT`, `74LS` with `00`, `02`, `04`, `08`, `14`, `32`, `74`, `86`, `132`, `164` | NAND, NOR, inverter, AND, Schmitt inverter, OR, D flip-flop, XOR, Schmitt NAND, shift register |
+| `CD4001`, `CD4011`, `CD4013`, `CD4017`, `CD4069`, `CD4070`, `CD4071`, `CD4081`, `CD4093`, `CD40106` | NOR, NAND, D flip-flop, decade counter, inverter, XOR, OR, AND, Schmitt NAND, Schmitt inverter |
+| `generic …` | buffer, inverter, Schmitt inverter, AND, NAND, OR, NOR, XOR, XNOR, D flip-flop, JK flip-flop, SR latch, counter, shift register |
+
+The numbers are the usual ones of a family at 5 V. An output reaches both rails, and an input draws no current: a TTL output's lower high level and its
+input current are not modelled.
+
 **A simulation is no proof.** It says nothing about heat, safety, isolation or creepage.

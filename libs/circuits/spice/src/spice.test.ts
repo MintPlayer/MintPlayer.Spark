@@ -1,7 +1,7 @@
 import { SmallSignal } from '@mintplayer/circuit-solver/sweeps';
 import { Circuit } from '@mintplayer/circuit-spice/circuit';
 import { Library } from '@mintplayer/circuit-spice/library';
-import { problemsOf } from '@mintplayer/circuit-spice/offers';
+import { placeOffer, problemsOf } from '@mintplayer/circuit-spice/offers';
 import { Trouble } from '@mintplayer/circuit-spice/problems';
 import { partValue, spiceNumber } from '@mintplayer/circuit-spice/values';
 import { at, circuitOf, crossing, fixture, run } from '../../testing/course';
@@ -83,6 +83,21 @@ it.each(texts.offers)('offers what a text has for a part, and tries it: %j', (te
   expect(
     library.offers.map((offer) => `${offer.name} ${offer.kind} ${offer.nodes.join(' ')}: ${problemsOf(library, offer).map((p) => `${trouble(p.kind)} ${p.subject}`).join(', ')}`),
   ).toEqual(wanted);
+});
+
+it('keeps the names of two texts apart: each part has the model of its own', () => {
+  const [first, second] = ['1k', '3k'].map((ohm) => Library.read(`.param size=${ohm}\n.subckt load a b\nx1 a b inner\n.ends\n.subckt inner a b\nr1 a b {size}\n.ends`));
+  const circuit = new Circuit(new Library());
+  circuit.elements('v1 top 0 4');
+  const [top, middle] = ['top', 'middle'].map((name) => circuit.node(name));
+  placeOffer(circuit, 'U1', first, first.offers[0], [top, middle]);
+  placeOffer(circuit, 'U2', second, second.offers[0], [middle, 0]);
+  expect(circuit.finish().operatingPoint()).toBe(true);
+  expect(circuit.problems).toEqual([]);
+  near(circuit.voltage('middle'), 3, 1e-6, 'middle');
+  const lacking = Library.read('.subckt part a b\nd1 a b gone\n.ends');
+  placeOffer(circuit, 'U3', lacking, lacking.offers[0], [top, 0]);
+  expect(circuit.problems.map(({ subject, path }) => [subject, path])).toEqual([['gone', 'u3.x.d1']]);
 });
 
 it.each(texts.refused)('names %s', (_what, library, netlist, trouble, subject) => {

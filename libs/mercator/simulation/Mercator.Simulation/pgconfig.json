@@ -1,0 +1,26 @@
+{
+  "targets": [
+    "csharp",
+    "typescript"
+  ],
+  "sourceRoot": "pg",
+  "targetOptions": {
+    "csharp": {
+      "namespace": "Mercator.Simulation",
+      "access": "public"
+    }
+  },
+  "include": [
+    {
+      "pattern": "pg/**/*.pg",
+      "target": "typescript",
+      "output": "../src/generated/%(RecursiveDir)%(Filename)",
+      "owned": true
+    }
+  ],
+  "libraries": [
+    "../../../circuits/solver",
+    "../../../circuits/spice",
+    "../../../circuits/models"
+  ]
+}

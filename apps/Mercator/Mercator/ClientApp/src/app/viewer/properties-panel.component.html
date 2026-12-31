@@ -182,6 +182,12 @@
       </button>
     </section>
   }
+  @if (form.target === 'all' && instrument(); as name) {
+    <section data-properties-instrument>
+      <h2 class="field-title">{{ name }}</h2>
+      <button type="button" [color]="colors.secondary" (click)="openInstrument.emit()" data-properties-instrument-open>{{ 'app.cmdPcbOpenInstrument' | t }}</button>
+    </section>
+  }
   @if (form.borderless > 0) {
     <!-- A plane's border is its associative boundary entities (#753 D10): one without them has none to set. -->
     <p class="note" data-properties-no-border>{{ 'app.styleNoBorder' | t }} ({{ form.borderless }})</p>

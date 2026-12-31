@@ -1,0 +1,1048 @@
+// Spike S2 (docs/mercator_simulation_PRD.md): a circuit solver in Polyglot. Modified nodal analysis with a sparse matrix whose elimination
+// order is worked out once and then replayed, Newton with junction limiting, the trapezoidal rule with a step that follows the error.
+//
+// Variable 0 is ground: its value stays 0, and whatever is stamped in its row or column goes to a cell nobody reads.
+
+import "std.collections"
+import { Math } from "std.math"
+
+extern class F64Array {
+  type {
+    actual(csharp) extern("double[]")
+    actual(typescript) extern("Float64Array")
+  }
+  constructor(n: i32) {
+    actual(csharp) extern("new double[$0]")
+    actual(typescript) extern("new Float64Array($0)")
+  }
+  let count: i32 {
+    actual(csharp) extern("$this.Length")
+    actual(typescript) extern("$this.length")
+  }
+  operator fn get(i: i32): f64 {
+    actual(csharp) extern("$this[$0]")
+    actual(typescript) extern("$this[$0]")
+  }
+  operator fn set(i: i32, v: f64) {
+    actual(csharp) extern("$this[$0] = $1")
+    actual(typescript) extern("$this[$0] = $1")
+  }
+}
+
+extern class I32Array {
+  type {
+    actual(csharp) extern("int[]")
+    actual(typescript) extern("Int32Array")
+  }
+  constructor(n: i32) {
+    actual(csharp) extern("new int[$0]")
+    actual(typescript) extern("new Int32Array($0)")
+  }
+  let count: i32 {
+    actual(csharp) extern("$this.Length")
+    actual(typescript) extern("$this.length")
+  }
+  operator fn get(i: i32): i32 {
+    actual(csharp) extern("$this[$0]")
+    actual(typescript) extern("$this[$0]")
+  }
+  operator fn set(i: i32, v: i32) {
+    actual(csharp) extern("$this[$0] = $1")
+    actual(typescript) extern("$this[$0] = $1")
+  }
+}
+
+fn packed(list: List<i32>): I32Array {
+  let out = I32Array(list.count)
+  for i in 0..list.count { out[i] = list[i] }
+  return out
+}
+
+const THERMAL: f64 = 0.025864925786328
+const GMIN: f64 = 0.000000000001
+
+// The sparse matrix: cells are asked for once, by row and column, and written by their number.
+class SparseMatrix {
+  var size: i32 = 0
+  var cells: Map<i32, i32> = Map<i32, i32>()
+  var cellRow: List<i32> = List<i32>()
+  var cellCol: List<i32> = List<i32>()
+  var values: F64Array = F64Array(1)
+  var rhs: F64Array = F64Array(1)
+  var work: F64Array = F64Array(1)
+  var ready: bool = false
+  var analyses: i32 = 0
+  // The elimination, replayed at every solution.
+  var pivotCell: I32Array = I32Array(0)
+  var pivotRow: I32Array = I32Array(0)
+  var pivotCol: I32Array = I32Array(0)
+  var lowerStart: I32Array = I32Array(0)
+  var lowerCell: I32Array = I32Array(0)
+  var lowerRow: I32Array = I32Array(0)
+  var upperStart: I32Array = I32Array(0)
+  var upperCell: I32Array = I32Array(0)
+  var upperCol: I32Array = I32Array(0)
+  var target: I32Array = I32Array(0)
+
+  constructor(size: i32) {
+    this.size = size
+    this.cellRow.add(0)
+    this.cellCol.add(0)
+    this.rhs = F64Array(size)
+    this.work = F64Array(size)
+  }
+
+  fn cell(row: i32, col: i32): i32 {
+    if row == 0 || col == 0 { return 0 }
+    let key = row * this.size + col
+    if this.cells.has(key) { return this.cells.get(key)! }
+    let at = this.cellRow.count
+    this.cellRow.add(row)
+    this.cellCol.add(col)
+    this.cells.set(key, at)
+    return at
+  }
+
+  fn allocate() {
+    if this.values.count < this.cellRow.count { this.values = F64Array(this.cellRow.count) }
+  }
+
+  fn clear() {
+    let values = this.values
+    let n = values.count
+    for i in 0..n { values[i] = 0.0 }
+    let rhs = this.rhs
+    for i in 0..this.size { rhs[i] = 0.0 }
+  }
+
+  // Chooses the order for the values now in the matrix: the sparsest pivot that is not small in its column (Markowitz).
+  fn analyse(): bool {
+    this.analyses = this.analyses + 1
+    let n = this.size
+    let dense = F64Array(n * n)
+    let there = I32Array(n * n)
+    let rowCount = I32Array(n)
+    let colCount = I32Array(n)
+    for c in 1..this.cellRow.count {
+      let at = this.cellRow[c] * n + this.cellCol[c]
+      if there[at] == 0 {
+        there[at] = c
+        rowCount[this.cellRow[c]] = rowCount[this.cellRow[c]] + 1
+        colCount[this.cellCol[c]] = colCount[this.cellCol[c]] + 1
+      }
+      dense[at] = this.values[c]
+    }
+    let rowDone = I32Array(n)
+    let colDone = I32Array(n)
+    let pivotCell = List<i32>()
+    let pivotRow = List<i32>()
+    let pivotCol = List<i32>()
+    let lowerStart = List<i32>()
+    let lowerCell = List<i32>()
+    let lowerRow = List<i32>()
+    let upperStart = List<i32>()
+    let upperCell = List<i32>()
+    let upperCol = List<i32>()
+    let target = List<i32>()
+    for k in 1..n {
+      var bestRow = 0
+      var bestCol = 0
+      var bestCost = 0.0
+      var bestSize = 0.0
+      for col in 1..n {
+        if colDone[col] == 0 {
+          var largest = 0.0
+          for row in 1..n {
+            if rowDone[row] == 0 { largest = Math.max(largest, Math.abs(dense[row * n + col])) }
+          }
+          if largest > 0.00000000000001 {
+            for row in 1..n {
+              let size = Math.abs(dense[row * n + col])
+              if rowDone[row] == 0 && size >= largest * 0.01 {
+                let cost = (f64)(rowCount[row] - 1) * (f64)(colCount[col] - 1)
+                if bestRow == 0 || cost < bestCost || (cost == bestCost && size > bestSize) {
+                  bestRow = row
+                  bestCol = col
+                  bestCost = cost
+                  bestSize = size
+                }
+              }
+            }
+          }
+        }
+      }
+      if bestRow == 0 { return false }
+      rowDone[bestRow] = 1
+      colDone[bestCol] = 1
+      pivotCell.add(there[bestRow * n + bestCol])
+      pivotRow.add(bestRow)
+      pivotCol.add(bestCol)
+      lowerStart.add(lowerCell.count)
+      upperStart.add(upperCell.count)
+      let from = upperCell.count
+      for col in 1..n {
+        if colDone[col] == 0 && there[bestRow * n + col] != 0 {
+          upperCell.add(there[bestRow * n + col])
+          upperCol.add(col)
+          colCount[col] = colCount[col] - 1
+        }
+      }
+      for row in 1..n {
+        if rowDone[row] == 0 && there[row * n + bestCol] != 0 {
+          lowerCell.add(there[row * n + bestCol])
+          lowerRow.add(row)
+          rowCount[row] = rowCount[row] - 1
+          let m = dense[row * n + bestCol] / dense[bestRow * n + bestCol]
+          for u in from..upperCell.count {
+            let col = upperCol[u]
+            let at = row * n + col
+            if there[at] == 0 {
+              there[at] = this.cell(row, col)
+              rowCount[row] = rowCount[row] + 1
+              colCount[col] = colCount[col] + 1
+            }
+            target.add(there[at])
+            dense[at] = dense[at] - m * dense[bestRow * n + col]
+          }
+        }
+      }
+    }
+    lowerStart.add(lowerCell.count)
+    upperStart.add(upperCell.count)
+    this.pivotCell = packed(pivotCell)
+    this.pivotRow = packed(pivotRow)
+    this.pivotCol = packed(pivotCol)
+    this.lowerStart = packed(lowerStart)
+    this.lowerCell = packed(lowerCell)
+    this.lowerRow = packed(lowerRow)
+    this.upperStart = packed(upperStart)
+    this.upperCell = packed(upperCell)
+    this.upperCol = packed(upperCol)
+    this.target = packed(target)
+    this.ready = true
+    return true
+  }
+
+  // Factors and solves into `out`. False when a pivot has become too small for the order in use.
+  fn solve(out: F64Array): bool {
+    let values = this.values
+    let rhs = this.rhs
+    let lowerStart = this.lowerStart
+    let lowerCell = this.lowerCell
+    let lowerRow = this.lowerRow
+    let upperStart = this.upperStart
+    let upperCell = this.upperCell
+    let upperCol = this.upperCol
+    let target = this.target
+    let pivotCell = this.pivotCell
+    let pivotRow = this.pivotRow
+    let pivotCol = this.pivotCol
+    let steps = pivotCell.count
+    var op = 0
+    for k in 0..steps {
+      let pivot = values[pivotCell[k]]
+      if !(Math.abs(pivot) > 0.00000000000001) { return false }
+      let inverse = 1.0 / pivot
+      let u0 = upperStart[k]
+      let u1 = upperStart[k + 1]
+      let right = rhs[pivotRow[k]]
+      for l in lowerStart[k]..lowerStart[k + 1] {
+        let m = values[lowerCell[l]] * inverse
+        if m != 0.0 {
+          for u in u0..u1 {
+            let t = target[op + u - u0]
+            values[t] = values[t] - m * values[upperCell[u]]
+          }
+          let r = lowerRow[l]
+          rhs[r] = rhs[r] - m * right
+        }
+        op = op + u1 - u0
+      }
+    }
+    var k = steps - 1
+    while k >= 0 {
+      var sum = rhs[pivotRow[k]]
+      for u in upperStart[k]..upperStart[k + 1] { sum = sum - values[upperCell[u]] * out[upperCol[u]] }
+      out[pivotCol[k]] = sum / values[pivotCell[k]]
+      k = k - 1
+    }
+    return true
+  }
+}
+
+// A charge or a flux and its rate, with the values of the last three accepted steps.
+class Storage {
+  var q: f64 = 0.0
+  var rate: f64 = 0.0
+  var q1: f64 = 0.0
+  var q2: f64 = 0.0
+  var q3: f64 = 0.0
+  var rate1: f64 = 0.0
+
+  // Sets the charge of this try and works out its rate.
+  fn put(e: Engine, q: f64) {
+    this.q = q
+    this.rate = if e.gear { (q - this.q1) / e.h } else { 2.0 * (q - this.q1) / e.h - this.rate1 }
+  }
+  fn rest(q: f64) {
+    this.q = q
+    this.q1 = q
+    this.q2 = q
+    this.q3 = q
+    this.rate = 0.0
+    this.rate1 = 0.0
+  }
+  fn accept() {
+    this.q3 = this.q2
+    this.q2 = this.q1
+    this.q1 = this.q
+    this.rate1 = this.rate
+  }
+  // The step the error of this charge allows (SPICE's truncation error estimate).
+  fn allowed(e: Engine, tolerance: f64): f64 {
+    let d1 = (this.q - this.q1) / e.h
+    let d2 = (this.q1 - this.q2) / e.h1
+    let d3 = (this.q2 - this.q3) / e.h2
+    let s1 = (d1 - d2) / (e.h + e.h1)
+    let s2 = (d2 - d3) / (e.h1 + e.h2)
+    let third = Math.abs((s1 - s2) / (e.h + e.h1 + e.h2))
+    let byRate = tolerance + e.relative * Math.max(Math.abs(this.rate), Math.abs(this.rate1))
+    let byCharge = e.relative * Math.max(Math.max(Math.abs(this.q), Math.abs(this.q1)), 0.00000000000001) / e.h
+    let allowance = 7.0 * Math.max(byRate, byCharge)
+    if e.gear {
+      let second = Math.abs(s1)
+      return allowance / Math.max(tolerance, second)
+    }
+    return Math.sqrt(allowance / Math.max(tolerance, third * 0.5))
+  }
+}
+
+abstract class Device {
+  // A branch current of its own, when it needs one.
+  open fn branches(): i32 => 0
+  abstract fn setup(e: Engine, branch: i32)
+  abstract fn load(e: Engine)
+  open fn rest(e: Engine) {}
+  open fn accept(e: Engine) {}
+  open fn allowed(e: Engine): f64 => 1000000000.0
+  // The next moment at which it jumps.
+  open fn corner(after: f64): f64 => 1000000000.0
+}
+
+class Resistor : Device {
+  var a: i32
+  var b: i32
+  var ohm: f64
+  var aa: i32 = 0
+  var bb: i32 = 0
+  var ab: i32 = 0
+  var ba: i32 = 0
+  constructor(a: i32, b: i32, ohm: f64) {
+    super()
+    this.a = a
+    this.b = b
+    this.ohm = ohm
+  }
+  override fn setup(e: Engine, branch: i32) {
+    this.aa = e.matrix.cell(this.a, this.a)
+    this.bb = e.matrix.cell(this.b, this.b)
+    this.ab = e.matrix.cell(this.a, this.b)
+    this.ba = e.matrix.cell(this.b, this.a)
+  }
+  override fn load(e: Engine) {
+    let g = 1.0 / this.ohm
+    let v = e.matrix.values
+    v[this.aa] = v[this.aa] + g
+    v[this.bb] = v[this.bb] + g
+    v[this.ab] = v[this.ab] - g
+    v[this.ba] = v[this.ba] - g
+  }
+}
+
+class Capacitor : Device {
+  var a: i32
+  var b: i32
+  var farad: f64
+  var initial: f64
+  var store: Storage = Storage()
+  var aa: i32 = 0
+  var bb: i32 = 0
+  var ab: i32 = 0
+  var ba: i32 = 0
+  constructor(a: i32, b: i32, farad: f64, initial: f64) {
+    super()
+    this.a = a
+    this.b = b
+    this.farad = farad
+    this.initial = initial
+  }
+  override fn setup(e: Engine, branch: i32) {
+    this.aa = e.matrix.cell(this.a, this.a)
+    this.bb = e.matrix.cell(this.b, this.b)
+    this.ab = e.matrix.cell(this.a, this.b)
+    this.ba = e.matrix.cell(this.b, this.a)
+    this.store.rest(this.farad * this.initial)
+  }
+  override fn load(e: Engine) {
+    var g = GMIN
+    var i = 0.0
+    if !e.still {
+      let u = e.x[this.a] - e.x[this.b]
+      this.store.put(e, this.farad * u)
+      g = e.slope * this.farad
+      i = this.store.rate - g * u
+    }
+    let v = e.matrix.values
+    v[this.aa] = v[this.aa] + g
+    v[this.bb] = v[this.bb] + g
+    v[this.ab] = v[this.ab] - g
+    v[this.ba] = v[this.ba] - g
+    let r = e.matrix.rhs
+    r[this.a] = r[this.a] - i
+    r[this.b] = r[this.b] + i
+  }
+  override fn rest(e: Engine) { this.store.rest(this.farad * (e.x[this.a] - e.x[this.b])) }
+  override fn accept(e: Engine) { this.store.accept() }
+  override fn allowed(e: Engine): f64 => this.store.allowed(e, 0.000000000001)
+}
+
+// A coil; `with` makes it share its field with another one (a transformer).
+class Inductor : Device {
+  var a: i32
+  var b: i32
+  var henry: f64
+  var branch: i32 = 0
+  var others: List<Inductor> = List<Inductor>()
+  var mutual: List<f64> = List<f64>()
+  var mutualCell: List<i32> = List<i32>()
+  var store: Storage = Storage()
+  var ai: i32 = 0
+  var bi: i32 = 0
+  var ia: i32 = 0
+  var ib: i32 = 0
+  var ii: i32 = 0
+  constructor(a: i32, b: i32, henry: f64) {
+    super()
+    this.a = a
+    this.b = b
+    this.henry = henry
+  }
+  fn with(other: Inductor, coupling: f64) {
+    let m = coupling * Math.sqrt(this.henry * other.henry)
+    this.others.add(other)
+    this.mutual.add(m)
+    other.others.add(this)
+    other.mutual.add(m)
+  }
+  override fn branches(): i32 => 1
+  override fn setup(e: Engine, branch: i32) {
+    this.branch = branch
+    this.ai = e.matrix.cell(this.a, branch)
+    this.bi = e.matrix.cell(this.b, branch)
+    this.ia = e.matrix.cell(branch, this.a)
+    this.ib = e.matrix.cell(branch, this.b)
+    this.ii = e.matrix.cell(branch, branch)
+  }
+  fn flux(e: Engine): f64 {
+    var sum = this.henry * e.x[this.branch]
+    for k in 0..this.others.count { sum = sum + this.mutual[k] * e.x[this.others[k].branch] }
+    return sum
+  }
+  override fn load(e: Engine) {
+    let v = e.matrix.values
+    v[this.ai] = v[this.ai] + 1.0
+    v[this.bi] = v[this.bi] - 1.0
+    v[this.ia] = v[this.ia] + 1.0
+    v[this.ib] = v[this.ib] - 1.0
+    if this.mutualCell.count < this.others.count {
+      for k in this.mutualCell.count..this.others.count { this.mutualCell.add(e.matrix.cell(this.branch, this.others[k].branch)) }
+    }
+    if e.still { return }
+    let flux = this.flux(e)
+    this.store.put(e, flux)
+    v[this.ii] = v[this.ii] - e.slope * this.henry
+    for k in 0..this.others.count { v[this.mutualCell[k]] = v[this.mutualCell[k]] - e.slope * this.mutual[k] }
+    let r = e.matrix.rhs
+    r[this.branch] = r[this.branch] + this.store.rate - e.slope * flux
+  }
+  override fn rest(e: Engine) { this.store.rest(this.flux(e)) }
+  override fn accept(e: Engine) { this.store.accept() }
+  override fn allowed(e: Engine): f64 => this.store.allowed(e, 0.000001)
+}
+
+// A voltage source: steady, a sine, or a pulse.
+class Source : Device {
+  var a: i32
+  var b: i32
+  var base: f64
+  // 0 steady, 1 sine, 2 pulse.
+  var shape: i32 = 0
+  var level: f64 = 0.0
+  var delay: f64 = 0.0
+  var rise: f64 = 0.0
+  var width: f64 = 0.0
+  var period: f64 = 1.0
+  var branch: i32 = 0
+  var ai: i32 = 0
+  var bi: i32 = 0
+  var ia: i32 = 0
+  var ib: i32 = 0
+  constructor(a: i32, b: i32, base: f64) {
+    super()
+    this.a = a
+    this.b = b
+    this.base = base
+  }
+  fn sine(amplitude: f64, frequency: f64): Source {
+    this.shape = 1
+    this.level = amplitude
+    this.period = 1.0 / frequency
+    return this
+  }
+  fn pulse(level: f64, delay: f64, rise: f64, width: f64, period: f64): Source {
+    this.shape = 2
+    this.level = level
+    this.delay = delay
+    this.rise = rise
+    this.width = width
+    this.period = period
+    return this
+  }
+  fn at(t: f64): f64 {
+    if this.shape == 1 { return this.base + this.level * Math.sin(6.283185307179586 * t / this.period) }
+    if this.shape == 2 && t > this.delay {
+      let since = t - this.delay
+      let p = since - this.period * Math.floor(since / this.period)
+      if p < this.rise { return this.base + (this.level - this.base) * p / this.rise }
+      if p < this.rise + this.width { return this.level }
+      if p < 2.0 * this.rise + this.width { return this.level + (this.base - this.level) * (p - this.rise - this.width) / this.rise }
+    }
+    return this.base
+  }
+  override fn corner(after: f64): f64 {
+    if this.shape != 2 { return 1000000000.0 }
+    let edge = after + this.period * 0.000000001
+    if edge < this.delay { return this.delay }
+    let start = this.delay + this.period * Math.floor((edge - this.delay) / this.period)
+    if start + this.rise > edge { return start + this.rise }
+    if start + this.rise + this.width > edge { return start + this.rise + this.width }
+    if start + 2.0 * this.rise + this.width > edge { return start + 2.0 * this.rise + this.width }
+    return start + this.period
+  }
+  override fn branches(): i32 => 1
+  override fn setup(e: Engine, branch: i32) {
+    this.branch = branch
+    this.ai = e.matrix.cell(this.a, branch)
+    this.bi = e.matrix.cell(this.b, branch)
+    this.ia = e.matrix.cell(branch, this.a)
+    this.ib = e.matrix.cell(branch, this.b)
+  }
+  override fn load(e: Engine) {
+    let v = e.matrix.values
+    v[this.ai] = v[this.ai] + 1.0
+    v[this.bi] = v[this.bi] - 1.0
+    v[this.ia] = v[this.ia] + 1.0
+    v[this.ib] = v[this.ib] - 1.0
+    e.matrix.rhs[this.branch] = e.matrix.rhs[this.branch] + this.at(e.t) * e.sources
+  }
+}
+
+// SPICE's junction limiting: a large step along an exponential is taken on its logarithm.
+fn limitJunction(wanted: f64, last: f64, critical: f64, vt: f64): f64 {
+  if wanted > critical && Math.abs(wanted - last) > 2.0 * vt {
+    if last > 0.0 {
+      let arg = 1.0 + (wanted - last) / vt
+      return if arg > 0.0 { last + vt * Math.log(arg) } else { critical }
+    }
+    return vt * Math.log(wanted / vt)
+  }
+  return wanted
+}
+
+fn criticalVoltage(saturation: f64, vt: f64): f64 => vt * Math.log(vt / (1.4142135623730951 * saturation))
+
+class Diode : Device {
+  var a: i32
+  var k: i32
+  var saturation: f64
+  var vt: f64
+  var critical: f64
+  // The breakdown voltage; 0 = none.
+  var breakdown: f64
+  var last: f64 = 0.0
+  var aa: i32 = 0
+  var kk: i32 = 0
+  var ak: i32 = 0
+  var ka: i32 = 0
+  constructor(a: i32, k: i32, saturation: f64, emission: f64, breakdown: f64) {
+    super()
+    this.a = a
+    this.k = k
+    this.saturation = saturation
+    this.vt = emission * THERMAL
+    this.critical = criticalVoltage(saturation, emission * THERMAL)
+    this.breakdown = breakdown
+  }
+  override fn setup(e: Engine, branch: i32) {
+    this.aa = e.matrix.cell(this.a, this.a)
+    this.kk = e.matrix.cell(this.k, this.k)
+    this.ak = e.matrix.cell(this.a, this.k)
+    this.ka = e.matrix.cell(this.k, this.a)
+  }
+  override fn load(e: Engine) {
+    let wanted = e.x[this.a] - e.x[this.k]
+    var u = 0.0
+    if this.breakdown > 0.0 && wanted < 0.0 - this.breakdown + 10.0 * this.vt {
+      u = 0.0 - this.breakdown - limitJunction(0.0 - wanted - this.breakdown, 0.0 - this.last - this.breakdown, this.critical, this.vt)
+    } else {
+      u = limitJunction(wanted, this.last, this.critical, this.vt)
+    }
+    if Math.abs(u - wanted) > 0.000001 { e.limited = true }
+    this.last = u
+    let x = Math.exp(Math.min(u / this.vt, 80.0))
+    var i = this.saturation * (x - 1.0) + e.gmin * u
+    var g = this.saturation * x / this.vt + e.gmin
+    if this.breakdown > 0.0 {
+      let back = this.saturation * Math.exp(Math.min((0.0 - u - this.breakdown) / this.vt, 80.0))
+      i = i - back
+      g = g + back / this.vt
+    }
+    let v = e.matrix.values
+    v[this.aa] = v[this.aa] + g
+    v[this.kk] = v[this.kk] + g
+    v[this.ak] = v[this.ak] - g
+    v[this.ka] = v[this.ka] - g
+    let r = e.matrix.rhs
+    r[this.a] = r[this.a] + g * u - i
+    r[this.k] = r[this.k] - g * u + i
+  }
+}
+
+// A bipolar transistor (Gummel-Poon's transport part, with the Early voltage). polarity: 1 NPN, -1 PNP.
+class Bipolar : Device {
+  var c: i32
+  var b: i32
+  var em: i32
+  var polarity: f64
+  var saturation: f64
+  var forward: f64
+  var reverse: f64
+  var early: f64
+  var critical: f64
+  var lastBe: f64 = 0.0
+  var lastBc: f64 = 0.0
+  var cells: I32Array = I32Array(9)
+  constructor(c: i32, b: i32, em: i32, polarity: f64, saturation: f64, forward: f64, reverse: f64, early: f64) {
+    super()
+    this.c = c
+    this.b = b
+    this.em = em
+    this.polarity = polarity
+    this.saturation = saturation
+    this.forward = forward
+    this.reverse = reverse
+    this.early = early
+    this.critical = criticalVoltage(saturation, THERMAL)
+  }
+  override fn setup(e: Engine, branch: i32) {
+    let m = e.matrix
+    let s = this.cells
+    s[0] = m.cell(this.c, this.c)
+    s[1] = m.cell(this.c, this.b)
+    s[2] = m.cell(this.c, this.em)
+    s[3] = m.cell(this.b, this.c)
+    s[4] = m.cell(this.b, this.b)
+    s[5] = m.cell(this.b, this.em)
+    s[6] = m.cell(this.em, this.c)
+    s[7] = m.cell(this.em, this.b)
+    s[8] = m.cell(this.em, this.em)
+  }
+  override fn load(e: Engine) {
+    let p = this.polarity
+    let wantBe = p * (e.x[this.b] - e.x[this.em])
+    let wantBc = p * (e.x[this.b] - e.x[this.c])
+    let be = limitJunction(wantBe, this.lastBe, this.critical, THERMAL)
+    let bc = limitJunction(wantBc, this.lastBc, this.critical, THERMAL)
+    if Math.abs(be - wantBe) + Math.abs(bc - wantBc) > 0.000001 { e.limited = true }
+    this.lastBe = be
+    this.lastBc = bc
+    let xf = Math.exp(Math.min(be / THERMAL, 80.0))
+    let xr = Math.exp(Math.min(bc / THERMAL, 80.0))
+    let f = this.saturation * (xf - 1.0)
+    let r = this.saturation * (xr - 1.0)
+    let gf = this.saturation * xf / THERMAL
+    let gr = this.saturation * xr / THERMAL
+    // The base charge: 1 / (1 - vbc / VAF).
+    let shape = if this.early > 0.0 { 1.0 - bc / this.early } else { 1.0 }
+    let bend = if this.early > 0.0 { 0.0 - 1.0 / this.early } else { 0.0 }
+    let base = f / this.forward + e.gmin * be + r / this.reverse + e.gmin * bc
+    let baseBe = gf / this.forward + e.gmin
+    let baseBc = gr / this.reverse + e.gmin
+    let coll = (f - r) * shape - r / this.reverse - e.gmin * bc
+    let collBe = gf * shape
+    let collBc = 0.0 - gr * shape + (f - r) * bend - gr / this.reverse - e.gmin
+    let v = e.matrix.values
+    let s = this.cells
+    v[s[0]] = v[s[0]] - collBc
+    v[s[1]] = v[s[1]] + collBe + collBc
+    v[s[2]] = v[s[2]] - collBe
+    v[s[3]] = v[s[3]] - baseBc
+    v[s[4]] = v[s[4]] + baseBe + baseBc
+    v[s[5]] = v[s[5]] - baseBe
+    v[s[6]] = v[s[6]] + collBc + baseBc
+    v[s[7]] = v[s[7]] - collBe - collBc - baseBe - baseBc
+    v[s[8]] = v[s[8]] + collBe + baseBe
+    let ic = p * (collBe * be + collBc * bc - coll)
+    let ib = p * (baseBe * be + baseBc * bc - base)
+    let rhs = e.matrix.rhs
+    rhs[this.c] = rhs[this.c] + ic
+    rhs[this.b] = rhs[this.b] + ib
+    rhs[this.em] = rhs[this.em] - ic - ib
+  }
+}
+
+// A MOSFET of level 1 (Shichman-Hodges), its body at its source. polarity: 1 N, -1 P.
+class Mosfet : Device {
+  var d: i32
+  var g: i32
+  var s: i32
+  var polarity: f64
+  var threshold: f64
+  var beta: f64
+  var lambda: f64
+  var lastGs: f64 = 0.0
+  var lastDs: f64 = 0.0
+  var cells: I32Array = I32Array(6)
+  constructor(d: i32, g: i32, s: i32, polarity: f64, threshold: f64, beta: f64, lambda: f64) {
+    super()
+    this.d = d
+    this.g = g
+    this.s = s
+    this.polarity = polarity
+    this.threshold = threshold
+    this.beta = beta
+    this.lambda = lambda
+  }
+  override fn setup(e: Engine, branch: i32) {
+    let c = this.cells
+    c[0] = e.matrix.cell(this.d, this.d)
+    c[1] = e.matrix.cell(this.d, this.g)
+    c[2] = e.matrix.cell(this.d, this.s)
+    c[3] = e.matrix.cell(this.s, this.d)
+    c[4] = e.matrix.cell(this.s, this.g)
+    c[5] = e.matrix.cell(this.s, this.s)
+  }
+  override fn load(e: Engine) {
+    let p = this.polarity
+    var gs = p * (e.x[this.g] - e.x[this.s])
+    var ds = p * (e.x[this.d] - e.x[this.s])
+    let wantGs = gs
+    let wantDs = ds
+    // No more than 2 V a round at the gate and 4 V at the drain.
+    gs = Math.max(this.lastGs - 2.0, Math.min(this.lastGs + 2.0, gs))
+    ds = Math.max(this.lastDs - 4.0, Math.min(this.lastDs + 4.0, ds))
+    if Math.abs(gs - wantGs) + Math.abs(ds - wantDs) > 0.000001 { e.limited = true }
+    this.lastGs = gs
+    this.lastDs = ds
+    // With the drain below the source, the two change places.
+    let turned = ds < 0.0
+    let vgs = if turned { gs - ds } else { gs }
+    let vds = Math.abs(ds)
+    let over = vgs - this.threshold
+    var i = 0.0
+    var gm = 0.0
+    var gd = 0.0
+    if over > 0.0 {
+      let long = 1.0 + this.lambda * vds
+      if vds < over {
+        i = this.beta * (over - vds * 0.5) * vds * long
+        gm = this.beta * vds * long
+        gd = this.beta * (over - vds) * long + this.beta * (over - vds * 0.5) * vds * this.lambda
+      } else {
+        i = 0.5 * this.beta * over * over * long
+        gm = this.beta * over * long
+        gd = 0.5 * this.beta * over * over * this.lambda
+      }
+    }
+    // To the real gate-source and drain-source voltages.
+    var current = i
+    var byGs = gm
+    var byDs = gd
+    if turned {
+      current = 0.0 - i
+      byGs = 0.0 - gm
+      byDs = gm + gd
+    }
+    current = current + e.gmin * ds
+    byDs = byDs + e.gmin
+    let v = e.matrix.values
+    let c = this.cells
+    v[c[0]] = v[c[0]] + byDs
+    v[c[1]] = v[c[1]] + byGs
+    v[c[2]] = v[c[2]] - byGs - byDs
+    v[c[3]] = v[c[3]] - byDs
+    v[c[4]] = v[c[4]] - byGs
+    v[c[5]] = v[c[5]] + byGs + byDs
+    let right = p * (byGs * gs + byDs * ds - current)
+    let r = e.matrix.rhs
+    r[this.d] = r[this.d] + right
+    r[this.s] = r[this.s] - right
+  }
+}
+
+// An amplifier: limit * tanh(gain * (plus - minus) / limit) against ground, without resistance.
+class Amplifier : Device {
+  var out: i32
+  var plus: i32
+  var minus: i32
+  var gain: f64
+  var limit: f64
+  var branch: i32 = 0
+  var cells: I32Array = I32Array(4)
+  constructor(out: i32, plus: i32, minus: i32, gain: f64, limit: f64) {
+    super()
+    this.out = out
+    this.plus = plus
+    this.minus = minus
+    this.gain = gain
+    this.limit = limit
+  }
+  override fn branches(): i32 => 1
+  override fn setup(e: Engine, branch: i32) {
+    this.branch = branch
+    this.cells[0] = e.matrix.cell(this.out, branch)
+    this.cells[1] = e.matrix.cell(branch, this.out)
+    this.cells[2] = e.matrix.cell(branch, this.plus)
+    this.cells[3] = e.matrix.cell(branch, this.minus)
+  }
+  override fn load(e: Engine) {
+    let u = e.x[this.plus] - e.x[this.minus]
+    let th = Math.tanh(this.gain * u / this.limit)
+    let slope = this.gain * (1.0 - th * th)
+    let v = e.matrix.values
+    let c = this.cells
+    v[c[0]] = v[c[0]] + 1.0
+    v[c[1]] = v[c[1]] + 1.0
+    v[c[2]] = v[c[2]] - slope
+    v[c[3]] = v[c[3]] + slope
+    e.matrix.rhs[this.branch] = e.matrix.rhs[this.branch] + this.limit * th - slope * u
+  }
+}
+
+class Engine {
+  // Variables beside ground: the nodes 1..nodes, then the branches.
+  var nodes: i32
+  var devices: List<Device> = List<Device>()
+  var matrix: SparseMatrix = SparseMatrix(1)
+  var x: F64Array = F64Array(1)
+  var next: F64Array = F64Array(1)
+  var x1: F64Array = F64Array(1)
+  var x2: F64Array = F64Array(1)
+  var diagonal: I32Array = I32Array(0)
+  var size: i32 = 1
+  var t: f64 = 0.0
+  var h: f64 = 0.000000001
+  var h1: f64 = 0.000000001
+  var h2: f64 = 0.000000001
+  var wantedStep: f64 = 0.0
+  var largestStep: f64 = 0.00001
+  var slope: f64 = 0.0
+  // Backward Euler for the first step and after a jump; the trapezoidal rule otherwise.
+  var gear: bool = true
+  // The operating point: charges stand still.
+  var still: bool = false
+  var limited: bool = false
+  var gmin: f64 = GMIN
+  var shunt: f64 = 0.0
+  var sources: f64 = 1.0
+  var relative: f64 = 0.001
+  var sinceJump: i32 = 0
+  var corner: f64 = 1000000000.0
+  // What it cost.
+  var rounds: i32 = 0
+  var steps: i32 = 0
+  var refused: i32 = 0
+  var failed: bool = false
+
+  constructor(nodes: i32) { this.nodes = nodes }
+
+  fn add(device: Device) { this.devices.add(device) }
+
+  fn setup() {
+    var size = this.nodes + 1
+    for d in this.devices { size = size + d.branches() }
+    this.size = size
+    this.matrix = SparseMatrix(size)
+    this.x = F64Array(size)
+    this.next = F64Array(size)
+    this.x1 = F64Array(size)
+    this.x2 = F64Array(size)
+    this.diagonal = I32Array(this.nodes + 1)
+    for n in 1..this.nodes + 1 { this.diagonal[n] = this.matrix.cell(n, n) }
+    var branch = this.nodes + 1
+    for d in this.devices {
+      d.setup(this, branch)
+      branch = branch + d.branches()
+    }
+    // The coils' shared cells are known once every coil has its branch.
+    this.matrix.allocate()
+    this.still = true
+    for d in this.devices { d.load(this) }
+    this.still = false
+    this.matrix.allocate()
+  }
+
+  fn load() {
+    this.limited = false
+    this.matrix.clear()
+    let count = this.devices.count
+    for i in 0..count { this.devices[i].load(this) }
+    if this.shunt > 0.0 {
+      let v = this.matrix.values
+      for n in 1..this.nodes + 1 { v[this.diagonal[n]] = v[this.diagonal[n]] + this.shunt }
+    }
+    this.matrix.rhs[0] = 0.0
+  }
+
+  // Newton's method at the time and step now set. Leaves the answer in x.
+  fn newton(most: i32): bool {
+    for round in 0..most {
+      this.rounds = this.rounds + 1
+      this.load()
+      var solved = this.matrix.ready && this.matrix.solve(this.next)
+      if !solved {
+        this.load()
+        if !this.matrix.analyse() { return false }
+        this.matrix.allocate()
+        this.load()
+        solved = this.matrix.solve(this.next)
+        if !solved { return false }
+      }
+      let x = this.x
+      let next = this.next
+      var settled = !this.limited && round > 0
+      for i in 1..this.size {
+        let was = x[i]
+        let now = next[i]
+        if !(Math.abs(now) < 1000000000000.0) { return false }
+        if settled {
+          let least = if i <= this.nodes { 0.000001 } else { 0.000000000001 }
+          if Math.abs(now - was) > this.relative * Math.max(Math.abs(now), Math.abs(was)) + least { settled = false }
+        }
+        x[i] = now
+      }
+      if settled { return true }
+    }
+    return false
+  }
+
+  fn zero() { for i in 0..this.size { this.x[i] = 0.0 } }
+
+  // The operating point: Newton as it is, then with less and less conductance to ground, then with rising sources.
+  fn operatingPoint(): bool {
+    this.still = true
+    var ok = this.newton(100)
+    if !ok {
+      this.zero()
+      this.shunt = 0.01
+      ok = true
+      while ok && this.shunt > 0.0000000000001 {
+        ok = this.newton(100)
+        this.shunt = this.shunt / 10.0
+      }
+      this.shunt = 0.0
+      ok = ok && this.newton(100)
+    }
+    if !ok {
+      this.zero()
+      this.shunt = 0.0
+      ok = true
+      for k in 1..51 {
+        this.sources = (f64)k / 50.0
+        ok = ok && this.newton(100)
+      }
+      this.sources = 1.0
+    }
+    this.still = false
+    if ok {
+      for d in this.devices { d.rest(this) }
+      this.begin()
+    }
+    return ok
+  }
+
+  // From here without looking for an operating point: the charges are the ones the parts were given.
+  fn begin() {
+    for i in 0..this.size {
+      this.x1[i] = this.x[i]
+      this.x2[i] = this.x[i]
+    }
+    this.jump()
+  }
+
+  // Something changed at once (a corner of a pulse, a turned knob): a small, sturdy step comes next.
+  fn jump() {
+    this.gear = true
+    this.sinceJump = 0
+    this.wantedStep = Math.min(this.largestStep, Math.max(this.h, this.largestStep * 0.01)) * 0.01
+    this.corner = 1000000000.0
+    for d in this.devices { this.corner = Math.min(this.corner, d.corner(this.t)) }
+  }
+
+  // One accepted step, not past `until`. False when no step is small enough.
+  fn step(until: f64): bool {
+    let from = this.t
+    var h = Math.min(this.wantedStep, this.largestStep)
+    while true {
+      var lands = false
+      let stop = Math.min(until, this.corner)
+      if from + h * 1.0001 >= stop {
+        h = stop - from
+        lands = this.corner <= until
+      } else if from + 2.0 * h > stop {
+        h = (stop - from) * 0.5
+      }
+      this.h = h
+      this.t = from + h
+      this.slope = if this.gear { 1.0 / h } else { 2.0 / h }
+      let ratio = if this.sinceJump > 1 { h / this.h1 } else { 0.0 }
+      for i in 0..this.size { this.x[i] = this.x1[i] + (this.x1[i] - this.x2[i]) * ratio }
+      var ok = this.newton(30)
+      var allowed = this.largestStep
+      if ok {
+        // The charges of the answer itself, not of the last round before it.
+        if this.sinceJump > 1 {
+          for i in 0..this.devices.count { allowed = Math.min(allowed, this.devices[i].allowed(this)) }
+        } else {
+          allowed = h * 2.0
+        }
+        if allowed < h * 0.9 && h > this.largestStep * 0.0000001 {
+          this.refused = this.refused + 1
+          h = Math.max(allowed, h * 0.1)
+          continue
+        }
+        for i in 0..this.devices.count { this.devices[i].accept(this) }
+        for i in 0..this.size {
+          this.x2[i] = this.x1[i]
+          this.x1[i] = this.x[i]
+        }
+        this.h2 = this.h1
+        this.h1 = h
+        this.steps = this.steps + 1
+        this.sinceJump = this.sinceJump + 1
+        if this.sinceJump > 1 { this.gear = false }
+        this.wantedStep = Math.min(allowed, h * 2.0)
+        if lands { this.jump() }
+        return true
+      }
+      this.refused = this.refused + 1
+      this.gear = true
+      h = h * 0.125
+      if h < 0.000000000000000001 {
+        this.failed = true
+        this.t = from
+        return false
+      }
+    }
+  }
+}

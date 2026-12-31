@@ -2,7 +2,7 @@
 
 import "std.collections"
 import { Math } from "std.math"
-import { Device, Engine } from "./engine"
+import { Device, Engine, Paths } from "./engine"
 import { ComplexMatrix } from "./matrix"
 import { TURN, Wave } from "./waves"
 
@@ -21,6 +21,7 @@ class Source : Device {
     this.b = b
     this.wave = Wave(volt)
   }
+  override fn conduct(paths: Paths) { paths.join(this.a, this.b) }
   fn sine(amplitude: f64, frequency: f64): Source {
     this.wave.sine(amplitude, frequency, 0.0, 0.0, 0.0)
     return this
@@ -62,6 +63,7 @@ class CurrentSource : Device {
     this.b = b
     this.wave = Wave(ampere)
   }
+  override fn conduct(paths: Paths) { paths.push(this.a, this.b) }
   override fn corner(after: f64): f64 => this.wave.corner(after)
   override fn setup(e: Engine) {}
   override fn load(e: Engine) {
@@ -95,6 +97,7 @@ class Amplifier : Device {
     this.gain = gain
     this.limit = limit
   }
+  override fn conduct(paths: Paths) { paths.join(this.out, 0) }
   override fn branches(): i32 => 1
   override fn setup(e: Engine) {
     this.cells.add(e.matrix.cell(this.out, this.branch))

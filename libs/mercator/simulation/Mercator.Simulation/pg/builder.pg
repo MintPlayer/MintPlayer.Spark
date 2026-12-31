@@ -1,0 +1,834 @@
+// From the parts and nets of a schematic to a circuit that runs, with the way back: which node is which net, and which current is which pin's.
+//
+// It knows no drawing. Whoever calls it numbers the nets, pins, parts and instruments, and gets the answers under the same numbers. What it cannot
+// place it names, and it never leaves a part out silently.
+
+import "std.collections"
+import { Math } from "std.math"
+import "std.strings"
+import { Device, Engine, Paths } from "@mintplayer/circuit-solver/engine"
+import { GateKind, InputPin, Logic, OutputPin, Signal } from "@mintplayer/circuit-solver/logic"
+import { Flow } from "@mintplayer/circuit-solver/flowchart"
+import { logicIsOptional, logicIsOutput, logicNodes, logicPart, LogicKind, LogicLevels, LogicPart } from "@mintplayer/circuit-models/digital"
+import { Chip, ChipPin, pinBehaviour, PINS_MODEL } from "./chips"
+import { Capacitor, Inductor, Resistor } from "@mintplayer/circuit-solver/passive"
+import { CurrentSource, Source } from "@mintplayer/circuit-solver/sources"
+import { Circuit } from "@mintplayer/circuit-spice/circuit"
+import { Library, Offer } from "@mintplayer/circuit-spice/library"
+import { placeOffer } from "@mintplayer/circuit-spice/offers"
+import { SpiceError, Trouble } from "@mintplayer/circuit-spice/problems"
+import { partValue } from "@mintplayer/circuit-spice/values"
+import { ModelKind, ModelSetting, settingByValue, sheetFor } from "@mintplayer/circuit-models/proposal"
+import { amountOf, Clash, clashesOf } from "./clashes"
+import { Feed, Lead, Setup, setupOf } from "./instruments"
+import { InstrumentKind, PlacedInstrument, PlacedMeter, PlacedPart, PlacedPin, PlacedSupply, PlacedText, Plan } from "./plan"
+
+// ---- What is wrong with a part ----
+
+enum Fault {
+  // Nobody knows its model, or the catalogue no longer has it.
+  NoModel = 0,
+  // A value or a setting that is no amount of what it must be: `subject` is its text, empty when there is none.
+  Unreadable = 1,
+  // A setting it cannot do without: `subject` is its name, such as "volt".
+  MissingSetting = 2,
+  // A node of the model that no pin is on: `subject` is the node. The part is in the circuit all the same.
+  MissingPin = 3,
+  // Something in its SPICE text: `trouble`, `subject`, `line` and `path` are as in Problem.
+  Text = 4
+}
+
+class Flaw {
+  var fault: Fault
+  // PlacedPart.id; -1 when it is about an instrument.
+  var part: i32
+  // PlacedInstrument.id, or -1. `subject` is then the name of its setting.
+  var instrument: i32 = -1
+  var subject: string
+  var trouble: Trouble = Trouble.Unreadable
+  var line: i32 = 0
+  var path: string = ""
+  constructor(fault: Fault, part: i32, subject: string) {
+    this.fault = fault
+    this.part = part
+    this.subject = subject
+  }
+}
+
+// A piece of the circuit that no direct current can reach from ground, such as the far side of a transformer, or a pin in the air.
+class Island {
+  var nets: List<i32> = List<i32>()
+  // The pins in it, by PlacedPin.id.
+  var pins: List<i32> = List<i32>()
+  // A current is forced into it, as into an amplifier's input in the air: then there is no answer, and the circuit must not run. Otherwise its voltages
+  // are right among themselves, and one of its nodes is held near 0 volt by a very large resistance.
+  var stuck: bool
+  constructor(stuck: bool) { this.stuck = stuck }
+}
+
+// ---- What comes out ----
+
+// What an instrument is in the circuit. The sources are in the order of its `feeds`, and what it measures in that of its `leads`; null where a terminal
+// of theirs is on no net.
+class Fitted {
+  var placed: PlacedInstrument
+  var setup: Setup
+  var sources: List<Source?> = List<Source?>()
+  var senses: List<Sense?> = List<Sense?>()
+  constructor(placed: PlacedInstrument, setup: Setup) {
+    this.placed = placed
+    this.setup = setup
+  }
+}
+
+// A wire whose current can be read. The micro-ohm it has keeps two of them side by side from being a loop without an answer, and lets two pins on one net
+// share their current evenly.
+class Sense : Device {
+  var a: i32
+  var b: i32
+  var cells: List<i32> = List<i32>()
+  constructor(a: i32, b: i32) {
+    super()
+    this.a = a
+    this.b = b
+  }
+  override fn conduct(paths: Paths) { paths.join(this.a, this.b) }
+  override fn branches(): i32 => 1
+  override fn setup(e: Engine) {
+    this.cells.clear()
+    this.cells.add(e.matrix.cell(this.a, this.branch))
+    this.cells.add(e.matrix.cell(this.b, this.branch))
+    this.cells.add(e.matrix.cell(this.branch, this.a))
+    this.cells.add(e.matrix.cell(this.branch, this.b))
+    this.cells.add(e.matrix.cell(this.branch, this.branch))
+  }
+  override fn load(e: Engine) {
+    let v = e.matrix.values
+    let c = this.cells
+    v[c[0]] = v[c[0]] + 1.0
+    v[c[1]] = v[c[1]] - 1.0
+    v[c[2]] = v[c[2]] + 1.0
+    v[c[3]] = v[c[3]] - 1.0
+    v[c[4]] = v[c[4]] - 0.000001
+  }
+}
+
+// What a voltmeter lets through: ten million ohm, as a usual one.
+const METER_OHM: f64 = 10000000.0
+// A contact that is made, and one that is not.
+const CLOSED_OHM: f64 = 0.01
+// Far above what holds an island, or a wire behind an open switch would seem to be at half the voltage.
+const OPEN_OHM: f64 = 1000000000000.0
+// No resistor is less, "0R" as well.
+const LEAST_OHM: f64 = 0.000001
+// A voltage in a clash above this one is of a source that changes.
+const CHANGING: f64 = 1000000.0
+// What holds an island.
+const HOLD_OHM: f64 = 1000000000.0
+
+class Built {
+  var circuit: Circuit = Circuit(Library())
+  var engine: Engine
+  // Whatever runs the circuit steps by this: it is the engine's own step when there is nothing digital.
+  var logic: Logic
+  var flaws: List<Flaw> = List<Flaw>()
+  var islands: List<Island> = List<Island>()
+  // Supplies that contradict each other, or that are shorted.
+  var clashes: List<Clash> = List<Clash>()
+  // Whether there is a net that counts as 0 volt, and anything that gives a voltage or a current.
+  var grounded: bool = true
+  var powered: bool = false
+  // By net.
+  var nodes: List<i32> = List<i32>()
+  // By PlacedPin.id: one for each unit that the pin is in.
+  var senses: Map<i32, List<Sense>> = Map<i32, List<Sense>>()
+  var supplies: Map<i32, Source> = Map<i32, Source>()
+  var meters: Map<i32, PlacedMeter> = Map<i32, PlacedMeter>()
+  var shunts: Map<i32, Sense> = Map<i32, Sense>()
+  var instruments: Map<i32, Fitted> = Map<i32, Fitted>()
+  // The chips without a model, whose pins a run drives.
+  var chips: List<Chip> = List<Chip>()
+  // From the name a part has in the circuit to PlacedPart.id.
+  var owners: Map<string, i32> = Map<string, i32>()
+  constructor() {
+    this.engine = this.circuit.engine
+    this.logic = Logic(this.engine)
+  }
+
+  // Whether it can run. A model's node without a pin, an island that isn't stuck and a circuit without a source are worth a word, and no more.
+  fn ready(): bool {
+    if !this.grounded || this.clashes.count > 0 { return false }
+    for each in this.flaws {
+      if each.fault != Fault.MissingPin { return false }
+    }
+    for each in this.islands {
+      if each.stuck { return false }
+    }
+    return true
+  }
+
+  // The voltage of a net now; 0 for none.
+  fn volt(net: i32): f64 => if net < 0 || net >= this.nodes.count { 0.0 } else { this.engine.x[this.nodes[net]] }
+
+  // The current that runs into the part at a pin; null when nothing of the simulation is on that pin, or the plan did not ask for currents.
+  fn current(pin: i32): f64? {
+    if !this.senses.has(pin) { return null }
+    var sum = 0.0
+    for each in this.senses.get(pin)! { sum = sum + this.engine.x[each.branch] }
+    return sum
+  }
+
+  // What a supply delivers, in ampere.
+  fn delivered(supply: i32): f64? => if this.supplies.has(supply) { 0.0 - this.engine.x[this.supplies.get(supply)!.branch] } else { null }
+
+  // What an instrument measures now with one of its leads: a voltage or a current. Null when one of its terminals is on no net.
+  fn lead(instrument: i32, index: i32): f64? {
+    if !this.instruments.has(instrument) { return null }
+    let fitted = this.instruments.get(instrument)!
+    if index >= fitted.setup.leads.count { return null }
+    let lead = fitted.setup.leads[index]
+    let nets = fitted.placed.nets
+    if lead.ampere {
+      let sense = fitted.senses[index]
+      return if sense == null { null } else { this.engine.x[sense.branch] }
+    }
+    if nets[lead.plus] < 0 { return null }
+    let minus = if lead.minus < 0 { 0.0 } else { this.volt(nets[lead.minus]) }
+    return this.volt(nets[lead.plus]) - minus
+  }
+
+  // What one of an instrument's sources delivers, in ampere.
+  fn fed(instrument: i32, index: i32): f64? {
+    if !this.instruments.has(instrument) { return null }
+    let fitted = this.instruments.get(instrument)!
+    if index >= fitted.sources.count { return null }
+    let source = fitted.sources[index]
+    return if source == null { null } else { 0.0 - this.engine.x[source.branch] }
+  }
+
+  fn reading(meter: i32): f64? {
+    if !this.meters.has(meter) { return null }
+    if this.shunts.has(meter) { return this.engine.x[this.shunts.get(meter)!.branch] }
+    let placed = this.meters.get(meter)!
+    return this.volt(placed.plus) - this.volt(placed.minus)
+  }
+
+  // The part that a name in the circuit belongs to, such as the engine's `unsettled`; -1 for none.
+  fn partOf(name: string): i32 {
+    let dot = name.indexOf(".")
+    let key = if dot < 0 { name } else { name.substring(0, dot) }
+    return if this.owners.has(key) { this.owners.get(key)! } else { -1 }
+  }
+}
+
+// ---- The builder ----
+
+// The nodes of a chip's supply, and the source that is its own when it has no pin for it.
+class Rails {
+  var vcc: i32
+  var gnd: i32
+  var source: Source? = null
+  constructor(vcc: i32, gnd: i32) {
+    this.vcc = vcc
+    this.gnd = gnd
+  }
+}
+
+// The gate behind an output of a logic part.
+fn gateOf(kind: LogicKind, node: string): GateKind => match kind {
+  LogicKind.Buffer => GateKind.Buffer
+  LogicKind.Not => GateKind.Not
+  LogicKind.And => GateKind.And
+  LogicKind.Nand => GateKind.Nand
+  LogicKind.Or => GateKind.Or
+  LogicKind.Nor => GateKind.Nor
+  LogicKind.Xor => GateKind.Xor
+  LogicKind.Xnor => GateKind.Xnor
+  LogicKind.DFlipFlop => GateKind.DFlipFlop
+  LogicKind.JkFlipFlop => GateKind.JkFlipFlop
+  LogicKind.SrLatch => GateKind.SrLatch
+  LogicKind.Counter => GateKind.Counter
+  LogicKind.ShiftRegister => GateKind.Shift
+  _ => if node == "co" { GateKind.Carry } else { GateKind.OneOf }
+}
+
+fn offerOf(library: Library, name: string): Offer? {
+  let wanted = name.toLowerAscii()
+  for each in library.offers {
+    if each.name == wanted { return each }
+  }
+  return null
+}
+
+class Builder {
+  var plan: Plan
+  var built: Built = Built()
+  // The texts read so far: a design has the same transistor twenty times.
+  var libraries: Map<string, Library> = Map<string, Library>()
+  var loose: i32 = 0
+  // The pins and the nodes they are on, in step.
+  var feet: List<i32> = List<i32>()
+  var footing: List<i32> = List<i32>()
+  var crowds: Map<i32, i32> = Map<i32, i32>()
+  var counted: bool = false
+  constructor(plan: Plan) { this.plan = plan }
+
+  fn flaw(fault: Fault, owner: PlacedPart, subject: string) { this.built.flaws.add(Flaw(fault, owner.id, subject)) }
+
+  // A net's node; one of its own for a pin that is on no net.
+  fn on(net: i32): i32 {
+    if net >= 0 && net < this.built.nodes.count { return this.built.nodes[net] }
+    this.loose = this.loose + 1
+    return this.built.circuit.node("loose${this.loose}")
+  }
+
+  fn foot(leg: PlacedPin): i32 {
+    let node = this.on(leg.net)
+    this.feet.add(leg.id)
+    this.footing.add(node)
+    return node
+  }
+
+  // The node of the circuit for one of the model's.
+  fn joint(owner: PlacedPart, unit: i32, key: string, name: string): i32 {
+    let legs = List<PlacedPin>()
+    for leg in owner.pins {
+      if leg.unit == unit && leg.node.toLowerAscii() == name { legs.add(leg) }
+    }
+    if legs.count == 0 {
+      this.flaw(Fault.MissingPin, owner, name)
+      return this.on(-1)
+    }
+    if legs.count == 1 && !this.plan.currents { return this.foot(legs[0]) }
+    return this.through(key, name, legs)
+  }
+
+  // One node for some pins, each through a wire whose current can be read.
+  fn through(key: string, name: string, legs: List<PlacedPin>): i32 {
+    let inside = this.built.circuit.node("${key}@${name}")
+    for leg in legs {
+      let sense = Sense(this.foot(leg), inside)
+      this.built.circuit.add("${key}.@${name}", sense)
+      if !this.built.senses.has(leg.id) { this.built.senses.set(leg.id, List<Sense>()) }
+      this.built.senses.get(leg.id)!.add(sense)
+    }
+    return inside
+  }
+
+  // The amount that a part is of: its setting, else the value beside it.
+  fn amount(owner: PlacedPart, setting: string, unit: string): f64? {
+    let own = owner.setting(setting)
+    let text = if own == null { owner.value } else { own! }
+    let found = amountOf(text, unit)
+    if found == null { this.flaw(Fault.Unreadable, owner, text) }
+    return found
+  }
+
+  fn whether(owner: PlacedPart, setting: string): bool {
+    let text = owner.setting(setting)
+    if text == null { return false }
+    let read = partValue(text!)
+    return read != null && read.value > 0.0
+  }
+
+  fn contact(key: string, name: string, a: i32, b: i32, closed: bool) {
+    this.built.circuit.add("${key}.${name}", Resistor(a, b, if closed { CLOSED_OHM } else { OPEN_OHM }))
+  }
+
+  // Two contacts, or a common one between two. The window for a model has called the common one `a` and the others `b` and `c`; the proposal calls them
+  // `com`, `a` and `b`. Where it stands when a run starts is the setting `closed`: for a change-over switch, 0 is the first of its two contacts.
+  fn switched(owner: PlacedPart, key: string) {
+    let closed = this.whether(owner, "closed")
+    var common = false
+    var third = false
+    for leg in owner.pins {
+      if leg.node == "com" { common = true }
+      if leg.node == "c" { third = true }
+    }
+    if common || third {
+      let middle = this.joint(owner, 0, key, if common { "com" } else { "a" })
+      this.contact(key, "s1", middle, this.joint(owner, 0, key, if common { "a" } else { "b" }), !closed)
+      this.contact(key, "s2", middle, this.joint(owner, 0, key, if common { "b" } else { "c" }), closed)
+    } else {
+      this.contact(key, "s1", this.joint(owner, 0, key, "a"), this.joint(owner, 0, key, "b"), closed)
+    }
+  }
+
+  // The model with the numbers of our catalogue, as a text.
+  fn sheet(owner: PlacedPart): Library? {
+    let settings = List<ModelSetting>()
+    for each in owner.settings {
+      let read = partValue(each.text)
+      if read == null {
+        this.flaw(Fault.Unreadable, owner, each.text)
+        return null
+      }
+      settings.add(ModelSetting(each.name, read.value))
+    }
+    let byValue = settingByValue(owner.model)
+    if byValue != "" && owner.setting(byValue) == null {
+      let read = partValue(owner.value)
+      if read != null { settings.add(ModelSetting(byValue, read.value)) }
+    }
+    let found = sheetFor(owner.model, settings)
+    if found == null {
+      // What it would take to have one.
+      for name in ["volt", "ohm"] {
+        let more = List<ModelSetting>()
+        more.add(ModelSetting(name, 1.0))
+        for each in settings { more.add(each) }
+        if sheetFor(owner.model, more) != null {
+          this.flaw(Fault.MissingSetting, owner, name)
+          return null
+        }
+      }
+      this.flaw(Fault.NoModel, owner, owner.model)
+      return null
+    }
+    var known = owner.model
+    for each in settings { known = known + "|${each.name}=${each.value}" }
+    if !this.libraries.has(known) { this.libraries.set(known, Library.read(found!.text("m"))) }
+    return this.libraries.get(known)
+  }
+
+  fn written(source: PlacedText): Library {
+    let known = "#${source.id}"
+    if !this.libraries.has(known) { this.libraries.set(known, Library.read(source.text)) }
+    return this.libraries.get(known)!
+  }
+
+  // ---- Logic parts and chips without a model ----
+
+  // The pins of a node: of one unit, or with `unit` -1 of any, each pin once.
+  fn legsOf(owner: PlacedPart, unit: i32, node: string): List<PlacedPin> {
+    let legs = List<PlacedPin>()
+    let wanted = node.toLowerAscii()
+    for leg in owner.pins {
+      if (unit >= 0 && leg.unit != unit) || leg.node.toLowerAscii() != wanted { continue }
+      var known = false
+      for each in legs {
+        if each.id == leg.id { known = true }
+      }
+      if !known { legs.add(leg) }
+    }
+    return legs
+  }
+
+  // The node of those pins, as `joint` makes it.
+  fn gathered(key: string, name: string, legs: List<PlacedPin>): i32 {
+    if legs.count == 1 && !this.plan.currents { return this.foot(legs[0]) }
+    return this.through(key, name, legs)
+  }
+
+  // How much is on each net: its pins, and two for what drives or measures it.
+  fn crowd(net: i32, much: i32) {
+    if net >= 0 { this.crowds.set(net, (if this.crowds.has(net) { this.crowds.get(net)! } else { 0 }) + much) }
+  }
+  // Whether a pin on this net is connected to anything.
+  fn wired(net: i32): bool {
+    if net < 0 || net >= this.plan.nets { return false }
+    if net == this.plan.ground { return true }
+    if !this.counted {
+      this.counted = true
+      let seen = Map<i32, bool>()
+      for owner in this.plan.parts {
+        for leg in owner.pins {
+          if seen.has(leg.id) { continue }
+          seen.set(leg.id, true)
+          this.crowd(leg.net, 1)
+        }
+      }
+      for each in this.plan.supplies {
+        this.crowd(each.plus, 2)
+        this.crowd(each.minus, 2)
+      }
+      for each in this.plan.meters {
+        this.crowd(each.plus, 2)
+        this.crowd(each.minus, 2)
+      }
+      for each in this.plan.instruments {
+        for net in each.nets { this.crowd(net, 2) }
+      }
+    }
+    return this.crowds.has(net) && this.crowds.get(net)! > 1
+  }
+
+  // A node without a pin, or a supply pin without a supply: said once for a part.
+  fn missing(owner: PlacedPart, node: string) {
+    for each in this.built.flaws {
+      if each.fault == Fault.MissingPin && each.part == owner.id && each.subject == node { return }
+    }
+    this.flaw(Fault.MissingPin, owner, node)
+  }
+
+  // The node of a supply's pins; null when the model has none on it.
+  fn rail(owner: PlacedPart, key: string, node: string): i32? {
+    let legs = this.legsOf(owner, -1, node)
+    if legs.count == 0 { return null }
+    var connected = false
+    for leg in legs { connected = connected || this.wired(leg.net) }
+    if !connected { this.missing(owner, node) }
+    return this.gathered(key, node, legs)
+  }
+
+  // A setting that is an amount, or `otherwise` without one.
+  fn optional(owner: PlacedPart, setting: string, unit: string, otherwise: f64): f64 {
+    let text = owner.setting(setting)
+    if text == null { return otherwise }
+    let found = amountOf(text!, unit)
+    if found == null {
+      this.flaw(Fault.Unreadable, owner, text!)
+      return otherwise
+    }
+    return found!
+  }
+
+  // The supply of a chip. `own`: without a pin for it, ground is the circuit's, and the supply one of the chip's own of the setting "volt", or 5 volt.
+  fn rails(owner: PlacedPart, key: string, own: bool): Rails {
+    let ground = this.rail(owner, key, "gnd")
+    var gnd = 0
+    if ground != null {
+      gnd = ground!
+    } else if !own {
+      this.missing(owner, "gnd")
+      gnd = this.on(-1)
+    }
+    let supply = this.rail(owner, key, "vcc")
+    if supply != null { return Rails(supply!, gnd) }
+    if !own {
+      this.missing(owner, "vcc")
+      return Rails(this.on(-1), gnd)
+    }
+    let inside = this.built.circuit.node("${key}@vcc")
+    let source = Source(inside, gnd, this.optional(owner, "volt", "V", 5.0))
+    this.built.circuit.add("${key}.@vcc", source)
+    let rails = Rails(inside, gnd)
+    rails.source = source
+    return rails
+  }
+
+  // What a unit's input says. One without a pin that it can do without is at rest.
+  fn input(owner: PlacedPart, unit: i32, key: string, node: string, part: LogicPart, rails: Rails): Signal {
+    let legs = this.legsOf(owner, unit, node)
+    if legs.count == 0 {
+      if !logicIsOptional(node) { this.missing(owner, node) }
+      let rest = Signal()
+      rest.high = node == "gate"
+      return rest
+    }
+    let signal = Signal()
+    let levels = part.levels
+    let pin = InputPin(this.gathered(key, node, legs), rails.gnd, rails.vcc, levels.low, levels.high, levels.relative, signal)
+    let low = node == "nset" || node == "nclr"
+    pin.holds = low
+    this.built.logic.reads(pin)
+    if !low { return signal }
+    let turned = Signal()
+    let inputs = List<Signal>()
+    inputs.add(signal)
+    this.built.logic.gate(GateKind.Not, inputs, turned, 0.0)
+    return turned
+  }
+
+  fn logical(owner: PlacedPart, part: LogicPart, name: string, units: List<i32>) {
+    let logic = this.built.logic
+    let rails = this.rails(owner, name, part.generic())
+    let nodes = logicNodes(part.kind, part.activeLow)
+    let counts = part.kind == LogicKind.Counter || part.kind == LogicKind.DecadeCounter
+    for unit in units {
+      let key = "${name}u${unit}"
+      this.built.owners.set(key, owner.id)
+      var inputs = List<Signal>()
+      for node in nodes {
+        if !logicIsOutput(node) { inputs.add(this.input(owner, unit, key, node, part, rails)) }
+      }
+      if counts {
+        // A counter's inputs are clock, clear and hold.
+        let ordered = List<Signal>()
+        ordered.add(inputs[0])
+        ordered.add(inputs[inputs.count - 1])
+        ordered.add(if part.kind == LogicKind.DecadeCounter { inputs[1] } else { Signal() })
+        inputs = ordered
+      }
+      for node in nodes {
+        if !logicIsOutput(node) { continue }
+        let legs = this.legsOf(owner, unit, node)
+        if legs.count == 0 { continue }
+        let out = Signal()
+        logic.gate(gateOf(part.kind, node), inputs, out, part.levels.delay)
+        let gate = logic.gates[logic.gates.count - 1]
+        gate.turned = node == "nq"
+        if counts { gate.modulo = if part.kind == LogicKind.DecadeCounter { 10 } else { 16 } }
+        if node != "nq" && node.len() == 2 && node.startsWith("q") { gate.tap = node.codePointAt(1) - 48 }
+        let pin = OutputPin(this.gathered(key, node, legs), rails.gnd, rails.vcc, part.levels.ohm, part.levels.rise)
+        pin.name = "${key}.${node}"
+        logic.drives(pin, out)
+      }
+    }
+  }
+
+  fn chipped(owner: PlacedPart, name: string) {
+    let logic = this.built.logic
+    let flow = owner.flow
+    let chip = Chip(owner, if flow == null { Flow() } else { flow! })
+    let rails = this.rails(owner, name, true)
+    chip.supply = rails.source
+    let ohm = Math.max(this.optional(owner, "ohm", "Ohm", 50.0), 0.001)
+    for leg in owner.pins {
+      let number = leg.node
+      if number == "vcc" || number == "gnd" || chip.find(number) != null { continue }
+      let text = owner.setting("pin.${number}")
+      if text != null && pinBehaviour(text!) == null { this.flaw(Fault.Unreadable, owner, text!) }
+      let node = this.gathered(name, number, this.legsOf(owner, -1, number))
+      let output = OutputPin(node, rails.gnd, rails.vcc, ohm, 0.000000005)
+      output.name = "${name}.${number}"
+      // It reads at half the supply, with a little room so that it does not chatter.
+      let input = InputPin(node, rails.gnd, rails.vcc, 0.48, 0.52, true, Signal())
+      let pin = ChipPin(number, output, input)
+      logic.drives(output, pin.value)
+      logic.enabled(output, pin.enable)
+      logic.reads(input)
+      chip.pins.add(pin)
+    }
+    chip.begin(0.0)
+    this.built.chips.add(chip)
+  }
+
+  fn placed(owner: PlacedPart) {
+    let source = owner.source
+    let units = List<i32>()
+    for leg in owner.pins {
+      var known = false
+      for each in units {
+        if each == leg.unit { known = true }
+      }
+      if !known { units.add(leg.unit) }
+    }
+    if units.count == 0 { units.add(0) }
+    let name = "p${owner.id}"
+    this.built.owners.set(name, owner.id)
+    if source == null && owner.kind == ModelKind.Part {
+      if owner.model == PINS_MODEL {
+        this.chipped(owner, name)
+        return
+      }
+      let part = logicPart(owner.model)
+      if part != null {
+        this.logical(owner, part!, name, units)
+        return
+      }
+    }
+    if source != null || owner.kind == ModelKind.Part {
+      let library = if source == null { this.sheet(owner) } else { this.written(source) }
+      if library == null { return }
+      let entry = if source == null { "m" } else { source.entry }
+      let offer = offerOf(library, entry)
+      if offer == null {
+        let wrong = Flaw(Fault.Text, owner.id, entry)
+        wrong.trouble = Trouble.MissingSubcircuit
+        for each in library.problems {
+          // Of an encrypted text nothing else can be said.
+          if each.kind == Trouble.Encrypted || each.kind == Trouble.TooLarge { wrong.trouble = each.kind }
+        }
+        this.built.flaws.add(wrong)
+        return
+      }
+      for unit in units {
+        let key = "${name}u${unit}"
+        this.built.owners.set(key, owner.id)
+        let ends = List<i32>()
+        for each in offer.nodes { ends.add(this.joint(owner, unit, key, each)) }
+        placeOffer(this.built.circuit, key, library, offer, ends)
+      }
+      return
+    }
+    if owner.kind == ModelKind.Unknown {
+      this.flaw(Fault.NoModel, owner, "")
+    } else if owner.kind == ModelKind.Switch {
+      this.switched(owner, name)
+    } else if owner.kind == ModelKind.Resistor {
+      let ohm = this.amount(owner, "ohm", "Ohm")
+      if ohm != null { this.built.circuit.add(name, Resistor(this.joint(owner, 0, name, "a"), this.joint(owner, 0, name, "b"), Math.max(ohm!, LEAST_OHM))) }
+    } else if owner.kind == ModelKind.Capacitor {
+      let farad = this.amount(owner, "farad", "F")
+      if farad != null { this.built.circuit.add(name, Capacitor(this.joint(owner, 0, name, "a"), this.joint(owner, 0, name, "b"), farad!, 0.0)) }
+    } else if owner.kind == ModelKind.Inductor {
+      let henry = this.amount(owner, "henry", "H")
+      if henry != null { this.built.circuit.add(name, Inductor(this.joint(owner, 0, name, "a"), this.joint(owner, 0, name, "b"), henry!)) }
+    } else if owner.kind == ModelKind.Battery {
+      let volt = this.amount(owner, "volt", "V")
+      if volt != null { this.built.circuit.add(name, Source(this.joint(owner, 0, name, "p"), this.joint(owner, 0, name, "n"), volt!)) }
+    }
+  }
+
+  // The net of one of an instrument's terminals; ground for -1, and null when nothing is connected there.
+  fn terminal(of: PlacedInstrument, index: i32): i32? {
+    if index < 0 { return if this.built.grounded { this.plan.ground } else { null } }
+    if index >= of.nets.count { return null }
+    let net = of.nets[index]
+    return if net < 0 || net >= this.plan.nets { null } else { net }
+  }
+
+  fn fitted(of: PlacedInstrument) {
+    let built = this.built
+    let setup = setupOf(of)
+    let out = Fitted(of, setup)
+    let name = "x${of.id}"
+    for each in setup.wrong {
+      let wrong = Flaw(Fault.Unreadable, -1, each)
+      wrong.instrument = of.id
+      built.flaws.add(wrong)
+    }
+    for i in 0..setup.feeds.count {
+      let feed: Feed = setup.feeds[i]
+      let plus = this.terminal(of, feed.plus)
+      let minus = this.terminal(of, feed.minus)
+      if plus == null || minus == null {
+        out.sources.add(null)
+        continue
+      }
+      // Two equal supplies side by side share the current by this micro-ohm.
+      let inside = built.circuit.node("${name}@${i}")
+      built.circuit.add("${name}@${i}", Sense(this.on(plus!), inside))
+      let source = Source(inside, this.on(minus!), 0.0)
+      source.wave = feed.wave
+      built.circuit.add("${name}s${i}", source)
+      out.sources.add(source)
+    }
+    for i in 0..setup.leads.count {
+      let lead: Lead = setup.leads[i]
+      let plus = this.terminal(of, lead.plus)
+      let minus = this.terminal(of, lead.minus)
+      if plus == null || minus == null {
+        out.senses.add(null)
+      } else if lead.ampere {
+        let shunt = Sense(this.on(plus!), this.on(minus!))
+        built.circuit.add("${name}m${i}", shunt)
+        out.senses.add(shunt)
+      } else {
+        built.circuit.add("${name}m${i}", Resistor(this.on(plus!), this.on(minus!), METER_OHM))
+        out.senses.add(null)
+      }
+    }
+    built.instruments.set(of.id, out)
+  }
+
+  // The instruments' sources and current meters among the ties: a loop of them has no answer.
+  fn clashes(): List<Clash> {
+    let supplies = List<PlacedSupply>()
+    let meters = List<PlacedMeter>()
+    for each in this.plan.supplies { supplies.add(each) }
+    for each in this.plan.meters { meters.add(each) }
+    for each in this.plan.instruments {
+      let setup = setupOf(each)
+      for i in 0..setup.feeds.count {
+        let feed: Feed = setup.feeds[i]
+        let plus = this.terminal(each, feed.plus)
+        let minus = this.terminal(each, feed.minus)
+        // A source that changes agrees with no other one, so its voltage here is one that no other has.
+        let volt = if each.kind == InstrumentKind.Supply { feed.wave.base } else { CHANGING + 1.7 * (f64)supplies.count }
+        if plus != null && minus != null { supplies.add(PlacedSupply(each.id, plus!, minus!, volt)) }
+      }
+      for lead in setup.leads {
+        let plus = this.terminal(each, lead.plus)
+        let minus = this.terminal(each, lead.minus)
+        if lead.ampere && plus != null && minus != null { meters.add(PlacedMeter(each.id, plus!, minus!, true)) }
+      }
+    }
+    return clashesOf(this.plan, supplies, meters)
+  }
+
+  // Holds every island, or there would be no one answer, and names those that have a net or a pin.
+  fn hold() {
+    let circuit = this.built.circuit
+    let nodes = circuit.names.count - 1
+    let paths = circuit.engine.paths(nodes)
+    let known = Map<i32, Island>()
+    for node in 1..nodes + 1 {
+      let base = paths.root(node)
+      if base == 0 || known.has(base) { continue }
+      let island = Island(paths.pushed(node))
+      known.set(base, island)
+      for net in 0..this.built.nodes.count {
+        if paths.root(this.built.nodes[net]) == base { island.nets.add(net) }
+      }
+      for i in 0..this.feet.count {
+        if paths.root(this.footing[i]) == base { island.pins.add(this.feet[i]) }
+      }
+      // Without a ground the whole circuit is one, and that is said once.
+      if this.built.grounded && (island.nets.count + island.pins.count > 0 || island.stuck) { this.built.islands.add(island) }
+    }
+    for base in known.keys() { circuit.add("hold${base}", Resistor(base, 0, HOLD_OHM)) }
+  }
+
+  // What the texts miss, once for a part however many units it has.
+  fn collect() {
+    for each in this.built.circuit.problems {
+      let wrong = Flaw(Fault.Text, this.built.partOf(each.path), each.subject)
+      wrong.trouble = each.kind
+      wrong.line = each.line
+      let dot = each.path.indexOf(".")
+      wrong.path = if dot < 0 { "" } else { each.path.substring(dot + 1, each.path.len()) }
+      var said = false
+      for other in this.built.flaws {
+        if other.fault == Fault.Text && other.part == wrong.part && other.trouble == wrong.trouble && other.subject == wrong.subject && other.path == wrong.path { said = true }
+      }
+      if !said { this.built.flaws.add(wrong) }
+    }
+  }
+
+  fn run(): Built {
+    let built = this.built
+    let circuit = built.circuit
+    built.grounded = this.plan.ground >= 0 && this.plan.ground < this.plan.nets
+    built.clashes = this.clashes()
+    for net in 0..this.plan.nets { built.nodes.add(if net == this.plan.ground { 0 } else { circuit.node("net${net}") }) }
+    for owner in this.plan.parts {
+      try {
+        this.placed(owner)
+      } catch (e: SpiceError) {
+        let wrong = Flaw(Fault.Text, owner.id, e.subject)
+        wrong.trouble = e.kind
+        built.flaws.add(wrong)
+      }
+    }
+    for supply in this.plan.supplies {
+      // Behind a micro-ohm, so that two equal supplies side by side share the current.
+      let inside = circuit.node("supply${supply.id}@")
+      circuit.add("supply${supply.id}@", Sense(this.on(supply.plus), inside))
+      let made = Source(inside, this.on(supply.minus), supply.volt)
+      circuit.add("supply${supply.id}", made)
+      built.supplies.set(supply.id, made)
+    }
+    for meter in this.plan.meters {
+      let plus = this.on(meter.plus)
+      let minus = this.on(meter.minus)
+      built.meters.set(meter.id, meter)
+      if meter.ampere {
+        let shunt = Sense(plus, minus)
+        circuit.add("meter${meter.id}", shunt)
+        built.shunts.set(meter.id, shunt)
+      } else {
+        circuit.add("meter${meter.id}", Resistor(plus, minus, METER_OHM))
+      }
+    }
+    for each in this.plan.instruments { this.fitted(each) }
+    for each in circuit.engine.devices {
+      if each is Source || each is CurrentSource { built.powered = true }
+    }
+    this.hold()
+    if this.plan.nudge {
+      for net in 0..this.plan.nets {
+        let push = CurrentSource(0, this.on(net), 0.0)
+        push.wave.pulse(0.000000001 * (f64)(1 + net % 7), 0.0, 0.0000001, 0.0000001, 0.000001, 0.0)
+        circuit.add("nudge${net}", push)
+      }
+    }
+    circuit.finish()
+    this.collect()
+    return built
+  }
+}
+
+// The circuit of a plan, ready to start. Look at `flaws` first: a part that is named there is not in it, or not whole.
+fn build(plan: Plan): Built => Builder(plan).run()

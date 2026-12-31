@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Schematic, SheetLabelKind, SchematicPinType, busMembers, junctionsNeeded, netlist } from './index';
-import { bus, junction, label, noConnect, pin, sheetSymbol, wire } from './schematic.testing';
+import { Schematic, SheetLabelKind, SchematicPinType, busMembers, junctionsNeeded, netlist, takesSymbol, wireRuns } from './index';
+import { bus, junction, label, noConnect, pin, sheetSymbol, terminal, wire } from './schematic.testing';
 import { PackPinType } from './generated/pack';
 
 // The netlist of a design's sheets (docs/mercator_pcb_PRD.md §5.5 C5).
@@ -332,5 +332,27 @@ describe('buses', () => {
     expect(nets.length).toBe(2);
     expect(nets.map((n) => n.labels.length)).toEqual([0, 0]);
     expect(nets.map((n) => n.pins).sort()).toEqual([[a], [b]].sort());
+  });
+});
+
+describe('an instrument\'s terminal', () => {
+  it('is a place where a wire may end, and joins nothing', () => {
+    const s = new Schematic();
+    const [a] = [wire(s, 1, 0, 0, 10, 0), wire(s, 1, 5, -5, 5, 5)];
+    expect(netlist(s).dangling).toHaveLength(4);
+    terminal(s, 1, 10, 0);
+    terminal(s, 1, 5, 0);
+    terminal(s, 2, 0, 0);
+    const { nets, dangling } = netlist(s);
+    // The two wires still only cross, though a terminal is on the crossing.
+    expect([nets.length, dangling.filter((end) => end.wire === a).map(({ end }) => end)]).toEqual([2, [0]]);
+  });
+
+  it('has a way through it that no board connection symbol fits on', () => {
+    const s = new Schematic();
+    wire(s, 1, 0, 0, 10, 0);
+    s.wires[0].through = true;
+    const [net] = netlist(s).nets;
+    expect(wireRuns(s, net).map(takesSymbol)).toEqual([false]);
   });
 });
