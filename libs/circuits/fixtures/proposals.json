@@ -64,5 +64,5 @@
   {"name":"SW_SPDT","prefix":"SW","description":"Switch, single pole double throw","pins":[["A","1","A",""],["A","2","B",""],["A","3","C",""]],"want":"Switch: a=1 com=2 b=3"},
   {"name":"SW_DPDT","prefix":"SW","description":"Switch, double pole double throw","pins":[["A","1","A",""],["A","2","B",""],["A","3","C",""],["A","4","A",""],["A","5","B",""],["A","6","C",""]],"want":"Unknown"},
   {"name":"ATtiny85","prefix":"U","description":"Microcontroller","pins":[["A","1","PB5",""],["A","2","PB3",""],["A","3","PB4",""],["A","4","GND",""],["A","8","VCC",""]],"want":"Unknown"},
-  {"name":"LM358","prefix":"IC","description":"As EAGLE names the pins","pins":[["A","+","+",""],["A","-","-",""],["A","OUT","OUT","output"],["B","+","+",""],["B","-","-",""],["B","OUT","OUT","output"],["P","V+","V+",""],["P","V-","V-",""]],"want":"Part LM358: p=+ n=- o=OUT vcc=V+ vee=V- | p=+ n=- o=OUT vcc=V+ vee=V-"}
+  {"name":"TL072","prefix":"IC","description":"As EAGLE names the pins","pins":[["A","+","+",""],["A","-","-",""],["A","OUT","OUT","output"],["B","+","+",""],["B","-","-",""],["B","OUT","OUT","output"],["P","V+","V+",""],["P","V-","V-",""]],"want":"Part TL072: p=+ n=- o=OUT vcc=V+ vee=V- | p=+ n=- o=OUT vcc=V+ vee=V-"}
 ]
