@@ -98,6 +98,20 @@ const SHAPES = `(kicad_symbol_lib (version 20241209) (generator "test")
 )`;
 
 describe('readKicadSymbols', () => {
+  it('gives the Sim fields of a symbol, hidden as they are', () => {
+    const text = `(kicad_symbol_lib (version 20241209)
+      (symbol "Q"
+        (property "Reference" "Q" (at 0 0 0))
+        (property "Sim.Device" "NPN" (at 0 0 0) (effects (hide yes)))
+        (property "Sim.Pins" "1=C 2=B 3=E" (at 0 0 0) (effects (hide yes)))))`;
+
+    const [simulation] = readKicadSymbols(text, 'Mine').simulations;
+
+    expect(simulation.name).toBe('Q');
+    expect(simulation.fields.map(({ name, value }) => [name, value])).toEqual([['Sim.Device', 'NPN'], ['Sim.Pins', '1=C 2=B 3=E']]);
+    expect(readKicadSymbols(SHAPES, 'Misc').simulations.length).toBe(0);
+  });
+
   it('reads a resistor: component, symbol, texts, pins and the footprint map', () => {
     const { library, skipped } = readKicadSymbols(RESISTOR, 'Device');
     expect(skipped.length).toBe(0);

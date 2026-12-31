@@ -286,6 +286,7 @@ import { pcbModify } from './worker/pcb-modify';
 import { partModel } from './worker/pcb-simulation';
 import { numberCopies } from './worker/part-copies';
 import { pcbFollowersInCommand } from './worker/pcb-followers';
+import { nameInstruments } from './worker/pcb-instrument-edits';
 import { settleOnSheet } from './worker/sheet-grid';
 import { boardsWaiting } from './worker/document-links';
 import { ContentStatement } from './worker/stated-content';
@@ -2790,6 +2791,7 @@ async function pastePayload(
       if (numbered !== null) added = joined(added, numbered);
       // What is pasted onto a wire gets its junction, and the boards their parts, in this step and not in the next one.
       if (seq >= 0 && view.sheetOwners.has(owner)) added = await pcbFollowersInCommand(stylesHost(view), owner, added);
+      else added = await nameInstruments(stylesHost(view), added);
     }
   } catch (error) {
     // The drawing is left as it was, without the rows put above.

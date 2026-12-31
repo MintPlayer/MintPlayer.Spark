@@ -12,6 +12,8 @@ import {
   Line,
   newEntitiesCommand,
   PCB_WIRE_LAYER,
+  instrumentTerminals,
+  PcbInstrument,
   PcbJunction,
   PcbLabel,
   PcbLabelKind,
@@ -36,6 +38,7 @@ import { boardOwner, designPlan, onBoard, placedParts } from './pcb-board';
 import { applyDesignPlan } from './pcb-board-apply';
 import { arrangePorts } from './pcb-advanced-modify';
 import { symbolNamesCommand } from './pcb-board-symbols';
+import { nameInstruments } from './pcb-instrument-edits';
 import { componentBlocks } from './pcb-library';
 import { addSheet, connectionPoints, isSchematicItem, isWire, newSheetIndex, pointKey, samePoint, sheetItems, type SheetPoint } from './pcb-sheet';
 import { connectorParts } from './pcb-wiring';
@@ -47,7 +50,7 @@ import { connectorParts } from './pcb-wiring';
 //   and a dot that fewer than two wires or pins touch any more is taken away. A dot the user put where two wires cross stays: it is
 //   what joins them.
 
-const SCHEMATIC_TYPES = new Set(['Line', 'Insert', 'PcbJunction', 'PcbLabel', 'PcbNoConnect', 'PcbSheetSymbol', 'PcbBoardSymbol']);
+const SCHEMATIC_TYPES = new Set(['Line', 'Insert', 'PcbJunction', 'PcbLabel', 'PcbNoConnect', 'PcbSheetSymbol', 'PcbBoardSymbol', 'PcbInstrument']);
 
 /** The last state of each handle a command's operations leave: its record, or null when it is removed. */
 function finalStates(operations: readonly Operation[]): Map<string, RecordObject | null> {
@@ -120,6 +123,7 @@ export function withReferredRecords(given: readonly (readonly [string, RecordObj
 export async function pcbFollowersInCommand(host: StylesHost, owner: string, command: Command): Promise<Command> {
   const document: CadDocument = host.view.builder.entities([]).document;
   if (!isPcbDesign(document)) return command;
+  command = await nameInstruments(host, command);
   command = await valueFollowers(host, document, changedLocally(host, document, owner, command));
   const followed = boardOfOwner(document, owner) !== null ? command : await portFollowers(host, document, owner, await sheetFollowers(host, document, owner, command));
   return boardFollowers(host, document, followed);
@@ -320,6 +324,15 @@ async function sheetFollowers(host: StylesHost, document: CadDocument, owner: st
     for (const [handle, before] of wasItems) {
       const now = nowItems.get(handle);
       if (now === null || now === undefined || isWire(before)) continue;
+      if (before instanceof PcbInstrument && now instanceof PcbInstrument) {
+        // By their names: an oscilloscope can get two more channels.
+        const places = new Map(instrumentTerminals(now).map(({ name, at }) => [name, at]));
+        for (const { name, at } of instrumentTerminals(before)) {
+          const to = places.get(name);
+          if (to !== undefined && !samePoint(at, to)) moved.push({ from: at, to });
+        }
+        continue;
+      }
       const from = connectionPoints(before);
       const to = connectionPoints(now);
       if (from.length !== to.length) continue;

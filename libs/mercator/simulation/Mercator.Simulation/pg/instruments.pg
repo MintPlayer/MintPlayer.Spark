@@ -1,0 +1,175 @@
+// What an instrument is to the circuit (docs/mercator_simulation_PRD.md D4, D7): the sources it has, and what it measures.
+
+import "std.collections"
+import { Math } from "std.math"
+import "std.strings"
+import { partValue } from "@mintplayer/circuit-spice/values"
+import { Wave } from "@mintplayer/circuit-solver/waves"
+import { InstrumentKind, PlacedInstrument } from "./plan"
+
+// An amount in a unit, which may be below zero: "-12V", "50", "1kHz". Null for anything else.
+fn quantity(text: string, unit: string): f64? {
+  let bare = text.trimAscii()
+  let share = unit == "%" && bare.endsWith("%")
+  let read = partValue(if share { bare.substring(0, bare.len() - 1) } else { bare })
+  if read == null { return null }
+  if read.unit != "" && read.unit != unit { return null }
+  return read.value
+}
+
+// One source of an instrument, between two of its terminals; a `minus` of -1 is ground.
+class Feed {
+  var plus: i32
+  var minus: i32
+  var wave: Wave
+  constructor(plus: i32, minus: i32, wave: Wave) {
+    this.plus = plus
+    this.minus = minus
+    this.wave = wave
+  }
+}
+
+// Something an instrument measures: the voltage between two of its terminals, a `minus` of -1 being ground, or the current from the one through the
+// instrument to the other.
+class Lead {
+  var plus: i32
+  var minus: i32
+  var ampere: bool
+  constructor(plus: i32, minus: i32, ampere: bool) {
+    this.plus = plus
+    this.minus = minus
+    this.ampere = ampere
+  }
+}
+
+// What the user's settings come to, or the names of the ones that can't be read.
+class Setup {
+  var feeds: List<Feed> = List<Feed>()
+  var leads: List<Lead> = List<Lead>()
+  // Settings by name that are no amount.
+  var wrong: List<string> = List<string>()
+  // The highest frequency its sources give, 0 for none: the steps must be small enough to follow it.
+  var hertz: f64 = 0.0
+
+  fn amount(of: PlacedInstrument, name: string, unit: string): f64 {
+    let read = quantity(of.setting(name), unit)
+    if read == null {
+      this.wrong.add(name)
+      return 0.0
+    }
+    return read!
+  }
+  fn above(of: PlacedInstrument, name: string, unit: string): f64 {
+    let read = this.amount(of, name, unit)
+    if read <= 0.0 {
+      var known = false
+      for each in this.wrong {
+        if each == name { known = true }
+      }
+      if !known { this.wrong.add(name) }
+      return 1.0
+    }
+    return read
+  }
+
+  // The wave of a generator or a source: `volt` is its peak above and below the offset, as on a bench instrument.
+  fn wave(of: PlacedInstrument, sign: f64): Wave {
+    let hertz = this.above(of, "frequency", "Hz")
+    let volt = this.amount(of, "volt", "V") * sign
+    let offset = this.amount(of, "offset", "V") * sign
+    let shape = of.setting("wave")
+    let period = 1.0 / hertz
+    this.hertz = Math.max(this.hertz, hertz)
+    if shape == "square" || shape == "triangle" {
+      let duty = Math.max(1.0, Math.min(99.0, this.amount(of, "duty", "%"))) / 100.0
+      let wave = Wave(offset - volt)
+      if shape == "square" {
+        let edge = period * 0.001
+        wave.pulse(offset + volt, 0.0, edge, edge, period * duty - edge, period)
+      } else {
+        // Up in the share of the duty, and down in the rest.
+        wave.pulse(offset + volt, 0.0, period * duty, period * (1.0 - duty), 0.0, period)
+      }
+      return wave
+    }
+    let wave = Wave(offset)
+    wave.sine(volt, hertz, 0.0, 0.0, 0.0)
+    return wave
+  }
+
+  fn volts(terminals: i32, common: i32) {
+    for i in 0..terminals { this.leads.add(Lead(i, common, false)) }
+  }
+}
+
+// The words of a word generator: numbers from 0 to 255, in hexadecimal, with anything between them. Without any it counts.
+fn wordsOf(text: string): List<i32> {
+  let out = List<i32>()
+  var value = -1
+  for i in 0..text.len() + 1 {
+    let c = if i < text.len() { text.toLowerAscii().codePointAt(i) } else { 32 }
+    let digit = if c >= 48 && c <= 57 { c - 48 } else if c >= 97 && c <= 102 { c - 87 } else { -1 }
+    if digit >= 0 {
+      value = (if value < 0 { 0 } else { value }) * 16 + digit
+      if value > 255 { value = value % 256 }
+    } else if value >= 0 {
+      out.add(value)
+      value = -1
+    }
+  }
+  if out.count == 0 { for i in 0..256 { out.add(i) } }
+  return out
+}
+
+const LINES: i32 = 8
+
+fn setupOf(of: PlacedInstrument): Setup {
+  let out = Setup()
+  let kind = of.kind
+  if kind == InstrumentKind.Supply {
+    out.feeds.add(Feed(0, 1, Wave(out.amount(of, "volt", "V"))))
+  } else if kind == InstrumentKind.Source {
+    out.feeds.add(Feed(0, 1, out.wave(of, 1.0)))
+  } else if kind == InstrumentKind.Generator {
+    // Its minus is the same wave upside down.
+    out.feeds.add(Feed(0, 1, out.wave(of, 1.0)))
+    out.feeds.add(Feed(2, 1, out.wave(of, -1.0)))
+  } else if kind == InstrumentKind.Clock {
+    let hertz = out.above(of, "frequency", "Hz")
+    let duty = Math.max(1.0, Math.min(99.0, out.amount(of, "duty", "%"))) / 100.0
+    let wave = Wave(0.0)
+    let edge = 0.001 / hertz
+    wave.pulse(out.amount(of, "volt", "V"), 0.0, edge, edge, duty / hertz - edge, 1.0 / hertz)
+    out.hertz = hertz
+    out.feeds.add(Feed(0, -1, wave))
+  } else if kind == InstrumentKind.WordGenerator {
+    let hertz = out.above(of, "frequency", "Hz")
+    let volt = out.amount(of, "volt", "V")
+    let words = wordsOf(of.setting("words"))
+    out.hertz = hertz
+    var bit = 1
+    for line in 0..LINES {
+      let values = List<f64>()
+      for word in words { values.add(if (word / bit) % 2 == 1 { volt } else { 0.0 }) }
+      let wave = Wave(0.0)
+      wave.steps(values, 1.0 / hertz, 0.001 / hertz)
+      out.feeds.add(Feed(line, -1, wave))
+      bit = bit * 2
+    }
+  } else if kind == InstrumentKind.Multimeter {
+    if of.setting("function") != "ohm" { out.leads.add(Lead(0, 1, of.setting("function").startsWith("ampere"))) }
+  } else if kind == InstrumentKind.Probe {
+    out.leads.add(Lead(0, -1, false))
+  } else if kind == InstrumentKind.Oscilloscope {
+    out.volts(of.nets.count - 1, of.nets.count - 1)
+  } else if kind == InstrumentKind.Bode {
+    out.leads.add(Lead(0, 1, false))
+    out.leads.add(Lead(2, 3, false))
+  } else if kind == InstrumentKind.Wattmeter {
+    out.leads.add(Lead(0, 1, false))
+    out.leads.add(Lead(2, 3, true))
+  } else if kind == InstrumentKind.LogicAnalyser {
+    out.volts(of.nets.count, -1)
+  }
+  return out
+}

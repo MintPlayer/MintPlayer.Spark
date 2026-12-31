@@ -16,7 +16,7 @@ import { PartEncoder, PartialDocument, referenceKey, type RecordObject, type Rec
 import { isSharedList, putsOn, removedBy } from './shared-lists';
 import type { SurveyPointDraft } from './survey-points';
 import { PcbLayerRole, PcbShape } from './generated/pcb/pcb';
-import { PcbJunction, PcbLabel, PcbNoConnect, PcbPad, PcbPin, PcbSheetSymbol } from './generated/pcb/pcbentities';
+import { PcbInstrument, PcbJunction, PcbLabel, PcbNoConnect, PcbPad, PcbPin, PcbSheetSymbol } from './generated/pcb/pcbentities';
 import { LineWeightType } from './generated/lineweight';
 
 // Editing (D12, PRD §5.33): a command is a list of operations on records, with their inverses, so one command is one
@@ -295,7 +295,9 @@ export type PcbDraft =
   // A bus (§5.9 A9): a LINE marked `pcb.bus`, on the wires' layer; it joins nothing by itself.
   | { readonly kind: 'bus'; readonly to: readonly [number, number] }
   // A sheet symbol (§5.9 A9) with its bottom-left corner at the point.
-  | { readonly kind: 'sheetSymbol'; readonly members: Partial<Omit<PcbSheetSymbol, 'location'>> };
+  | { readonly kind: 'sheetSymbol'; readonly members: Partial<Omit<PcbSheetSymbol, 'location'>> }
+  // An instrument of the simulation (docs/mercator_simulation_PRD.md D2).
+  | { readonly kind: 'instrument'; readonly members: Partial<Omit<PcbInstrument, 'location'>> };
 
 /** The layer a design's wires go on: one of the schematic's role of its own, so they can be shown and coloured apart (§5.5 C2). */
 export const PCB_WIRE_LAYER = 'Wires';
@@ -310,6 +312,7 @@ export function pcbDraftRole(draft: PcbDraft): PcbLayerRole {
     case 'wire':
     case 'bus':
     case 'sheetSymbol':
+    case 'instrument':
       return PcbLayerRole.Schematic;
     case 'pad':
       return PcbLayerRole.Copper;
@@ -409,6 +412,8 @@ function pcbEntity(draft: PcbDraft, at: XYZ): Entity {
     }
     case 'sheetSymbol':
       return Object.assign(new PcbSheetSymbol(), draft.members, { location: at });
+    case 'instrument':
+      return Object.assign(new PcbInstrument(), draft.members, { location: at });
   }
 }
 

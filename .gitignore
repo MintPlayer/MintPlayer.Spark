@@ -437,6 +437,7 @@ mail-pickup/
 # project's Nx `generate` target (tools/polyglot-generate.mjs), which the targets that read it depend on.
 /libs/mercator/cad/src/generated/
 /libs/mercator/pcb/src/generated/
+/libs/mercator/simulation/src/generated/
 /libs/music/mp3/src/generated/
 /libs/music/guitarpro/src/generated/
 /libs/music/note-hearing/src/generated/

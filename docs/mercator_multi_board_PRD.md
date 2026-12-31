@@ -978,7 +978,7 @@ hears of every change (`edited`), and nothing re-runs a check on it. The 3D find
 
 - A cable to each copy of a board that is there several times (D33).
 - A cable between two designs, with a schematic each (D28). Boards of one design in several enclosures are in scope.
-- Rigid-flex boards; simulation; signal quality through a connector.
+- Rigid-flex boards; signal quality through a connector. Simulation has its own plan ([mercator_simulation_PRD.md](mercator_simulation_PRD.md)).
 - Sheet-metal cases, snap fits and sliding lids; writing a case as STEP.
 - Ordering from inside Mercator.
 

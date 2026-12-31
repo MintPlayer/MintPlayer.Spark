@@ -29,6 +29,7 @@ import { dragCommand, routeCommand, viaCommand } from './pcb-route';
 import { trackSizeCommand, viaSizeCommand } from './pcb-size-tools';
 import { placeBoardCommand, placeCommand } from './pcb-place';
 import { PCB_BELOW, PCB_BOARD3D } from './pcb-body3d';
+import { INSTRUMENT_TOOLS, instrumentCommand } from './pcb-instrument-commands';
 import { nearestJoint } from './schematic-grid';
 
 // The schematic's commands of a PCB design (docs/mercator_pcb_PRD.md §5.5 C3, C4, C6): PLACE, WIRE, the labels and power ports, the
@@ -198,6 +199,8 @@ export const PCB_DESIGN_COMMANDS: readonly DraftingCommand[] = [
   sheetCommand('pcbPower', 'POWER', power),
   sheetCommand('pcbNoConnect', 'NC', noConnect),
   sheetCommand('pcbJunction', 'JUNCTION', junction),
+  // Simulation PRD D7: its instruments.
+  ...INSTRUMENT_TOOLS.map(([id, alias, kind]) => sheetCommand(id, alias, instrumentCommand(id, kind))),
   { id: 'pcbAnnotate', group: 'draw', aliases: ['ANNOTATE'], run: annotate },
   // The board (§5.6 B1, B2): its stack and edge, and a part from the unplaced tray.
   { id: 'pcbBoardSetup', group: 'draw', aliases: ['BOARDSETUP'], run: boardSetupCommand },
@@ -263,6 +266,10 @@ export const PCB_KICAD_EXPORT = 'pcbKicadExport';
 /** The page's own Connections window (multi-board PRD D17): what joins the design's boards. */
 export const PCB_CONNECTIONS = 'pcbConnections';
 
+/** The page's own simulation (docs/mercator_simulation_PRD.md D9, D36): the circuit runs, or stops; and the selected instruments' windows open. */
+export const PCB_SIMULATE = 'pcbSimulate';
+export const PCB_OPEN_INSTRUMENT = 'pcbOpenInstrument';
+
 /** The tools a design shows; no other drawing shows them. */
 export const PCB_DESIGN_TOOLS: readonly string[] = [
   ...PCB_DESIGN_COMMANDS.map((command) => command.id),
@@ -278,4 +285,6 @@ export const PCB_DESIGN_TOOLS: readonly string[] = [
   PCB_BELOW,
   PCB_KICAD_EXPORT,
   PCB_CONNECTIONS,
+  PCB_SIMULATE,
+  PCB_OPEN_INSTRUMENT,
 ];

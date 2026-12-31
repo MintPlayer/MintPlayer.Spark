@@ -72,7 +72,7 @@ The two resistors of 5.1 kΩ at the USB-C socket are not optional: without them,
 
 ### What each part is in a simulation
 
-Mercator will be able to simulate a schematic. The simulation itself is still being made, but the parts are ready for it: each one has a **simulation model**, which says how it behaves.
+Mercator can simulate a schematic (see the next part). For that, each part has a **simulation model**, which says how it behaves.
 
 - **Most parts need nothing from you.** A resistor, a capacitor or a coil follows the value beside it, and Mercator proposes a model for diodes, transistors, op-amps, regulators and other usual parts when you place them. Select a part and open **Properties** to see its model.
 - **You always see where a model comes from.** *Parameters from the datasheet, not the maker's SPICE model* has a link to that datasheet. *Generic* has the usual numbers of that kind of part. Pins that do nothing in a simulation are named.
@@ -81,6 +81,48 @@ Mercator will be able to simulate a schematic. The simulation itself is still be
 - **Some models are refused, with the reason:** an encrypted text, or a kind of model that Mercator can't simulate, such as BSIM.
 
 A model that you add stays with your design, and `PCBSAVELIB` puts it with the part in your library. Only you, and those you share the design with, can read it.
+
+### Trying the circuit before you make the board
+
+You can run a circuit on its own sheet and measure it, without anything of that reaching the board. The tools are in the **Simulate** group, or type their commands.
+
+![An oscilloscope beside a circuit that runs: a square wave goes in, and the capacitor's voltage comes out](images/mercator-pcb/58-simulation.png)
+
+1. **Give it power.** Place a `SUPPLY` (a steady voltage) or an `ACSOURCE`, and wire it like any other part. A circuit also needs a ground. When a connector brings the power to the board, set the voltage of its pins in the Simulation window instead.
+2. **Place what you want to measure with,** such as `MULTIMETER` or `SCOPE`, and wire that too.
+3. **Run it** with `SIMULATE`. Mercator first checks the circuit. The Simulation window lists what is wrong in plain words, with a button that shows the place and often one that solves it.
+4. **Look at the sheet.** Every net shows its voltage; one that changes shows its lowest and highest. Wires are coloured by voltage, and moving dots show the currents.
+5. **Click to measure.** A click on a wire gives its voltage, a click on a pin its current, and dragging from one wire to another the difference. The current at a pin is counted *into* the part, so it is negative where it comes out.
+6. **Use it.** Click a switch or a button. Hold the mouse over a potentiometer, or tap it, and a slider appears under it. In the Simulation window every one of them is listed too, and there you can give a switch a key.
+
+**The instruments' windows.** Double-click an instrument, or take **Open panel** from its context menu. It goes on measuring when its window is closed.
+
+| Command | Instrument |
+|---|---|
+| `MULTIMETER` | Voltage, current or resistance. Choose which before you run; it can't change while the circuit runs |
+| `PROBE` | The voltage at one point |
+| `SCOPE` | Oscilloscope with 2 or 4 channels, trigger, cursors, XY, and the picture as PNG or the samples as CSV |
+| `FUNCGEN`, `ACSOURCE` | Sine, square and triangle waves |
+| `BODE` | Gain and phase over the frequency |
+| `WATTMETER` | Power |
+| `LOGICANALYZER`, `CLOCK`, `WORDGEN` | For digital circuits |
+
+**Reading an oscilloscope with the mouse:**
+
+- **Ground symbols** stand in the left margin, one for each channel in its colour: that is where 0 V is. Drag one up or down to move its channel.
+- **Cursors** adds two upright lines for the time and two level ones for the voltage. Drag them; the window gives both values, the difference, and for the time also 1/Δt. Choose which channel the level ones read.
+- **The arrow at the right** is the trigger level, in the colour of the channel it listens to. Drag it to where the picture should start.
+- **The mouse wheel** over the time scale changes the time per division. Over a ground symbol it changes that channel's volts per division.
+- **With a finger** all of it can be dragged too. With the keyboard, the space bar takes the next one and the arrow keys move it.
+- **For a current,** click a pin. Its curve stands in the Simulation window, which has the same cursors, in ampere.
+
+**Good to know:**
+
+- **A multimeter that measures current sits in the wire,** so for the board it *is* a wire. Its panel says which two nets it joins.
+- **You can change a value while it runs.** Another resistance or voltage goes into the run at once. When you change the circuit itself, the run stops and you can start it again.
+- **A supply is not a connector.** The board needs a way in for its power, and the list says so when there is none.
+- **A chip without a model** can be given behaviour pin by pin, or with a small flowchart. Mercator does not run the program inside a microcontroller.
+- **A simulation is a calculation, not a test.** It knows nothing of heat, of the tracks on your board or of a part that is broken. Never decide from it that something is safe to touch.
 
 ## 3. One schematic, three boards
 

@@ -28,8 +28,10 @@ while (engine.t < 1e-3 && engine.step(1e-3)) { /* engine.x holds the voltages at
 | `passive`, `links` | resistor, capacitor, coupled coils; switch, delay line |
 | `sources`, `waves`, `formulas` | sources: steady, sine, pulse, points, or a formula of other voltages and currents |
 | `semiconductors`, `fets` | diode, bipolar transistor, power MOSFET; JFET, MOSFET of levels 1 to 3 |
-| `logic` | gates and flip-flops beside the analogue circuit, joined to it by pins |
+| `logic` | gates, flip-flops, a latch, counters and a shift register beside the analogue circuit, joined to it by pins |
 | `sweeps` | over a frequency (`SmallSignal`) and over a source (`DcSweep`) |
+| `traces` | the samples of a run, and what a meter, an oscilloscope or a logic analyser makes of them (`Recorder`) |
+| `flowchart` | a chart of blocks that sets and reads a chip's pins (`Flow`, `checkFlow`, `FlowRun`); it needs no engine |
 
 A part can be changed while it runs: set its value, then call `engine.jump()`.
 

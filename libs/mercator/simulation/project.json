@@ -1,0 +1,73 @@
+{
+  "name": "@mintplayer/mercator-simulation",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/mercator/simulation/src",
+  "projectType": "library",
+  "tags": [
+    "scope:mercator"
+  ],
+  "implicitDependencies": [
+    "Mercator.Simulation",
+    "@mintplayer/circuit-solver",
+    "@mintplayer/circuit-spice",
+    "@mintplayer/circuit-models"
+  ],
+  "targets": {
+    "generate": {
+      "executor": "nx:run-commands",
+      "dependsOn": [
+        "^pack-sources"
+      ],
+      "options": {
+        "command": "node tools/polyglot-generate.mjs libs/mercator/simulation/Mercator.Simulation"
+      },
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/libs/mercator/simulation/Mercator.Simulation/pg/**/*",
+        "{workspaceRoot}/libs/mercator/simulation/Mercator.Simulation/pgconfig.json",
+        "{workspaceRoot}/libs/mercator/simulation/Mercator.Simulation/Mercator.Simulation.csproj",
+        "{workspaceRoot}/tools/polyglot-generate.mjs",
+        {
+          "dependentTasksOutputFiles": "**/*",
+          "transitive": true
+        }
+      ],
+      "outputs": [
+        "{projectRoot}/src/generated"
+      ]
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "dependsOn": [
+        "generate",
+        {
+          "projects": [
+            "@mintplayer/circuit-models"
+          ],
+          "target": "build"
+        }
+      ],
+      "options": {
+        "command": "tsc -p tsconfig.json",
+        "cwd": "libs/mercator/simulation"
+      },
+      "outputs": []
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "dependsOn": [
+        "generate",
+        {
+          "projects": [
+            "@mintplayer/circuit-models"
+          ],
+          "target": "build"
+        }
+      ],
+      "options": {
+        "command": "tsc -p tsconfig.json && vitest run --config vitest.config.ts",
+        "cwd": "libs/mercator/simulation"
+      }
+    }
+  }
+}

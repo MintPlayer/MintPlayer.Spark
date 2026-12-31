@@ -1,0 +1,167 @@
+@if (instrument(); as own) {
+  <bs-form class="panel" [attr.data-instrument-panel]="own.designator" [attr.data-instrument-kind]="own.kind">
+    @if (!live() && own.kind !== KIND.Bode && !isOhm()) {
+      <div class="row-of">
+        <span class="note">{{ 'app.simNotRunning' | t }}</span>
+        <button type="button" [color]="colors.primary" (click)="run.emit()" data-instrument-run>{{ 'app.simRunCircuit' | t }}</button>
+      </div>
+    }
+
+    @if (isOhm()) {
+      <p class="number" data-instrument-reading aria-live="polite">{{ resistance() ?? '—' }}</p>
+      <p class="note">{{ 'app.simOhmNote' | t }}</p>
+      <button type="button" [color]="colors.primary" [disabled]="desk().analysing()" (click)="measureOhm()" data-instrument-measure>{{ 'app.simMeasure' | t }}</button>
+    } @else if (reading(); as text) {
+      @if (own.kind === KIND.Supply || own.kind === KIND.Source || own.kind === KIND.Generator || own.kind === KIND.Clock || own.kind === KIND.WordGenerator) {
+        <p class="note">{{ 'app.simDelivers' | t }}</p>
+      }
+      <p class="number" data-instrument-reading>{{ text }}</p>
+      @if (details().length > 0) {
+        <dl class="details" data-instrument-details>
+          @for (detail of details(); track detail.key) {
+            <div>
+              <dt>{{ detail.key | t }}</dt>
+              <dd>{{ detail.text }}</dd>
+            </div>
+          }
+        </dl>
+      }
+    } @else if (live() && !plots() && own.kind !== KIND.Bode) {
+      <p class="note" data-instrument-open>{{ 'app.simNothingConnected' | t }}</p>
+    }
+    @if (joins(); as text) {
+      <p class="note" data-instrument-joins>{{ text }}</p>
+    }
+
+    @if (plots()) {
+      <app-simulation-plot [scene]="scene()" [label]="own.designator" [knobs]="true" (columns)="columns.set($event)" (pointed)="pointed($event.at)" (dragged)="dragged($event)" (turned)="turned($event)" />
+      @if (waits()) {
+        <p class="note" data-instrument-waits>{{ 'app.simWaitsForTrigger' | t }}</p>
+      }
+      <div class="row-of">
+        <button type="button" [color]="colors.secondary" [attr.aria-pressed]="cursors() !== null" (click)="toggleCursors()" data-instrument-cursors>{{ 'app.simCursors' | t }}</button>
+        @if (own.settings['mode'] === 'single') {
+          <button type="button" [color]="colors.secondary" [disabled]="!live()" (click)="arm()" data-instrument-arm>{{ 'app.simArm' | t }}</button>
+        }
+        <button type="button" [color]="colors.secondary" [disabled]="!live()" (click)="savePicture()" data-instrument-png>PNG</button>
+        <button type="button" [color]="colors.secondary" [disabled]="!live()" (click)="saveTable()" data-instrument-csv>CSV</button>
+      </div>
+      @if (cursors() !== null && isScope() && !isXy()) {
+        <div class="fields"><label>
+          {{ 'app.simCursorsRead' | t }}
+          <bs-select [title]="'app.simCursorsRead' | t" [ngModel]="cursorOf()" (ngModelChange)="read($event)" data-instrument-cursor-channel>
+            @for (letter of channels(); track letter) {
+              <option [ngValue]="letter">{{ letter }}</option>
+            }
+          </bs-select>
+        </label></div>
+      }
+      @for (text of heights(); track $index) {
+        <p class="note" data-instrument-heights>{{ text }}</p>
+      }
+      @if (live() && desk().phase() === 'paused' && past() > 0) {
+        <label>
+          {{ 'app.simPast' | t }}
+          <input type="range" min="0" max="1000" [value]="(1 - back() / past()) * 1000" (input)="lookBack($event)" data-instrument-past />
+        </label>
+      }
+      @if (moments().length > 0) {
+        <table class="table table-sm numbers" data-instrument-moments>
+          <tbody>
+            @for (moment of moments(); track moment.name) {
+              <tr>
+                <th scope="row">{{ moment.name }}</th>
+                <td>{{ moment.time }}</td>
+                @for (value of moment.values; track $index) {
+                  <td>{{ value }}</td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+        @if (between(); as text) {
+          <p class="note" data-instrument-between>{{ text }}</p>
+        }
+      }
+      @if (isScope()) {
+        <div class="channels">
+          @for (letter of channels(); track letter; let i = $index) {
+            <fieldset class="channel" [attr.data-instrument-channel]="letter">
+              <legend><span class="swatch" [attr.data-slot]="i" aria-hidden="true"></span>{{ letter }}</legend>
+              <label>
+                {{ 'app.simPerDivision' | t }}
+                <bs-select [title]="t('app.simPerDivisionOf', letter)" [ngModel]="own.settings['volt' + letter]" (ngModelChange)="set('volt' + letter, $event)">
+                  @for (step of steps(voltSteps, own.settings['volt' + letter]); track step) {
+                    <option [ngValue]="step">{{ step }}</option>
+                  }
+                </bs-select>
+              </label>
+              <label>
+                {{ 'app.simSetting_offset' | t }}
+                <input type="text" autocomplete="off" [value]="shown()['offset' + letter]" [attr.data-instrument-setting]="'offset' + letter" (change)="set('offset' + letter, typed($event))" />
+              </label>
+              @if (measured()[i]; as numbers) {
+                <p class="note" [attr.data-instrument-measured]="letter">{{ t('app.simMeasured', numbers.mean, numbers.rms, numbers.peak, numbers.hertz) }}</p>
+              } @else if (live()) {
+                <p class="note">{{ 'app.simNothingConnected' | t }}</p>
+              }
+            </fieldset>
+          }
+        </div>
+        <div class="fields">
+          <label>
+            {{ 'app.simSetting_trigger' | t }}
+            <bs-select [title]="'app.simSetting_trigger' | t" [ngModel]="own.settings['trigger']" (ngModelChange)="set('trigger', $event)">
+              @for (letter of channels(); track letter) {
+                <option [ngValue]="letter">{{ letter }}</option>
+              }
+            </bs-select>
+          </label>
+        </div>
+      }
+    }
+
+    @if (own.kind === KIND.Bode) {
+      <button type="button" [color]="colors.primary" [disabled]="desk().analysing()" (click)="measureBode()" data-instrument-measure>{{ 'app.simMeasure' | t }}</button>
+      @if (bodeFault(); as key) {
+        <bs-alert color="danger" data-instrument-fault>{{ key | t }}</bs-alert>
+      }
+      @for (picture of bode(); track picture.key) {
+        <p class="note"><strong>{{ picture.key | t }}</strong> {{ picture.read }}</p>
+        <app-simulation-plot [scene]="picture.scene" [label]="picture.key | t" (pointed)="bodeAt.set($event.at)" />
+      }
+    }
+
+    <div class="fields">
+      @for (field of fields(); track field.name) {
+        <label>
+          {{ 'app.simSetting_' + field.name | t }}
+          @if (field.choices) {
+            <bs-select [title]="'app.simSetting_' + field.name | t" [disabled]="locked(field.name)" [ngModel]="own.settings[field.name]" (ngModelChange)="set(field.name, $event)" [attr.data-instrument-setting]="field.name">
+              @for (choice of choicesOf(field, own.settings[field.name]); track choice.value) {
+                <option [ngValue]="choice.value">{{ choice.key === '' ? choice.value : (choice.key | t) }}</option>
+              }
+            </bs-select>
+          } @else if (field.long) {
+            <textarea rows="3" autocomplete="off" spellcheck="false" [value]="own.settings[field.name]" (change)="set(field.name, typed($event))" [attr.data-instrument-setting]="field.name"></textarea>
+          } @else {
+            <input type="text" autocomplete="off" [value]="shown()[field.name]" (change)="set(field.name, typed($event))" [attr.data-instrument-setting]="field.name" />
+          }
+          @if (locked(field.name)) {
+            <span class="note" data-instrument-locked>{{ 'app.simLocked' | t }}</span>
+          }
+        </label>
+      }
+      <label>
+        {{ 'app.simName' | t }}
+        <input type="text" autocomplete="off" [value]="own.designator" (change)="rename($event)" data-instrument-name />
+      </label>
+    </div>
+    @if (isScope()) {
+      <p class="note">{{ 'app.simScopeHint' | t }}</p>
+    }
+    @if (own.kind === KIND.WordGenerator) {
+      <p class="note">{{ 'app.simWordsNote' | t }}</p>
+    }
+  </bs-form>
+}

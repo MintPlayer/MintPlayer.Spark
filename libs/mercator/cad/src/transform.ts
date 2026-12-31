@@ -15,7 +15,7 @@ import { Dimension } from './generated/entities/dimension';
 import { Leader } from './generated/entities/leader';
 import { transformTracks } from './animation-tracks';
 import { MultiLeader } from './generated/entities/multileader';
-import { PcbBoardSignal, PcbBoardSymbol, PcbJunction, PcbLabel, PcbNoConnect, PcbPad, PcbPin, PcbSheetSymbol, PcbVia } from './generated/pcb/pcbentities';
+import { PcbBoardSignal, PcbBoardSymbol, PcbInstrument, PcbJunction, PcbLabel, PcbNoConnect, PcbPad, PcbPin, PcbSheetSymbol, PcbVia } from './generated/pcb/pcbentities';
 
 // Transforms (PRD §5.37, M5b): MOVE, COPY, ROTATE, SCALE and MIRROR change entities by a similarity, in world
 // coordinates or in their OCS.
@@ -164,7 +164,7 @@ function refusal(entity: Entity): TransformRefused | null {
   const name = entity.objectName();
   if (entity instanceof Line || entity instanceof Point || entity instanceof Ray || entity instanceof XLine || entity instanceof Spline) return null;
   if (entity instanceof PcbPad || entity instanceof PcbVia || entity instanceof PcbPin) return null;
-  if (entity instanceof PcbJunction || entity instanceof PcbNoConnect || entity instanceof PcbLabel || entity instanceof PcbSheetSymbol || entity instanceof PcbBoardSymbol) return null;
+  if (entity instanceof PcbJunction || entity instanceof PcbNoConnect || entity instanceof PcbLabel || entity instanceof PcbSheetSymbol || entity instanceof PcbBoardSymbol || entity instanceof PcbInstrument) return null;
   if (entity instanceof Face3D || entity instanceof Polyline3D || entity instanceof PolyfaceMesh || entity instanceof PolygonMesh) return null;
   if (entity instanceof MText || entity instanceof MultiLeader) return null;
   const planar = isAnnotation(entity) || entity instanceof Circle || entity instanceof Ellipse || entity instanceof LwPolyline || entity instanceof Polyline2D
@@ -192,7 +192,8 @@ export function transformEntity(entity: Entity, m: Similarity): void {
   // A shape with a PCB side has the size its rules and its footprint give it: it moves, turns and mirrors, but is never scaled
   // (docs/mercator_pcb_PRD.md S1d).
   const pcb = entity instanceof PcbPad || entity instanceof PcbVia || entity instanceof PcbPin || entity instanceof PcbJunction
-    || entity instanceof PcbNoConnect || entity instanceof PcbLabel || entity instanceof PcbSheetSymbol || entity instanceof PcbBoardSymbol || entity.pcb !== null;
+    || entity instanceof PcbNoConnect || entity instanceof PcbLabel || entity instanceof PcbSheetSymbol || entity instanceof PcbBoardSymbol
+    || entity instanceof PcbInstrument || entity.pcb !== null;
   if (pcb && Math.abs(mapping.parts.scale - 1) > 1e-9) throw new TransformRefused(entity.objectName(), 'on a PCB keeps its size');
   apply(entity, mapping);
   // The shape's motion goes with it (R2): a moved shape keeps its animation.
@@ -233,6 +234,11 @@ function apply(entity: Entity, world: Mapping): void {
       return Object.assign(new PcbBoardSignal(), { ax: a.x - at.x, ay: a.y - at.y, bx: b.x - at.x, by: b.y - at.y, name });
     });
     entity.location = at;
+  } else if (entity instanceof PcbInstrument) {
+    // Its terminals go where the transform takes them, so the wires that move with it stay on them.
+    entity.location = world.point(entity.location);
+    entity.rotation = world.angle(entity.rotation);
+    if (world.parts.mirrored) entity.mirrored = !entity.mirrored;
   } else if (entity instanceof PcbLabel) {
     // The label's text keeps reading upright (its mark turns it), so only its point and its direction change.
     entity.location = world.point(entity.location);

@@ -8,7 +8,9 @@ import {
   PcbLabelKind,
   PcbLayerRole,
   PcbNoConnect,
+  instrumentWays,
   PcbBoardSymbol,
+  PcbInstrument,
   PcbJunction,
   PcbPad,
   PcbPadShape,
@@ -279,6 +281,10 @@ async function readSheet(host: StylesHost, g: Gathering, owner: number, name: st
       sheet.wires.push(assign(new KicadOutWire(), { x0: entity.startPoint.x, y0: entity.startPoint.y, x1: entity.endPoint.x, y1: entity.endPoint.y }));
     } else if (isBus(entity)) {
       sheet.buses.push(assign(new KicadOutWire(), { x0: entity.startPoint.x, y0: entity.startPoint.y, x1: entity.endPoint.x, y1: entity.endPoint.y }));
+    } else if (entity instanceof PcbInstrument) {
+      // It is not in KiCad's file, but where a current goes through it, it is a wire (docs/mercator_simulation_PRD.md D4).
+      const ends = connectionPoints(entity);
+      for (const [a, b] of instrumentWays(entity)) sheet.wires.push(assign(new KicadOutWire(), { x0: ends[a][0], y0: ends[a][1], x1: ends[b][0], y1: ends[b][1] }));
     } else if (entity instanceof PcbBoardSymbol) {
       // KiCad has no such symbol: its signals are the wires they join (multi-board PRD D44).
       const ends = connectionPoints(entity);

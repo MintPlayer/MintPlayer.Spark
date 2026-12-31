@@ -1,0 +1,135 @@
+<div class="layout" data-flow-editor [attr.data-flow-active]="active().join(' ')">
+  <div class="drawing">
+    @if (!locked()) {
+      <bs-flowchart-palette [editor]="editor" data-flow-palette />
+    }
+    <bs-flowchart [editor]="editor" data-flow-chart />
+  </div>
+
+  <div class="side">
+    <bs-form data-flow-form>
+      @if (selected(); as block) {
+        <!-- Tracked by block: a field that is being typed in is never taken over by another block's. -->
+        @for (one of [block]; track one.id) {
+          <fieldset class="fields" [disabled]="locked()" [attr.data-flow-block]="one.id">
+            <legend>{{ 'app.simFlowKind_' + one.kind | t }}</legend>
+
+            @if (one.kind === 'set' || one.kind === 'waitFor' || one.kind === 'decision' || one.kind === 'counter') {
+              <label>
+                {{ 'app.simFlowMode' | t }}
+                <bs-select [title]="'app.simFlowMode' | t" [disabled]="locked()" [ngModel]="one.mode" (ngModelChange)="set(one.id, 'mode', $event)" data-flow-field="mode">
+                  @if (one.kind === 'counter') {
+                    <option [ngValue]="'set'">{{ 'app.simFlowMode_setTo' | t }}</option>
+                    <option [ngValue]="'add'">{{ 'app.simFlowMode_add' | t }}</option>
+                    <option [ngValue]="'subtract'">{{ 'app.simFlowMode_subtract' | t }}</option>
+                  } @else {
+                    <option [ngValue]="'high'">{{ 'app.simFlowMode_high' | t }}</option>
+                    <option [ngValue]="'low'">{{ 'app.simFlowMode_low' | t }}</option>
+                    @if (one.kind === 'set') {
+                      <option [ngValue]="'open'">{{ 'app.simFlowMode_open' | t }}</option>
+                      <option [ngValue]="'toggle'">{{ 'app.simFlowMode_toggle' | t }}</option>
+                    }
+                    @if (one.kind === 'waitFor') {
+                      <option [ngValue]="'rises'">{{ 'app.simFlowMode_rises' | t }}</option>
+                      <option [ngValue]="'falls'">{{ 'app.simFlowMode_falls' | t }}</option>
+                    }
+                    @if (one.kind === 'decision') {
+                      <optgroup [label]="'app.simFlowCompare' | t">
+                        @for (comparison of comparisons; track comparison[0]) {
+                          <option [ngValue]="comparison[0]">{{ 'app.simFlowCounter' | t }} {{ comparison[1] }}</option>
+                        }
+                      </optgroup>
+                    }
+                  }
+                </bs-select>
+              </label>
+            }
+
+            @if (one.kind === 'set' || one.kind === 'waitFor' || one.kind === 'pwm' || (one.kind === 'decision' && isLevel(one.mode))) {
+              <label>
+                {{ 'app.simFlowPin' | t }}
+                <bs-select [title]="'app.simFlowPin' | t" [disabled]="locked()" [ngModel]="one.pin" (ngModelChange)="set(one.id, 'pin', $event)" data-flow-field="pin">
+                  <option [ngValue]="''">{{ 'app.simFlowNoPin' | t }}</option>
+                  @if (one.pin !== '' && !knownPin(one.pin)) {
+                    <option [ngValue]="one.pin">{{ one.pin }}</option>
+                  }
+                  @for (pin of pins(); track pin.number) {
+                    <option [ngValue]="pin.number">{{ pinLabel(pin) }}</option>
+                  }
+                </bs-select>
+              </label>
+            }
+
+            @if (one.kind === 'wait' || one.kind === 'waitFor') {
+              <label>
+                {{ (one.kind === 'wait' ? 'app.simFlowDuration' : 'app.simFlowTimeout') | t }}
+                <input type="text" autocomplete="off" spellcheck="false" placeholder="10 ms" [value]="one.duration" (change)="typed(one.id, 'duration', $event)" data-flow-field="duration" />
+              </label>
+            }
+
+            @if (one.kind === 'counter' || (one.kind === 'decision' && !isLevel(one.mode))) {
+              <label>
+                {{ 'app.simFlowCounter' | t }}
+                <input type="text" autocomplete="off" spellcheck="false" maxlength="64" [value]="one.counter" (change)="typed(one.id, 'counter', $event)" data-flow-field="counter" />
+              </label>
+            }
+
+            @if (one.kind === 'counter' || one.kind === 'loop' || (one.kind === 'decision' && !isLevel(one.mode))) {
+              <label>
+                {{ (one.kind === 'loop' ? 'app.simFlowTimes' : 'app.simFlowNumber') | t }}
+                <input type="text" inputmode="decimal" autocomplete="off" [value]="one.number" (change)="typed(one.id, 'number', $event)" data-flow-field="number" />
+              </label>
+            }
+
+            @if (one.kind === 'pwm') {
+              <label>
+                {{ 'app.simFlowFrequency' | t }}
+                <input type="text" autocomplete="off" spellcheck="false" placeholder="1 kHz" [value]="one.frequency" (change)="typed(one.id, 'frequency', $event)" data-flow-field="frequency" />
+              </label>
+              <label>
+                {{ 'app.simFlowDuty' | t }}
+                <input type="text" autocomplete="off" spellcheck="false" placeholder="50%" [value]="one.duty" (change)="typed(one.id, 'duty', $event)" data-flow-field="duty" />
+              </label>
+            }
+
+            @for (exit of exits(); track exit.exit) {
+              <label>
+                {{ exit.label }}
+                <bs-select [title]="exit.label" [disabled]="locked()" [ngModel]="exit.to" (ngModelChange)="setTarget(one.id, exit.exit, $event)" [attr.data-flow-exit-to]="exit.exit">
+                  <option [ngValue]="''">{{ 'app.simFlowNowhere' | t }}</option>
+                  @for (target of targets(); track target.id) {
+                    <option [ngValue]="target.id">{{ target.label }}</option>
+                  }
+                </bs-select>
+              </label>
+            }
+          </fieldset>
+        }
+      } @else {
+        <p class="note">{{ (locked() ? 'app.simFlowLocked' : 'app.simFlowChoose') | t }}</p>
+      }
+      @if (!locked() && selectedCount() > 0) {
+        <button type="button" [color]="colors.secondary" (click)="removeSelected()" data-flow-delete>{{ 'app.simFlowDelete' | t }}</button>
+      }
+    </bs-form>
+
+    <h3 class="heading">{{ 'app.simFlowProblems' | t }}</h3>
+    @if (faults().length === 0) {
+      <p class="note" data-flow-no-faults>{{ 'app.simFlowNoProblems' | t }}</p>
+    } @else {
+      <ul class="faults" data-flow-faults>
+        @for (fault of faults(); track $index) {
+          <li [class.error]="!fault.warning" [attr.data-flow-fault]="fault.name" [attr.data-flow-fault-severity]="fault.warning ? 'warning' : 'error'">
+            <spark-icon [name]="fault.warning ? 'tool-pcbErcWarning' : 'tool-pcbErc'" />
+            <span class="severity">{{ (fault.warning ? 'app.simFlowWarning' : 'app.simFlowError') | t }}</span>
+            @if (fault.block === '') {
+              <span>{{ fault.text }}</span>
+            } @else {
+              <button type="button" [color]="colors.secondary" (click)="show(fault.block)" [attr.data-flow-fault-block]="fault.block">{{ fault.where }}: {{ fault.text }}</button>
+            }
+          </li>
+        }
+      </ul>
+    }
+  </div>
+</div>

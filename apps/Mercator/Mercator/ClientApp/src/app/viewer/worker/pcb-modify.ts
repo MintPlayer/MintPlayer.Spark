@@ -11,6 +11,7 @@ import {
   newEntitiesCommand,
   ownersOf,
   PcbExclusion,
+  PcbInstrument,
   PcbLayerRole,
   PcbParameter,
   PcbPartInfo,
@@ -56,6 +57,7 @@ import {
   type PlacedGate,
   type StyleLookup,
 } from '@mintplayer/mercator-snap';
+import { changeInstrument, instrumentNames, sheetOfInstrument } from './pcb-instrument-edits';
 import { currentBlocks } from '../styles/block-records';
 import { type PlacedCopy } from '../styles/placed-copies';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
@@ -64,11 +66,12 @@ import type { ViewRequest } from '../view.protocol';
 import { numberInsert } from './annotation-modify';
 import { arrangeCommand as arrangeEdit, newFootprint, placeOnBoard } from './pcb-arrange';
 import { circuitOf, designPlan, designSchematic, onBoard, padNetsOf, padNumbers, placedParts, planOf } from './pcb-board';
-import { changeSimulation } from './pcb-simulation';
+import { changePartSettings, changeSimulation } from './pcb-simulation';
 import { joinOnSheets } from './pcb-sheet-join';
 import { addViaCommand, otherSideCommand, plateHolesCommand, viaSizesCommand } from './pcb-repairs';
 import {
   applyRules,
+  copiesOf,
   flipCommand as flipEdit,
   movePartsCommand as movePartsEdit,
   holeCommand as holeEdit,
@@ -244,6 +247,15 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     return finish(host, request, joined(added, designCommand(name, header, design)), started, said);
   }
 
+  if (op.op === 'instrument') {
+    const names = new Set((await instrumentNames(host)).values());
+    const changed = (await copiesOf(host, request.entities)).filter(({ entity }) => entity instanceof PcbInstrument && changeInstrument(entity, op, names));
+    if (changed.length === 0) return nothing();
+    // On its own sheet, whichever is in front: the wires follow there when its terminals move.
+    const sheet = (await sheetOfInstrument(host, request.entities[0].handle)) ?? request.owner;
+    return finish(host, { ...request, owner: sheet }, replaceCommand(name, changed), started, said);
+  }
+
   if (op.op === 'annotate') {
     const placed = await placedParts(host);
     const document = documentOf(view);
@@ -342,6 +354,18 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     if (changed === null) return nothing('pcbComponentMissing');
     const command = designCommand(name, header, design);
     return finish(host, request, changed.length === 0 ? command : joined(replaceCommand(name, changed), command), started, said);
+  }
+
+  if (op.op === 'partSettings') {
+    const changed = await changePartSettings(host, documentOf(view), design, op);
+    if (changed === null) return nothing('pcbComponentMissing');
+    return changed.length === 0 ? nothing() : finish(host, request, joined(replaceCommand(name, changed), designCommand(name, header, design)), started, said);
+  }
+
+  if (op.op === 'simulationGround') {
+    if (design.simulationGround === op.net) return nothing();
+    design.simulationGround = op.net;
+    return finish(host, request, designCommand(name, header, design), started, said);
   }
 
   if (op.op === 'saved') {

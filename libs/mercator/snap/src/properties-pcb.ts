@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {
-  Insert, PcbJunction, PcbLabel, PcbLabelKind, PcbNoConnect, PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbPinType, PcbPowerStyle, PcbVia, XYZ, type AttributeEntity, type Entity,
+  Insert, PcbInstrument, PcbJunction, PcbLabel, PcbLabelKind, PcbNoConnect, PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbPinType, PcbPowerStyle, PcbVia, XYZ, type AttributeEntity, type Entity,
 } from '@mintplayer/mercator-cad';
 
 /** The attribute tag a placed gate shows its designator in (as `pcb-place.ts` makes it). */
@@ -198,6 +198,19 @@ const LABEL: RowGeometry = {
   ],
 };
 
+/** An instrument of the simulation; its settings are in its panel (docs/mercator_simulation_PRD.md D36). */
+const INSTRUMENT: RowGeometry = {
+  name: 'MERCATOR_PCB_INSTRUMENT',
+  test: (e) => e instanceof PcbInstrument,
+  defs: [
+    { key: 'instrumentName', kind: 'text', get: (e: PcbInstrument) => e.designator, set: (e: PcbInstrument, v) => (typeof v === 'string' && v.trim() !== '' ? ((e.designator = v.trim()), true) : false) },
+    angle('instrumentRotation', (e: PcbInstrument) => e.rotation, (e: PcbInstrument, v) => (e.rotation = v)),
+    flag('instrumentMirrored', (e: PcbInstrument) => e.mirrored, (e: PcbInstrument, v) => (e.mirrored = v)),
+    place('positionX', 0),
+    place('positionY', 1),
+  ],
+};
+
 const isPart = (e: Entity): boolean => e instanceof Insert && e.pcb?.part !== null && e.pcb?.part !== undefined;
 
 /** The attribute that shows a placed gate's value; undefined for anything else, and for a symbol without a value text. */
@@ -258,8 +271,8 @@ export const PCB_PART_ROWS: readonly PropertyDef[] = [
 /** An attribute a placed gate has a row of its own for (`PCB_PART_ROWS`), its designator or its value: the attribute rows leave it out. */
 export const isPartText = (entity: Entity, tag: string): boolean => isPart(entity) && [DESIGNATOR_TAG, VALUE_TAG].includes(tag.toUpperCase());
 
-/** The rows of a pin, a pad and a via, and of the schematic's junction, no-connect flag and label. */
-export const PCB_GEOMETRY: readonly RowGeometry[] = [PIN, PAD, VIA, JUNCTION, NO_CONNECT, LABEL];
+/** The rows of a pin, a pad and a via, and of the schematic's junction, no-connect flag, label and instrument. */
+export const PCB_GEOMETRY: readonly RowGeometry[] = [PIN, PAD, VIA, JUNCTION, NO_CONNECT, LABEL, INSTRUMENT];
 
 /** The row keys of the PCB shapes that are lengths in the drawing's unit: the page shows and types them in the length unit. */
 export const PCB_LENGTH_ROWS: readonly string[] = [

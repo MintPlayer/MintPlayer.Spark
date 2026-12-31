@@ -11,6 +11,7 @@ import { openSymbols } from './pcb-board-symbols';
 import { layoutFacts } from './pcb-boards-modify';
 import { blockFacts, partsOf } from './pcb-send';
 import { panelFacts } from './pcb-panel';
+import { simulationInput } from './pcb-simulate';
 import { simulationFacts, simulationText } from './pcb-simulation';
 import { splitFacts } from './pcb-split';
 import { boardStackup, storedStackup, viaHeight } from './pcb-stackup';
@@ -64,6 +65,8 @@ export async function pcbAdvancedAnswer(host: StylesHost, board: PcbBoard | null
       return simulationFacts(host, document, design, ask.handles);
     case 'simulationText':
       return simulationText(document, design, ask);
+    case 'circuit':
+      return simulationInput(host, document, design);
   }
 }
 
@@ -72,9 +75,10 @@ async function pickFacts(host: StylesHost, document: CadDocument, design: PcbDes
   const [part] = await partsOf(host, [handle]);
   // A connector between boards goes with its connection, and not from board to board (D9).
   if (part !== undefined) return { pick: connectorParts(design).has(part) ? 'connector' : 'part', open: false };
-  const read = await designSchematic(host, document);
+  const read = await designSchematic(host, document, new Map(), true);
+  if (read.index.instruments.has(handle)) return { pick: 'instrument', open: false };
   if (read.index.symbols.has(handle)) return { pick: 'symbol', open: openSymbols(circuitOf(read, design), read.index).some((symbol) => symbol.handle === handle) };
-  return read.schematic.wires.some(({ id }) => read.index.handles.get(id) === handle) ? { pick: 'wire', open: false } : null;
+  return read.schematic.wires.some(({ id, through }) => !through && read.index.handles.get(id) === handle) ? { pick: 'wire', open: false } : null;
 }
 
 /** The footprints of the selected parts (multi-board PRD D42); null when none is selected, or they are not all of one component. */

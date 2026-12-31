@@ -2129,6 +2129,7 @@ PcbDesign
   lengthGroups = []
   variants = []
   activeVariant = ""
+  simulationGround = ""
 PcbDiffPair
   id = 0
   name = ""
@@ -2159,6 +2160,30 @@ PcbImplementation
   panel = null
   maker = ""
   makerName = ""
+PcbInstrument
+  handle = 0
+  owner = null
+  xDictionary = null
+  reactors = null
+  extendedData = null
+  color = {"$t":"Color","value":256}
+  isInvisible = false
+  layer = null
+  lineType = null
+  lineTypeScale = 1
+  lineWeight = -1
+  transparency = {"$t":"Transparency","value":-1}
+  material = null
+  plotStyleType = 0
+  plotStyle = null
+  animation = null
+  pcb = null
+  location = {"$t":"XYZ","x":0,"y":0,"z":0}
+  rotation = 0
+  mirrored = false
+  kind = 1
+  designator = ""
+  settings = []
 PcbJunction
   handle = 0
   owner = null

@@ -743,4 +743,6 @@ class PcbDesign {
   // The design variants (§5.9 A10) and the one the outputs are made for; empty = none, every part fitted.
   var variants: List<PcbVariant> = List<PcbVariant>()
   var activeVariant: string = ""
+  // The net that counts as 0 volt in a simulation, when the design has several grounds (docs/mercator_simulation_PRD.md D22); empty = not chosen.
+  var simulationGround: string = ""
 }

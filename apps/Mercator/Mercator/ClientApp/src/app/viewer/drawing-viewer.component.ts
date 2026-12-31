@@ -125,6 +125,8 @@ import {
   PCB_BOM,
   PCB_FAB,
   PCB_FREEZE,
+  PCB_OPEN_INSTRUMENT,
+  PCB_SIMULATE,
   PCB_KICAD_EXPORT,
   PIN_GRID,
   gridStep,
@@ -449,6 +451,11 @@ import { SketchPaneDirective, SketchView, stageSize, stageStyle, type ShownSketc
 import { LightModel, lightEditKey } from './sheets/light-model';
 import { lightLayers, lightTiles } from './sheets/light-tiles';
 import { SheetOverlayComponent } from './sheets/sheet-overlay.component';
+import type { CircuitProblem, ProblemAction } from './simulation/circuit-problems';
+import { SimulationDesk } from './simulation/simulation-desk';
+import { SimulationOverlayComponent } from './simulation/simulation-overlay.component';
+import { SimulationSheets } from './simulation/simulation-sheets';
+import type { SimulationRequest, SimulationResponse } from './simulation/simulation.protocol';
 import { FramesOverlayComponent } from './frames/frames-overlay.component';
 import { HistoryLedger } from './frames/history-ledger';
 import { PageFrames } from './frames/page-frames';
@@ -471,6 +478,8 @@ const BOARD_VIEW_DELAY = 150;
 
 /** How long after the last edit the design is checked again, in ms (multi-board PRD D50, §8.7: the checks follow the changes). */
 const CHECK_DELAY = 800;
+/** How long after an edit a design's circuit is read again, in ms (simulation PRD D14). */
+const CIRCUIT_AFTER = 250;
 
 /**
  * What an empty PCB drawing shows of model space, in millimetres: a Eurocard's room for a board, and a few centimetres for a part. Any
@@ -800,6 +809,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     FileDialogsComponent,
     PictureNotesComponent,
     SheetOverlayComponent,
+    SimulationOverlayComponent,
     FramesOverlayComponent,
     AttributeTableDialogComponent,
     AttributeValuesDialogComponent,
@@ -1224,6 +1234,8 @@ export class DrawingViewerComponent implements PartsHost {
   protected readonly propertyCorners = signal<readonly PropertyCorner[] | null>(null);
   /** Simulation PRD D35: the model of the selected parts of a design. */
   protected readonly propertyModel = signal<PcbPartModel | null>(null);
+  /** Simulation PRD D36: the name of the one instrument selected. */
+  protected readonly propertyInstrument = signal<string | null>(null);
   /** What the surveyor noted on the one selected point (docs/mercator_field_notes_PRD.md D51); null for any other selection. */
   protected readonly propertyField = signal<PointFieldOf | null>(null);
   private fieldSeq = 0;
@@ -1365,6 +1377,9 @@ export class DrawingViewerComponent implements PartsHost {
   readonly drawing3dRequested = output<void>();
   /** Multi-board PRD D17: CONNECTIONS ran; the page that docks the windows opens the Connections window. */
   readonly connectionsRequested = output<void>();
+  /** Simulation PRD D9, D36: the Simulation window is asked for, or an instrument's, by its handle. */
+  readonly simulationRequested = output<void>();
+  readonly instrumentRequested = output<string>();
   /** §5.10 T7: counts a design's edits (and its opening), so the 3D window draws the board again after each. */
   readonly pcbEdits = signal(0);
   /** Every edit of a drawing of any kind, for what shows more of it than its sketch. */
@@ -2441,6 +2456,87 @@ export class DrawingViewerComponent implements PartsHost {
     modify: (entities, change) => this.modify('viewChange', entities, change),
     say: (key) => this.log(this.lang.t(key)),
   });
+  /** A run of the design's circuit (docs/mercator_simulation_PRD.md): this tab's own, whichever of its windows are open. */
+  readonly simulation = new SimulationDesk({
+    annotation: this.annotation,
+    drawing: () => this.key() ?? null,
+    editing: () => this.editSession.editing,
+    say: (key, ...values) => this.log(this.clipText(key, ...values)),
+    modify: (name, entities, change) => this.modify(name, entities, change),
+    connect: (hear, lost) => {
+      const worker = new Worker(new URL('./simulation/simulation.worker', import.meta.url), { type: 'module' });
+      worker.onmessage = ({ data }: MessageEvent<SimulationResponse>) => hear(data);
+      worker.onerror = lost;
+      return { send: (message: SimulationRequest) => worker.postMessage(message), end: () => worker.terminate() };
+    },
+    drawn: () => this.simulationSheets.drawAll(),
+  });
+  protected readonly simulationSheets = new SimulationSheets({
+    desk: this.simulation,
+    idle: (sketch) => sketch === this.sketch && this.tool === undefined && this.drafting() === null && !this.windowArmed(),
+    text: (key) => this.lang.t(key),
+    language: () => this.lang.language(),
+  });
+  private circuitTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The circuit is read again a moment after the edits stop (simulation PRD D14): a run goes on with it, or ends. */
+  private circuitSoon(): void {
+    clearTimeout(this.circuitTimer);
+    if (!this.pcbDesign) return;
+    this.circuitTimer = setTimeout(() => {
+      // A drawing closed or opened again meanwhile: the next edit asks again.
+      if (!this.gone) this.simulation.edited().catch(() => undefined);
+    }, CIRCUIT_AFTER);
+  }
+
+  /** SIMULATE: its window shows, and the circuit runs. */
+  startSimulation(): void {
+    this.simulationRequested.emit();
+    if (!this.simulation.active()) void this.simulation.run().catch(() => this.log(this.lang.t('app.simFailed')));
+  }
+
+  /** The instruments among what is selected; their windows open. */
+  private openInstruments(): void {
+    const instruments = this.simulation.instruments().filter(({ handle }) => this.selection.handles.has(handle));
+    if (instruments.length === 0) this.log(this.lang.t('app.simSelectInstrument'));
+    for (const { handle } of instruments) this.instrumentRequested.emit(handle);
+  }
+
+  /** A place in the circuit that a line of the Simulation window is about, marked as a check's is. */
+  showCircuitPlace({ owner, x, y }: { readonly owner: string; readonly x: number; readonly y: number }): void {
+    this.showLayout(owner);
+    this.showAt([x, y]);
+    this.pcbOverlay.shown.set({ owner, x, y });
+    this.placePcbOverlays();
+  }
+
+  /** What a line of the Simulation window offers (simulation PRD D5, D18, D22). */
+  simulationAct({ action, problem }: { readonly action: ProblemAction; readonly problem: CircuitProblem }): void {
+    switch (action) {
+      case 'ground':
+        this.runCommand('pcbPower');
+        return;
+      case 'connector':
+        this.partsRequested.emit();
+        this.log(this.lang.t('app.simPlaceConnector'));
+        return;
+      case 'panel': {
+        const instrument = this.simulation.instruments()[problem.instrument];
+        if (instrument !== undefined) this.instrumentRequested.emit(instrument.handle);
+        return;
+      }
+      case 'leaveOut':
+        this.simulation.leaveOut(problem.part);
+        return;
+      case 'model': {
+        const place = this.simulation.sheet()?.parts.find(({ id }) => id === problem.part)?.places[0];
+        if (place === undefined) return;
+        this.showLayout(place.owner);
+        this.selection.apply([{ handle: place.handle, cell: null }], 'replace');
+        this.updateMeasure();
+        this.runCommand('pcbSimulation');
+      }
+    }
+  }
   /** Which history changed last: one Ctrl+Z undoes the latest change, a drawing edit or an image zone's (#850 D10, M4). */
   private readonly historyLedger = new HistoryLedger();
   /** The page frames on Model: a frame per sheet view and image zone, moved, scaled and turned by hand (#850 D10, M4). */
@@ -2529,6 +2625,10 @@ export class DrawingViewerComponent implements PartsHost {
       linksRead ||= opened && lease !== 'pending';
     });
     destroyRef.onDestroy(() => this.links.stop());
+    destroyRef.onDestroy(() => {
+      clearTimeout(this.circuitTimer);
+      this.simulation.reset();
+    });
     // Command UI PRD D56: the design's enclosures, or the enclosure's designs, as the links and the user's drawings say.
     effect(() => {
       const [links, known] = [this.links.rows(), this.links.sources()];
@@ -3025,6 +3125,8 @@ export class DrawingViewerComponent implements PartsHost {
     // Annotation PRD D9 (M5): a sheet's views take the presses that are theirs, before the listeners below see them.
     // #850 D10 (M4): on Model, the page frames take the presses that are theirs the same way.
     const detachSheet = sketch.kind === 'model' ? this.frames.attach(sketch, elements) : sketch.kind === 'sheet' ? this.sheetViews.attach(sketch, elements) : () => undefined;
+    // Simulation PRD D11, D13: a press on a wire measures it while the circuit runs, and one on a switch throws it.
+    const detachSimulation = sketch.kind === 'sheet' ? this.simulationSheets.attach(sketch, elements) : () => undefined;
     // In the capture phase, before the gestures ask what the press does.
     host.addEventListener(
       'pointerdown',
@@ -3090,6 +3192,7 @@ export class DrawingViewerComponent implements PartsHost {
     return () => {
       stop.abort();
       detachSheet?.();
+      detachSimulation();
       observer.disconnect();
       if (this.gone) return;
       if (active()) this.cancelWindow?.();
@@ -4804,6 +4907,13 @@ export class DrawingViewerComponent implements PartsHost {
       case PCB_BELOW:
         this.turnBoard(!this.boardBelow());
         return;
+      case PCB_SIMULATE:
+        if (this.simulation.active()) this.simulation.stop();
+        else this.startSimulation();
+        return;
+      case PCB_OPEN_INSTRUMENT:
+        this.openInstruments();
+        return;
       case PCB_CONNECTIONS:
         this.connectionsRequested.emit();
         return;
@@ -6318,6 +6428,13 @@ export class DrawingViewerComponent implements PartsHost {
       this.updateMeasure();
       return;
     }
+    // Simulation PRD D36: on an instrument it opens the instrument's window.
+    const pressed = running || !this.pcbDesign ? null : this.shapeAt(e.clientX, e.clientY);
+    if (pressed !== null && this.simulation.instruments().some(({ handle }) => handle === pressed.handle)) {
+      this.pendingHot = [];
+      this.instrumentRequested.emit(pressed.handle);
+      return;
+    }
     // Command UI PRD D39: on a pad or an unrouted line it draws a track from there.
     const box = this.canvas.getBoundingClientRect();
     const from = running || !this.editSession.editing ? null : this.routeStartAt([e.clientX - box.left, e.clientY - box.top]);
@@ -7617,6 +7734,8 @@ export class DrawingViewerComponent implements PartsHost {
         // PCB PRD §5.8 J5: the drawing's links, and each source's live channel; the updates wait for the lease (`linksLeased`).
         void this.links.refresh();
         void this.refreshBoard();
+        this.simulation.reset();
+        this.circuitSoon();
         void this.loadLinkedByDefault();
         this.renderer = renderer;
         this.layouts.set(message.layouts);
@@ -7822,6 +7941,7 @@ export class DrawingViewerComponent implements PartsHost {
           void this.refreshDangling(this.activeOwner());
           void this.refreshBoard();
           this.pcbEdits.update((n) => n + 1);
+          this.circuitSoon();
         }
         this.checkSoon(message.layers.map(({ owner }) => owner));
         // What is selected may have moved or changed (§5.38): its grips and rows are asked for again.
@@ -7873,6 +7993,7 @@ export class DrawingViewerComponent implements PartsHost {
           this.propertyBorderless.set(message.borderless);
           this.propertyCorners.set(message.corners);
           this.propertyModel.set(message.simulation);
+          this.propertyInstrument.set(this.selection.size === 1 ? (this.simulation.instruments().find(({ handle }) => this.selection.handles.has(handle))?.designator ?? null) : null);
           void this.showField(message.pointSource);
           this.propertyPointMode.set(message.pointMode);
           this.propertyLayers.set(message.layers);
@@ -8210,6 +8331,7 @@ export class DrawingViewerComponent implements PartsHost {
       this.sheetViews.updateOverlay(sketch);
       this.frames.updateOverlay(sketch);
       this.pcbOverlay.updateOverlay(sketch);
+      this.simulationSheets.draw(sketch);
       sketch.dirty = false;
     }
     // In the frame that drew the canvas, after the tool's snap (§5.29).

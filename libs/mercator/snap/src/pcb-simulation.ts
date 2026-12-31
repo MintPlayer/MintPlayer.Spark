@@ -12,8 +12,11 @@ import {
   type PcbPart,
 } from '@mintplayer/mercator-cad';
 import { find } from '@mintplayer/circuit-models/catalog';
-import { ModelSetting, PartPin, PinKind, propose, settingByValue, sheetFor } from '@mintplayer/circuit-models/proposal';
+import { logicNodes, logicPart, logicPartNames } from '@mintplayer/circuit-models/digital';
+import { chipPins, fitLogic, ModelSetting, PartPin, PinKind, propose, settingByValue, sheetFor, type PinNode } from '@mintplayer/circuit-models/proposal';
 import { partValue as valueOfText } from '@mintplayer/circuit-spice/values';
+import { amountOf, PINS_MODEL } from '@mintplayer/mercator-simulation';
+import type { ModelChoice } from './pcb-simulation-choices';
 
 // What a part is in a simulation (docs/mercator_simulation_PRD.md D16, D35, D37): the proposal for a component, the copy the design keeps, and what
 // the page says about it. The rule itself and the models are packages of their own, which know nothing of a drawing.
@@ -109,6 +112,62 @@ export function dropUnusedModels(design: PcbDesign, parts: Iterable<PcbPart>): v
   design.models = design.models.filter(({ id }) => used.has(id));
 }
 
+/** What a node of a logic model or of a chip's supply is called, after `app.simNode_`. The outputs q0 to q9 are called as they are. */
+const LOGIC_LABELS: Record<string, string> = {
+  a: 'inputA',
+  b: 'inputB',
+  y: 'output',
+  d: 'data',
+  j: 'j',
+  k: 'k',
+  s: 'set',
+  r: 'reset',
+  q: 'q',
+  nq: 'notQ',
+  clk: 'clock',
+  set: 'set',
+  clr: 'reset',
+  nset: 'notSet',
+  nclr: 'notReset',
+  data: 'data',
+  gate: 'dataGate',
+  inh: 'inhibit',
+  co: 'carry',
+  vcc: 'supplyPlus',
+  gnd: 'ground',
+};
+
+const modelPins = (nodes: readonly PinNode[]): ModelChoice['pins'] => nodes.map(({ unit, node, gate, number }) => ({ unit, node, gate, pin: number }));
+
+/**
+ * The logic models and the chip whose pins the user sets (D34), with the pins of this component on them. None of them is ever proposed for a part that
+ * the rule doesn't know: the user picks it. The chip's other settings are `pin.<number>`, one for each of its nodes that isn't a supply.
+ */
+export function digitalChoices(component: PcbComponent, blocks: Blocks): ModelChoice[] {
+  const pins = partPins(component, blocks);
+  const choice = (part: string, nodes: string[], labels: string[], settings: string[], fitted: readonly PinNode[]): ModelChoice => ({
+    kind: PcbModelKind.Part,
+    part,
+    nodes,
+    labels,
+    settings,
+    maker: '',
+    link: '',
+    slow: false,
+    pins: modelPins(fitted),
+  });
+  const logic = logicPartNames().map((name) => {
+    const part = logicPart(name)!;
+    const nodes = [...logicNodes(part.kind, part.activeLow), 'vcc', 'gnd'];
+    // A part with a number has its supply pins; a generic one can do without.
+    return choice(name, nodes, nodes.map((node) => LOGIC_LABELS[node] ?? node), name.startsWith('generic ') ? ['volt'] : [], fitLogic(name, pins));
+  });
+  const own = chipPins(pins);
+  const numbers = [...new Set(own.map(({ node }) => node).filter((node) => node !== 'vcc' && node !== 'gnd'))];
+  const nodes = [...numbers, 'vcc', 'gnd'];
+  return [choice(PINS_MODEL, nodes, nodes.map((node) => (node === 'vcc' || node === 'gnd' ? LOGIC_LABELS[node] : '')), ['volt', 'ohm'], own), ...logic];
+}
+
 /** Where a model comes from, as the page says it beside the part (D35). */
 export type ModelOrigin =
   /** With the numbers of a part's datasheet; not the maker's SPICE model. */
@@ -119,6 +178,8 @@ export type ModelOrigin =
   | 'value'
   /** A SPICE text the user added. */
   | 'text'
+  /** A chip without a model: the user sets its pins, and its firmware does not run. */
+  | 'pins'
   | 'notSimulated'
   | 'unknown';
 
@@ -138,6 +199,8 @@ export interface ModelFacts {
 }
 
 const SETTINGS = ['volt', 'ohm'];
+/** What the value beside a part is an amount of, for a part that has no more of a model than that. */
+const UNITS: Partial<Record<PcbModelKind, string>> = { [PcbModelKind.Resistor]: 'Ohm', [PcbModelKind.Capacitor]: 'F', [PcbModelKind.Inductor]: 'H', [PcbModelKind.Battery]: 'V' };
 
 /** The settings as numbers, with the one that the value beside the part gives. */
 export function modelSettings(simulation: PcbSimulation, value: string): ModelSetting[] {
@@ -177,6 +240,10 @@ export function modelFacts(design: PcbDesign, simulation: PcbSimulation, value: 
       return text === undefined ? { ...facts, origin: 'unknown', idle: [] } : { ...facts, origin: 'text', name: text.name };
     }
     case PcbModelKind.Part: {
+      // The page has a text of its own for it, not a name.
+      if (simulation.part === PINS_MODEL) return { ...facts, origin: 'pins' };
+      // A logic part has the usual numbers of its family.
+      if (logicPart(simulation.part) !== null) return { ...facts, origin: 'generic', name: simulation.part };
       const part = find(simulation.part);
       const needs = needed(simulation, value);
       // A design can name a model that a later version of the catalogue no longer has.
@@ -186,7 +253,7 @@ export function modelFacts(design: PcbDesign, simulation: PcbSimulation, value: 
     default: {
       // A resistor, a switch: a setting takes the place of the value.
       const own = simulation.kind === PcbModelKind.Switch || simulation.settings.length > 0;
-      return { ...facts, origin: own ? 'generic' : 'value', needs: own || valueOfText(value) !== null ? '' : 'value' };
+      return { ...facts, origin: own ? 'generic' : 'value', needs: own || amountOf(value, UNITS[simulation.kind] ?? '') !== null ? '' : 'value' };
     }
   }
 }

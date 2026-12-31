@@ -10,7 +10,9 @@ enum Shape {
   Steady = 0,
   Sine = 1,
   Pulse = 2,
-  Lines = 3
+  Lines = 3,
+  // One value after another, each as long, and round again.
+  Steps = 4
 }
 
 class Wave {
@@ -66,6 +68,15 @@ class Wave {
     if values.count > 0 { this.base = values[0] }
   }
 
+  // Each value lasts `each` seconds, of which the way to it from the one before takes `rise`; after the last one comes the first.
+  fn steps(values: List<f64>, each: f64, rise: f64) {
+    this.shape = Shape.Steps
+    this.values = values
+    this.width = each
+    this.rise = Math.min(rise, each * 0.1)
+    if values.count > 0 { this.base = values[0] }
+  }
+
   // The start of the cycle that `t` is in.
   fn cycle(t: f64): f64 => if this.period > 0.0 && t > this.delay { this.delay + this.period * Math.floor((t - this.delay) / this.period) } else { this.delay }
 
@@ -85,6 +96,15 @@ class Wave {
       let down = p - this.rise - this.width
       if down < this.fall { return this.level + (this.base - this.level) * down / this.fall }
       return this.base
+    }
+    if this.shape == Shape.Steps && this.values.count > 0 {
+      if t <= 0.0 { return this.values[0] }
+      let place = Math.floor(t / this.width)
+      let count = (f64)this.values.count
+      let now = this.values[(i32)(place - count * Math.floor(place / count))]
+      if place == 0.0 { return now }
+      let was = this.values[(i32)(place - 1.0 - count * Math.floor((place - 1.0) / count))]
+      return was + (now - was) * Math.min(1.0, (t - place * this.width) / this.rise)
     }
     if this.shape == Shape.Lines && this.times.count > 0 {
       if t <= this.times[0] { return this.values[0] }
@@ -107,6 +127,10 @@ class Wave {
         if time > past { return time }
       }
       return NEVER
+    }
+    if this.shape == Shape.Steps {
+      let start = Math.floor(past / this.width) * this.width
+      return if start > 0.0 && start + this.rise > past { start + this.rise } else { start + this.width }
     }
     if this.shape != Shape.Pulse { return NEVER }
     if this.delay > past { return this.delay }

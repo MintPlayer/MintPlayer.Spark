@@ -417,6 +417,19 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   pcbGlobalLabel: icon(path('M2 8H4') + ref('M4 8L6 5H13V11H6Z') + dot(2, 8)),
   pcbPower: icon(path('M8 13V6') + ref('M4 6H12M5.5 4H10.5M7 2H9')),
   pcbNoConnect: icon(path('M2 8H8') + ref('M5.5 5.5L10.5 10.5M10.5 5.5L5.5 10.5')),
+  // docs/mercator_simulation_PRD.md D7: a battery; a meter's needle; a probe's tip; a wave on a screen; a wave with its terminals; a sine in a
+  // circle; a gain that falls; a W in a circle; lines of a logic analyser; a clock's square wave; words, ones and zeros.
+  pcbSupply: icon(path('M8 1.5V6M3.5 6H12.5M8 10V14.5') + ref('M5.5 10H10.5')),
+  pcbMultimeter: icon('<circle cx="8" cy="8" r="6"/>' + ref('M8 10.5L11 5.5M5 6.5A4.2 4.2 0 0 1 11 6.5') + dot(8, 10.5)),
+  pcbProbe: icon(path('M8 14V9') + ref('M5 5.5A3 3.5 0 1 0 11 5.5A3 3.5 0 1 0 5 5.5Z') + dot(8, 14)),
+  pcbOscilloscope: icon(path('M2 3H14V13H2Z') + ref('M3.5 8C5 4 6.5 4 8 8S11 12 12.5 8')),
+  pcbGenerator: icon(path('M2 2.5H14V10H2Z') + ref('M4 6.5C5 4 7 4 8 6.5S11 9 12 6.5M4.5 10V14M11.5 10V14')),
+  pcbSource: icon('<circle cx="8" cy="8" r="4.5"/>' + path('M8 1V3.5M8 12.5V15') + ref('M5.5 8C6.3 6 7.2 6 8 8S9.7 10 10.5 8')),
+  pcbBode: icon(path('M2.5 2V13.5H14') + ref('M2.5 5H7.5C10 5 11 9 13.5 12')),
+  pcbWattmeter: icon('<circle cx="8" cy="8" r="6"/>' + ref('M4.5 6L6.2 10.5L8 6.5L9.8 10.5L11.5 6')),
+  pcbLogicAnalyser: icon(path('M2 5V2.5H6V5H10V2.5H14') + ref('M2 9.5H5V7H9V9.5H14M2 14V11.5H4V14H8V11.5H12V14H14')),
+  pcbClock: icon(path('M2 11V5H6V11H10V5H14V11')),
+  pcbWordGenerator: icon(path('M2 3H14V13H2Z') + ref('M5 5.5V10.5M7.5 5.5H10.5V10.5H7.5Z')),
   pcbJunction: icon(path('M2 8H14M8 8V14') + dot(8, 8)),
   pcbAnnotate: icon(path('M3 4H13V12H3Z') + ref('M5 10L6.5 6L8 10M5.5 8.8H7.5M9.5 6H11V10')),
   pcbErc: icon(path('M8 2L14 13H2Z') + ref('M8 6V9.5M8 11V11.2')),
@@ -492,6 +505,8 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   pcbSend: icon(path('M1 3H6V13H1Z') + ref('M10 3H15V13H10Z') + path('M3.5 8H12M9.5 5.5L12 8L9.5 10.5')),
   pcbFootprint: icon(path('M5 3H11V13H5Z') + ref('M2 5H4M2 8H4M2 11H4') + dot(13, 5) + dot(13, 8) + dot(13, 11)),
   // Simulation PRD D16: a part, a box with two pins, and the wave it answers with.
+  pcbSimulate: icon(ref('M1 8H3M13 8H15') + path('M4.5 3.5V12.5L12 8Z')),
+  pcbOpenInstrument: icon(ref('M2 3H14V13H2Z') + path('M4 9.5C5.5 5 6.5 5 8 8C9.5 11 10.5 11 12 6.5')),
   pcbSimulation: icon(ref('M3 3H13V13H3ZM1 8H3M13 8H15') + path('M4.5 8C5.5 4 7 4 8 8C9 12 10.5 12 11.5 8')),
   pcbNewImplementation: icon(path('M2 2H9V7H2Z') + ref('M2 9H5V14H2ZM6 9H9V14H6Z') + path('M13 5V11M10.5 8H15.5')),
   // Multi-board PRD D18: one design cut into two boards, with parts on each.

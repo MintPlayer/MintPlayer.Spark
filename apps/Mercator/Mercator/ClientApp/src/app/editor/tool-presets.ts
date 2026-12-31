@@ -103,6 +103,13 @@ const PLACE = group('draw/pcbSchematic', 'app.toolGroupPcbPlace', [
   flyout('sendToBoard', 'pcbSend', 'pcbFootprint'),
   'pcbSimulation',
 ]);
+/** The instruments of the simulation (docs/mercator_simulation_PRD.md D7). Folded: a sheet is drawn before it is simulated, and a board has none. */
+const SIMULATE = group(
+  'draw/pcbSimulation',
+  'app.toolGroupPcbSimulation',
+  ['pcbSimulate', 'pcbOpenInstrument', 'pcbSupply', 'pcbMultimeter', 'pcbProbe', 'pcbOscilloscope', 'pcbGenerator', 'pcbSource', 'pcbBode', 'pcbWattmeter', 'pcbLogicAnalyser', 'pcbClock', 'pcbWordGenerator'],
+  { folded: DESIGN },
+);
 const BOARD = group('draw/pcbBoard', 'app.toolGroupPcbBoard', [
   'pcbOutline',
   'pcbHole',
@@ -324,6 +331,7 @@ const ALL: ToolTree = [
     NAVIGATE,
     PART,
     PLACE,
+    SIMULATE,
     BOARD,
     COPPER,
     CHECK,
@@ -352,6 +360,7 @@ const AUTOCAD: ToolTree = [
     NAVIGATE,
     PART,
     PLACE,
+    SIMULATE,
     BOARD,
     COPPER,
     CHECK,
