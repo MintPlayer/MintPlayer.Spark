@@ -1,0 +1,25 @@
+{
+  "name": "MintPlayer.Circuits.Tests",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "namedInputs": {
+    "default": [
+      "{projectRoot}/**/*",
+      "sharedGlobals",
+      "{workspaceRoot}/libs/circuits/fixtures/**/*"
+    ]
+  },
+  "targets": {
+    "test": {
+      "options": {
+        "cwd": "tests/MintPlayer.Circuits.Tests",
+        "command": "dotnet test --no-build --no-restore --settings ../../coverlet.runsettings --collect:\"XPlat Code Coverage\" --results-directory coverage",
+        "args": []
+      },
+      "configurations": {
+        "local": {
+          "command": "dotnet test --no-build --no-restore"
+        }
+      }
+    }
+  }
+}

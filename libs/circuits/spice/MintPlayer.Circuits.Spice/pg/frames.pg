@@ -285,6 +285,8 @@ abstract class Netlist {
     return inside
   }
 
+  // The elements that stand outside the sub-circuits of the library itself: the text was a whole netlist, without its title.
+  fn whole() { this.top().expand(this.library.top.lines) }
   // Elements in SPICE's words, as in a netlist without its title.
   fn elements(text: string) { this.top().expand(linesOf(text.toLowerAscii())) }
 

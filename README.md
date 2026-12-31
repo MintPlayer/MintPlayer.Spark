@@ -178,6 +178,7 @@ MintPlayer.Spark/
 │   │   └── MintPlayer.Spark.Testing.PostgreSql/  # PostgreSQL test databases
 │   ├── socket_extensions/
 │   │   └── MintPlayer.Dotnet.SocketExtensions/   # WebSocket read/write helpers
+│   ├── circuits/                                 # Simulates electronic circuits: solver, SPICE reader, part models (NuGet and npm)
 │   └── node_packages/                            # Angular libraries (@mintplayer/ng-spark, auth entries under ng-spark/auth)
 ├── tests/                                        # Test projects (unit, source-generator, client, E2E)
 ├── apps/                                         # Applications: the demos, and CodeCoverage, Mintbeats and others
@@ -278,6 +279,7 @@ MintPlayer.Spark/
 - **[Spark Library API](libs/spark/MintPlayer.Spark/README.md)** - Detailed API reference and usage guide
 - **[Messaging API](libs/messaging/MintPlayer.Spark.Messaging/README.md)** - Message bus API reference
 - **[Cron Jobs](libs/cron/MintPlayer.Spark.Cron/README.md)** - Cron-scheduled background jobs: `ISparkCronJob`, schedule overrides, multi-node locking through the store's atomic values
+- **Circuit simulation** - Three packages without a dependency on Spark, for .NET and as `@mintplayer/circuit-*` on npm: the [solver](libs/circuits/solver/MintPlayer.Circuits/README.md), the [SPICE reader](libs/circuits/spice/MintPlayer.Circuits.Spice/README.md) and the [models of parts](libs/circuits/models/MintPlayer.Circuits.Models/README.md)
 - **[Product Requirements Document](docs/prd/PRD.md)** - Full specification and architecture
 - **[Compiler diagnostics](docs/diagnostics.md)** - Every `SPARK*` diagnostic, what raises it, and its code fix
 - **[Release notes 11.0.0-preview.91](docs/release-notes-preview-91.md)** - The #460 release: breaking changes, new packages, the operator checklist

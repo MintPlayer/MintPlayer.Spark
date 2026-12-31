@@ -7,7 +7,9 @@
     "scope:circuits"
   ],
   "implicitDependencies": [
-    "MintPlayer.Circuits.Models"
+    "MintPlayer.Circuits.Models",
+    "@mintplayer/circuit-solver",
+    "@mintplayer/circuit-spice"
   ],
   "targets": {
     "generate": {
@@ -30,10 +32,10 @@
         "{projectRoot}/src/generated"
       ],
       "dependsOn": [
-        "^pack"
+        "^pack-sources"
       ]
     },
-    "pack": {
+    "pack-sources": {
       "executor": "nx:run-commands",
       "options": {
         "command": "node tools/polyglot-generate.mjs libs/circuits/models/MintPlayer.Circuits.Models --pack"
@@ -54,23 +56,45 @@
         "{projectRoot}/polyglot"
       ],
       "dependsOn": [
-        "^pack"
+        "^pack-sources"
       ]
     },
     "build": {
       "executor": "nx:run-commands",
       "dependsOn": [
         "generate",
-        "pack",
+        "pack-sources",
         "^build"
       ],
+      "inputs": [
+        "production",
+        "^production",
+        "{workspaceRoot}/libs/circuits/build-manifest.mjs"
+      ],
       "options": {
-        "command": "tsc -p tsconfig.lib.json",
-        "cwd": "libs/circuits/models"
+        "command": "tsc -p tsconfig.lib.json && node ../build-manifest.mjs",
+        "cwd": "libs/circuits/models",
+        "outputPath": "libs/circuits/models/dist"
       },
       "outputs": [
-        "{projectRoot}/dist"
+        "{options.outputPath}"
       ]
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "dependsOn": [
+        "build"
+      ],
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/libs/circuits/fixtures/**/*",
+        "{workspaceRoot}/libs/circuits/testing/**/*"
+      ],
+      "options": {
+        "command": "tsc -p tsconfig.json && vitest run --config vitest.config.ts",
+        "cwd": "libs/circuits/models"
+      }
     }
   }
 }

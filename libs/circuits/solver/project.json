@@ -26,7 +26,7 @@
         "{projectRoot}/src/generated"
       ]
     },
-    "pack": {
+    "pack-sources": {
       "executor": "nx:run-commands",
       "options": {
         "command": "node tools/polyglot-generate.mjs libs/circuits/solver/MintPlayer.Circuits --pack"
@@ -47,16 +47,38 @@
       "executor": "nx:run-commands",
       "dependsOn": [
         "generate",
-        "pack",
+        "pack-sources",
         "^build"
       ],
+      "inputs": [
+        "production",
+        "^production",
+        "{workspaceRoot}/libs/circuits/build-manifest.mjs"
+      ],
       "options": {
-        "command": "tsc -p tsconfig.lib.json",
-        "cwd": "libs/circuits/solver"
+        "command": "tsc -p tsconfig.lib.json && node ../build-manifest.mjs",
+        "cwd": "libs/circuits/solver",
+        "outputPath": "libs/circuits/solver/dist"
       },
       "outputs": [
-        "{projectRoot}/dist"
+        "{options.outputPath}"
       ]
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "dependsOn": [
+        "build"
+      ],
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/libs/circuits/fixtures/**/*",
+        "{workspaceRoot}/libs/circuits/testing/**/*"
+      ],
+      "options": {
+        "command": "tsc -p tsconfig.json && vitest run --config vitest.config.ts",
+        "cwd": "libs/circuits/solver"
+      }
     }
   }
 }

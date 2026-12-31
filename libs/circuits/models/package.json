@@ -33,7 +33,7 @@
     }
   },
   "peerDependencies": {
-    "@mintplayer/circuit-solver": "^1.0.0",
-    "@mintplayer/circuit-spice": "^1.0.0"
+    "@mintplayer/circuit-solver": "*",
+    "@mintplayer/circuit-spice": "*"
   }
 }
