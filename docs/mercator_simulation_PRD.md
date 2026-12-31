@@ -11,7 +11,7 @@ scope (PCB §1 and §6, on the owner's word of 2026-12-16; MB §9). The owner's 
 - **Every question is answered** (grill, 2026-12-30, §5).
 - **P1, the engine, is merged** (#966, 2026-12-31). §8.1 says what it is; **P2, the analogue parts, is merged too** (#967, 2026-12-31, §8.2).
 - **P3, the simulation, is merged and live** (#964, 2026-12-31, §8.3): it runs on mercator.mintplayer.com.
-- **What is open:** the makers' answers (D35), and the comparison with Multisim, which the owner wants later (§8, "Later").
+- **What is open:** the comparison with Multisim, which the owner wants later (§8, "Later").
 - The spikes of before P1 are run (§6.1): S2, S4, S5, S6 and S9 passed, S1 and S3 passed for what they covered, **S10 missed its target**. S8 was done on the owner's phone, after P3.
 - **The order was:** P1 the engine, P2 the analogue parts, then P3, the whole simulation in Mercator in **one** pull request (#964).
 - **The one result to know:** we can write the engine ourselves. A test solver of 160 lines gave ngspice's answers within 0.1 % on three circuits, took a changed part while
@@ -605,7 +605,8 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
   - [x] The model in the part's properties, the pin map, and adding a vendor's model: tried by hand on a desktop and at 390 px (§8.2, steps 5 to 7).
   - [x] Its pull request: #967, merged 2026-12-31.
 - [x] Read and note the terms (D35, 2026-12-31) of Analog Devices, Texas Instruments, onsemi, Infineon, STMicroelectronics, Nexperia, Vishay, Microchip and Diodes Incorporated (D35).
-- [ ] Later, with the owner: the requests to the makers whose terms do not allow it. [x] Seven are scheduled for 2027-01-04, and onsemi's form is submitted (D35). [ ] Their answers.
+- [x] With the owner: the requests to the makers whose terms do not allow it. Seven are scheduled for 2027-01-04, and onsemi's form is submitted (D35). The asking is this plan's part
+  (owner, 2027-01-01): a maker's yes makes adding its models a task of its own, and until then its models stay out.
 - [x] **The instruments' readings beside theory and ngspice** (2026-12-31, [mercator_simulation_comparison.md](mercator_simulation_comparison.md)): twelve circuits, with the
   multimeter, wattmeter, Bode plotter, oscilloscope and logic analyser. The largest difference is under 0.25 %.
 - [ ] **A comparison with Multisim** (owner, 2026-12-31: "I still want to do the multisim comparison, but later"), with a trial of 7 days.
