@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { amount, beside, knobSteps, turnedStep, written } from './amounts';
 import { circuitChange, withValuesOf } from './circuit-change';
 import { circuitProblems } from './circuit-problems';
-import type { SimulationInput } from './simulation-input';
-import { hitAt } from './simulation-sheets';
+import type { SimulatedInstrument, SimulationInput } from './simulation-input';
+import { hitAt, instrumentAt, InstrumentTaps } from './simulation-sheets';
 import { divider, soundReport } from './simulation-test-kit';
 import { wireCurrents, wireTrees } from './wire-currents';
 
@@ -141,5 +141,18 @@ describe('what is under the pointer', () => {
     expect(hitAt(desk, 'A1', [25, 0.5], 10)).toMatchObject({ on: 'part', part: { designator: 'R2' } });
     expect(hitAt(desk, 'A1', [20.3, 0], 10)).toMatchObject({ on: 'pin' });
     expect([hitAt(desk, 'A1', [15, 5], 1), hitAt(desk, 'A2', [15, 0], 1)]).toEqual([null, null]);
+  });
+
+  const scope = { handle: 'F1', owner: 'A1', box: [12, -3, 18, 3] } as unknown as SimulatedInstrument;
+  it('is an instrument before a wire that a finger also reaches', () => {
+    const measured = { input: () => ({ ...input, instruments: [scope] }), operable: () => [] } as unknown as Parameters<typeof hitAt>[0];
+    expect([hitAt(measured, 'A1', [15, 0.5], 10), hitAt(measured, 'A1', [11, 0.5], 1)]).toEqual([null, expect.objectContaining({ on: 'wire' })]);
+    expect([instrumentAt([scope], 'A1', [15, 0], 0), instrumentAt([scope], 'A1', [19, 0], 2), instrumentAt([scope], 'A1', [21, 0], 2), instrumentAt([scope], 'A2', [15, 0], 2)]).toEqual([scope, scope, null, null]);
+  });
+
+  it('sees the second tap on one instrument, and no third', () => {
+    const taps = new InstrumentTaps();
+    expect([taps.second('F1', 0), taps.second('F1', 300), taps.second('F1', 400)]).toEqual([false, true, false]);
+    expect([taps.second('F2', 500), taps.second('F1', 600), taps.second('F1', 1200), taps.second(null, 1300), taps.second('F1', 1400)]).toEqual([false, false, false, false, false]);
   });
 });
