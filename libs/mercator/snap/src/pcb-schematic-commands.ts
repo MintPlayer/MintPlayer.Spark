@@ -266,6 +266,10 @@ export const PCB_KICAD_EXPORT = 'pcbKicadExport';
 /** The page's own Connections window (multi-board PRD D17): what joins the design's boards. */
 export const PCB_CONNECTIONS = 'pcbConnections';
 
+/** The page's own simulation (docs/mercator_simulation_PRD.md D9, D36): the circuit runs, or stops; and the selected instruments' windows open. */
+export const PCB_SIMULATE = 'pcbSimulate';
+export const PCB_OPEN_INSTRUMENT = 'pcbOpenInstrument';
+
 /** The tools a design shows; no other drawing shows them. */
 export const PCB_DESIGN_TOOLS: readonly string[] = [
   ...PCB_DESIGN_COMMANDS.map((command) => command.id),
@@ -281,4 +285,6 @@ export const PCB_DESIGN_TOOLS: readonly string[] = [
   PCB_BELOW,
   PCB_KICAD_EXPORT,
   PCB_CONNECTIONS,
+  PCB_SIMULATE,
+  PCB_OPEN_INSTRUMENT,
 ];

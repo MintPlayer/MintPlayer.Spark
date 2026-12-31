@@ -2,6 +2,7 @@
 
 import "std.collections"
 import { ModelKind } from "@mintplayer/circuit-models/proposal"
+import { Flow } from "@mintplayer/circuit-solver/flowchart"
 
 // A setting of a model, written as a part's value is: "5V1".
 class PlacedSetting {
@@ -51,6 +52,8 @@ class PlacedPart {
   var source: PlacedText? = null
   var settings: List<PlacedSetting> = List<PlacedSetting>()
   var pins: List<PlacedPin> = List<PlacedPin>()
+  // For a chip without a model: the flowchart that drives its pins, which it names by their numbers.
+  var flow: Flow? = null
   constructor(id: i32, kind: ModelKind, value: string) {
     this.id = id
     this.kind = kind

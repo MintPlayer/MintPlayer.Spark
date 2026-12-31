@@ -3873,6 +3873,21 @@
       "fr": "Marquer une broche laissée ouverte exprès, pour que la vérification électrique ne la signale pas",
       "nl": "Een pin markeren die bewust open blijft, zodat de elektrische controle hem niet meldt"
     },
+    "cmdPcbOpenInstrument": {
+      "en": "Open panel",
+      "fr": "Ouvrir le panneau",
+      "nl": "Paneel openen"
+    },
+    "cmdPcbOpenInstrumentTitle": {
+      "en": "Open the panel of the selected instrument, with its settings and what it measures (OPENINSTRUMENT)",
+      "fr": "Ouvrir le panneau de l'instrument sélectionné, avec ses réglages et ses mesures (OPENINSTRUMENT)",
+      "nl": "Het paneel van het geselecteerde instrument openen, met zijn instellingen en wat het meet (OPENINSTRUMENT)"
+    },
+    "cmdPcbOpenInstrumentWords": {
+      "en": "multimeter, oscilloscope, scope, instrument, window",
+      "fr": "multimètre, oscilloscope, instrument, fenêtre",
+      "nl": "multimeter, oscilloscoop, scoop, instrument, venster"
+    },
     "cmdPcbOscilloscope": {
       "en": "Oscilloscope",
       "fr": "Oscilloscope",
@@ -4137,6 +4152,21 @@
       "en": "logo",
       "fr": "logo",
       "nl": "logo"
+    },
+    "cmdPcbSimulate": {
+      "en": "Run the circuit",
+      "fr": "Faire fonctionner le circuit",
+      "nl": "De schakeling laten werken"
+    },
+    "cmdPcbSimulateTitle": {
+      "en": "Simulate the circuit, or stop the simulation (SIMULATE)",
+      "fr": "Simuler le circuit, ou arrêter la simulation (SIMULATE)",
+      "nl": "De schakeling simuleren, of de simulatie stoppen (SIMULATE)"
+    },
+    "cmdPcbSimulateWords": {
+      "en": "spice, simulation, start, stop, play, multisim",
+      "fr": "spice, simulation, démarrer, arrêter, multisim",
+      "nl": "spice, simulatie, starten, stoppen, multisim"
     },
     "cmdPcbSimulation": {
       "en": "Simulation model",
@@ -27255,20 +27285,1055 @@
       "fr": "Une autre broche ici aussi",
       "nl": "Hier nog een pin bij"
     },
+    "simAmpereRms": {
+      "en": "Current (RMS)",
+      "fr": "Courant (RMS)",
+      "nl": "Stroom (RMS)"
+    },
+    "simAnalyses": {
+      "en": "Analyses",
+      "fr": "Analyses",
+      "nl": "Analyses"
+    },
     "simApply": {
       "en": "Apply",
       "fr": "Appliquer",
       "nl": "Toepassen"
+    },
+    "simArm": {
+      "en": "Wait for the next",
+      "fr": "Attendre le suivant",
+      "nl": "Op de volgende wachten"
+    },
+    "simBlocked": {
+      "en": "The circuit cannot run yet:",
+      "fr": "Le circuit ne peut pas encore fonctionner :",
+      "nl": "De schakeling kan nog niet werken:"
+    },
+    "simBodeHint": {
+      "en": "For gain and phase over frequency, place a Bode plotter on the sheet.",
+      "fr": "Pour le gain et la phase selon la fréquence, placez un traceur de Bode sur la feuille.",
+      "nl": "Plaats een Bode-plotter op het blad voor versterking en fase over de frequentie."
     },
     "simByValue": {
       "en": "the value beside the part",
       "fr": "la valeur à côté du composant",
       "nl": "de waarde naast het onderdeel"
     },
+    "simChanged": {
+      "en": "The circuit was changed, so the simulation stopped.",
+      "fr": "Le circuit a été modifié ; la simulation s'est arrêtée.",
+      "nl": "De schakeling is gewijzigd, daarom is de simulatie gestopt."
+    },
+    "simChecking": {
+      "en": "Checking the circuit…",
+      "fr": "Vérification du circuit…",
+      "nl": "De schakeling wordt gecontroleerd…"
+    },
+    "simChipFlow": {
+      "en": "Flowchart",
+      "fr": "Organigramme",
+      "nl": "Stroomschema"
+    },
+    "simChipNote": {
+      "en": "The chip's own program does not run here. You say what each pin does at the start; while the circuit runs you can turn a pin by hand, and a flowchart can do it for you.",
+      "fr": "Le programme de la puce ne s'exécute pas ici. Vous dites ce que fait chaque broche au départ ; pendant le fonctionnement, vous pouvez changer une broche à la main, et un organigramme peut le faire pour vous.",
+      "nl": "Het eigen programma van de chip draait hier niet. U zegt wat elke pin bij het begin doet; terwijl de schakeling werkt, kunt u een pin met de hand omzetten, en een stroomschema kan het voor u doen."
+    },
+    "simChipPins": {
+      "en": "what its pins do",
+      "fr": "ce que font ses broches",
+      "nl": "wat de pinnen doen"
+    },
+    "simChoice_function_ampereAc": {
+      "en": "Current, AC",
+      "fr": "Courant alternatif",
+      "nl": "Stroom, AC"
+    },
+    "simChoice_function_ampereDc": {
+      "en": "Current, DC",
+      "fr": "Courant continu",
+      "nl": "Stroom, DC"
+    },
+    "simChoice_function_ohm": {
+      "en": "Resistance",
+      "fr": "Résistance",
+      "nl": "Weerstand"
+    },
+    "simChoice_function_voltAc": {
+      "en": "Voltage, AC",
+      "fr": "Tension alternative",
+      "nl": "Spanning, AC"
+    },
+    "simChoice_function_voltDc": {
+      "en": "Voltage, DC",
+      "fr": "Tension continue",
+      "nl": "Spanning, DC"
+    },
+    "simChoice_mode_auto": {
+      "en": "Automatic",
+      "fr": "Automatique",
+      "nl": "Automatisch"
+    },
+    "simChoice_mode_normal": {
+      "en": "Only on a trigger",
+      "fr": "Seulement au déclenchement",
+      "nl": "Alleen bij een trigger"
+    },
+    "simChoice_mode_single": {
+      "en": "Once",
+      "fr": "Une seule fois",
+      "nl": "Eenmalig"
+    },
+    "simChoice_slope_falling": {
+      "en": "Falling",
+      "fr": "Descendant",
+      "nl": "Dalend"
+    },
+    "simChoice_slope_rising": {
+      "en": "Rising",
+      "fr": "Montant",
+      "nl": "Stijgend"
+    },
+    "simChoice_view_time": {
+      "en": "Over time",
+      "fr": "Dans le temps",
+      "nl": "Over de tijd"
+    },
+    "simChoice_view_xy": {
+      "en": "B against A (XY)",
+      "fr": "B selon A (XY)",
+      "nl": "B tegen A (XY)"
+    },
+    "simChoice_wave_sine": {
+      "en": "Sine",
+      "fr": "Sinus",
+      "nl": "Sinus"
+    },
+    "simChoice_wave_square": {
+      "en": "Square",
+      "fr": "Carré",
+      "nl": "Blok"
+    },
+    "simChoice_wave_triangle": {
+      "en": "Triangle",
+      "fr": "Triangle",
+      "nl": "Driehoek"
+    },
+    "simChoose": {
+      "en": "Choose",
+      "fr": "Choisir",
+      "nl": "Kies"
+    },
+    "simClash": {
+      "en": "Different supplies are on the same net: {0}",
+      "fr": "Des alimentations différentes sont sur le même net : {0}",
+      "nl": "Op hetzelfde net staan verschillende voedingen: {0}"
+    },
+    "simClickHint": {
+      "en": "Click a wire for its voltage or a pin for its current, or drag from one wire to another for the difference. Shift+click selects.",
+      "fr": "Cliquez sur un fil pour sa tension ou sur une broche pour son courant, ou glissez d'un fil à l'autre pour la différence. Maj+clic sélectionne.",
+      "nl": "Klik op een draad voor de spanning of op een pin voor de stroom, of sleep van de ene draad naar de andere voor het verschil. Shift+klik selecteert."
+    },
+    "simClosed": {
+      "en": "Closed",
+      "fr": "Fermé",
+      "nl": "Gesloten"
+    },
+    "simConnectors": {
+      "en": "Power through a connector",
+      "fr": "Alimentation par un connecteur",
+      "nl": "Voeding via een connector"
+    },
+    "simConnectorsNote": {
+      "en": "Give a pin the voltage it gets from outside, such as 5V. An empty field gets none.",
+      "fr": "Donnez à une broche la tension qu'elle reçoit de l'extérieur, comme 5V. Un champ vide n'en reçoit pas.",
+      "nl": "Geef een pin de spanning die ze van buiten krijgt, zoals 5V. Een leeg veld krijgt er geen."
+    },
+    "simCursors": {
+      "en": "Cursors",
+      "fr": "Curseurs",
+      "nl": "Cursors"
+    },
+    "simDanger": {
+      "en": "This circuit has more than 50 V. A simulation does not show heat, insulation, fuses or touch safety: a circuit that works here can still be dangerous when built.",
+      "fr": "Ce circuit dépasse 50 V. Une simulation ne montre ni la chaleur, ni l'isolation, ni les fusibles, ni la sécurité au toucher : un circuit qui fonctionne ici peut être dangereux une fois construit.",
+      "nl": "Deze schakeling heeft meer dan 50 V. Een simulatie toont geen warmte, isolatie, zekeringen of aanraakveiligheid: een schakeling die hier werkt, kan toch gevaarlijk zijn als ze gebouwd wordt."
+    },
     "simDatasheet": {
       "en": "Datasheet",
       "fr": "Fiche technique",
       "nl": "Datasheet"
+    },
+    "simDelivers": {
+      "en": "Current it delivers",
+      "fr": "Courant qu'il fournit",
+      "nl": "Stroom die het levert"
+    },
+    "simDoConnector": {
+      "en": "Add a connector",
+      "fr": "Ajouter un connecteur",
+      "nl": "Een connector toevoegen"
+    },
+    "simDoGround": {
+      "en": "Add ground",
+      "fr": "Ajouter la masse",
+      "nl": "Massa toevoegen"
+    },
+    "simDoLeaveOut": {
+      "en": "Leave it out",
+      "fr": "L'ignorer",
+      "nl": "Weglaten"
+    },
+    "simDoModel": {
+      "en": "Choose a model",
+      "fr": "Choisir un modèle",
+      "nl": "Een model kiezen"
+    },
+    "simDoPanel": {
+      "en": "Open its panel",
+      "fr": "Ouvrir son panneau",
+      "nl": "Het paneel openen"
+    },
+    "simDuration": {
+      "en": "Duration",
+      "fr": "Durée",
+      "nl": "Duur"
+    },
+    "simDurationWrong": {
+      "en": "Give a time such as 10ms",
+      "fr": "Donnez une durée comme 10ms",
+      "nl": "Geef een tijd op zoals 10ms"
+    },
+    "simFailed": {
+      "en": "The simulation failed.",
+      "fr": "La simulation a échoué.",
+      "nl": "De simulatie is mislukt."
+    },
+    "simFirst": {
+      "en": "Position 1",
+      "fr": "Position 1",
+      "nl": "Stand 1"
+    },
+    "simFlowChoose": {
+      "en": "Tap a block to set it.",
+      "fr": "Touchez un bloc pour le régler.",
+      "nl": "Tik op een blok om het in te stellen."
+    },
+    "simFlowCompare": {
+      "en": "Compare a counter",
+      "fr": "Comparer un compteur",
+      "nl": "Een teller vergelijken"
+    },
+    "simFlowCounter": {
+      "en": "Counter",
+      "fr": "Compteur",
+      "nl": "Teller"
+    },
+    "simFlowDelete": {
+      "en": "Delete",
+      "fr": "Supprimer",
+      "nl": "Verwijderen"
+    },
+    "simFlowDuration": {
+      "en": "How long",
+      "fr": "Combien de temps",
+      "nl": "Hoe lang"
+    },
+    "simFlowDuty": {
+      "en": "Part of the time high",
+      "fr": "Part du temps à l'état haut",
+      "nl": "Deel van de tijd hoog"
+    },
+    "simFlowError": {
+      "en": "Error",
+      "fr": "Erreur",
+      "nl": "Fout"
+    },
+    "simFlowExit_body": {
+      "en": "each time",
+      "fr": "à chaque tour",
+      "nl": "elke keer"
+    },
+    "simFlowExit_done": {
+      "en": "done",
+      "fr": "terminé",
+      "nl": "klaar"
+    },
+    "simFlowExit_no": {
+      "en": "no",
+      "fr": "non",
+      "nl": "nee"
+    },
+    "simFlowExit_timeout": {
+      "en": "too late",
+      "fr": "trop tard",
+      "nl": "te laat"
+    },
+    "simFlowExit_yes": {
+      "en": "yes",
+      "fr": "oui",
+      "nl": "ja"
+    },
+    "simFlowFrequency": {
+      "en": "Frequency",
+      "fr": "Fréquence",
+      "nl": "Frequentie"
+    },
+    "simFlowKind_counter": {
+      "en": "Counter",
+      "fr": "Compteur",
+      "nl": "Teller"
+    },
+    "simFlowKind_decision": {
+      "en": "Question",
+      "fr": "Question",
+      "nl": "Vraag"
+    },
+    "simFlowKind_end": {
+      "en": "End",
+      "fr": "Fin",
+      "nl": "Einde"
+    },
+    "simFlowKind_loop": {
+      "en": "Repeat",
+      "fr": "Répéter",
+      "nl": "Herhalen"
+    },
+    "simFlowKind_pwm": {
+      "en": "Pulses (PWM)",
+      "fr": "Impulsions (PWM)",
+      "nl": "Pulsen (PWM)"
+    },
+    "simFlowKind_set": {
+      "en": "Set a pin",
+      "fr": "Régler une broche",
+      "nl": "Pin instellen"
+    },
+    "simFlowKind_start": {
+      "en": "Start",
+      "fr": "Début",
+      "nl": "Start"
+    },
+    "simFlowKind_wait": {
+      "en": "Wait",
+      "fr": "Attendre",
+      "nl": "Wachten"
+    },
+    "simFlowKind_waitFor": {
+      "en": "Wait for a pin",
+      "fr": "Attendre une broche",
+      "nl": "Op een pin wachten"
+    },
+    "simFlowLib_active": {
+      "en": "running",
+      "fr": "en cours",
+      "nl": "bezig"
+    },
+    "simFlowLib_add": {
+      "en": "Add a block",
+      "fr": "Ajouter un bloc",
+      "nl": "Blok toevoegen"
+    },
+    "simFlowLib_addBend": {
+      "en": "Add a bend",
+      "fr": "Ajouter un coude",
+      "nl": "Knik toevoegen"
+    },
+    "simFlowLib_addNext": {
+      "en": "Add the next block",
+      "fr": "Ajouter le bloc suivant",
+      "nl": "Volgend blok toevoegen"
+    },
+    "simFlowLib_addNextAfter": {
+      "en": "Add a block after {0}",
+      "fr": "Ajouter un bloc après {0}",
+      "nl": "Blok toevoegen na {0}"
+    },
+    "simFlowLib_align": {
+      "en": "Align",
+      "fr": "Aligner",
+      "nl": "Uitlijnen"
+    },
+    "simFlowLib_alignBottom": {
+      "en": "Align bottom",
+      "fr": "Aligner en bas",
+      "nl": "Onder uitlijnen"
+    },
+    "simFlowLib_alignCenter": {
+      "en": "Align centres",
+      "fr": "Centrer",
+      "nl": "Centreren"
+    },
+    "simFlowLib_alignLeft": {
+      "en": "Align left",
+      "fr": "Aligner à gauche",
+      "nl": "Links uitlijnen"
+    },
+    "simFlowLib_alignMiddle": {
+      "en": "Align middles",
+      "fr": "Aligner au milieu",
+      "nl": "In het midden uitlijnen"
+    },
+    "simFlowLib_alignRight": {
+      "en": "Align right",
+      "fr": "Aligner à droite",
+      "nl": "Rechts uitlijnen"
+    },
+    "simFlowLib_alignTop": {
+      "en": "Align top",
+      "fr": "Aligner en haut",
+      "nl": "Boven uitlijnen"
+    },
+    "simFlowLib_bendHint": {
+      "en": "Tap where the bend goes.",
+      "fr": "Touchez l'emplacement du coude.",
+      "nl": "Tik waar de knik moet komen."
+    },
+    "simFlowLib_cancel": {
+      "en": "Cancel",
+      "fr": "Annuler",
+      "nl": "Annuleren"
+    },
+    "simFlowLib_cancelled": {
+      "en": "Cancelled.",
+      "fr": "Annulé.",
+      "nl": "Geannuleerd."
+    },
+    "simFlowLib_changed": {
+      "en": "Changed.",
+      "fr": "Modifié.",
+      "nl": "Aangepast."
+    },
+    "simFlowLib_chart": {
+      "en": "Flowchart",
+      "fr": "Organigramme",
+      "nl": "Stroomschema"
+    },
+    "simFlowLib_closeSubchart": {
+      "en": "Back to the chart above",
+      "fr": "Revenir au schéma du dessus",
+      "nl": "Terug naar het schema erboven"
+    },
+    "simFlowLib_connect": {
+      "en": "Connect",
+      "fr": "Relier",
+      "nl": "Verbinden"
+    },
+    "simFlowLib_connectFrom": {
+      "en": "Connect from {0}",
+      "fr": "Relier depuis {0}",
+      "nl": "Verbinden vanaf {0}"
+    },
+    "simFlowLib_connectHint": {
+      "en": "Tap the block that comes after {0}.",
+      "fr": "Touchez le bloc qui suit {0}.",
+      "nl": "Tik op het blok dat na {0} komt."
+    },
+    "simFlowLib_connection": {
+      "en": "Arrow from {0} to {1}",
+      "fr": "Flèche de {0} vers {1}",
+      "nl": "Pijl van {0} naar {1}"
+    },
+    "simFlowLib_connections": {
+      "en": "Arrows",
+      "fr": "Flèches",
+      "nl": "Pijlen"
+    },
+    "simFlowLib_copied": {
+      "en": "Copied: {0}",
+      "fr": "Copié : {0}",
+      "nl": "Gekopieerd: {0}"
+    },
+    "simFlowLib_copy": {
+      "en": "Copy",
+      "fr": "Copier",
+      "nl": "Kopiëren"
+    },
+    "simFlowLib_copyByKey": {
+      "en": "Copy with Ctrl+C.",
+      "fr": "Copiez avec Ctrl+C.",
+      "nl": "Kopieer met Ctrl+C."
+    },
+    "simFlowLib_curved": {
+      "en": "Curved",
+      "fr": "Courbe",
+      "nl": "Gebogen"
+    },
+    "simFlowLib_cut": {
+      "en": "Cut",
+      "fr": "Couper",
+      "nl": "Knippen"
+    },
+    "simFlowLib_danger": {
+      "en": "Red",
+      "fr": "Rouge",
+      "nl": "Rood"
+    },
+    "simFlowLib_distributeAcross": {
+      "en": "Spread across",
+      "fr": "Répartir en largeur",
+      "nl": "Horizontaal verdelen"
+    },
+    "simFlowLib_distributeDown": {
+      "en": "Spread down",
+      "fr": "Répartir en hauteur",
+      "nl": "Verticaal verdelen"
+    },
+    "simFlowLib_done": {
+      "en": "Done",
+      "fr": "Terminé",
+      "nl": "Klaar"
+    },
+    "simFlowLib_duplicate": {
+      "en": "Duplicate",
+      "fr": "Dupliquer",
+      "nl": "Dupliceren"
+    },
+    "simFlowLib_earlier": {
+      "en": "Earlier",
+      "fr": "Plus tôt",
+      "nl": "Eerder"
+    },
+    "simFlowLib_editText": {
+      "en": "Settings",
+      "fr": "Réglages",
+      "nl": "Instellingen"
+    },
+    "simFlowLib_empty": {
+      "en": "The chart is empty.",
+      "fr": "Le schéma est vide.",
+      "nl": "Het schema is leeg."
+    },
+    "simFlowLib_entry": {
+      "en": "Entry",
+      "fr": "Entrée",
+      "nl": "Ingang"
+    },
+    "simFlowLib_error": {
+      "en": "has an error",
+      "fr": "contient une erreur",
+      "nl": "heeft een fout"
+    },
+    "simFlowLib_exit": {
+      "en": "Exit",
+      "fr": "Sortie",
+      "nl": "Uitgang"
+    },
+    "simFlowLib_fit": {
+      "en": "Fit to the window",
+      "fr": "Ajuster à la fenêtre",
+      "nl": "Passend maken"
+    },
+    "simFlowLib_fold": {
+      "en": "Fold",
+      "fr": "Replier",
+      "nl": "Inklappen"
+    },
+    "simFlowLib_goTo": {
+      "en": "Go to {0}",
+      "fr": "Aller à {0}",
+      "nl": "Ga naar {0}"
+    },
+    "simFlowLib_group": {
+      "en": "Group",
+      "fr": "Grouper",
+      "nl": "Groeperen"
+    },
+    "simFlowLib_groupLabel": {
+      "en": "Group",
+      "fr": "Groupe",
+      "nl": "Groep"
+    },
+    "simFlowLib_height": {
+      "en": "Height",
+      "fr": "Hauteur",
+      "nl": "Hoogte"
+    },
+    "simFlowLib_info": {
+      "en": "Light blue",
+      "fr": "Bleu clair",
+      "nl": "Lichtblauw"
+    },
+    "simFlowLib_insert": {
+      "en": "Insert a block",
+      "fr": "Insérer un bloc",
+      "nl": "Blok invoegen"
+    },
+    "simFlowLib_instructions": {
+      "en": "Arrow keys go to the block on that side. Enter opens its settings, C connects, plus adds a block, Alt with an arrow moves, Delete deletes.",
+      "fr": "Les flèches vont au bloc de ce côté. Entrée ouvre ses réglages, C relie, plus ajoute un bloc, Alt avec une flèche déplace, Suppr supprime.",
+      "nl": "De pijltoetsen gaan naar het blok aan die kant. Enter opent de instellingen, C verbindt, plus voegt een blok toe, Alt met een pijltje verplaatst, Delete verwijdert."
+    },
+    "simFlowLib_label": {
+      "en": "Label",
+      "fr": "Étiquette",
+      "nl": "Label"
+    },
+    "simFlowLib_later": {
+      "en": "Later",
+      "fr": "Plus tard",
+      "nl": "Later"
+    },
+    "simFlowLib_lineTitle": {
+      "en": "Line",
+      "fr": "Ligne",
+      "nl": "Lijn"
+    },
+    "simFlowLib_more": {
+      "en": "More",
+      "fr": "Plus",
+      "nl": "Meer"
+    },
+    "simFlowLib_move": {
+      "en": "Move",
+      "fr": "Déplacer",
+      "nl": "Verplaatsen"
+    },
+    "simFlowLib_moveEnd": {
+      "en": "Move the end",
+      "fr": "Déplacer la fin",
+      "nl": "Einde verplaatsen"
+    },
+    "simFlowLib_moveHint": {
+      "en": "Tap the new place.",
+      "fr": "Touchez le nouvel emplacement.",
+      "nl": "Tik op de nieuwe plaats."
+    },
+    "simFlowLib_moveStart": {
+      "en": "Move the start",
+      "fr": "Déplacer le début",
+      "nl": "Begin verplaatsen"
+    },
+    "simFlowLib_newSubchart": {
+      "en": "Make a sub-chart",
+      "fr": "Créer un sous-schéma",
+      "nl": "Deelschema maken"
+    },
+    "simFlowLib_noTarget": {
+      "en": "There is nothing to connect to.",
+      "fr": "Il n'y a rien à relier.",
+      "nl": "Er is niets om mee te verbinden."
+    },
+    "simFlowLib_noTone": {
+      "en": "No colour",
+      "fr": "Sans couleur",
+      "nl": "Geen kleur"
+    },
+    "simFlowLib_notAChart": {
+      "en": "This is not a flowchart.",
+      "fr": "Ceci n'est pas un organigramme.",
+      "nl": "Dit is geen stroomschema."
+    },
+    "simFlowLib_nothingToRedo": {
+      "en": "Nothing to redo.",
+      "fr": "Rien à rétablir.",
+      "nl": "Niets om opnieuw te doen."
+    },
+    "simFlowLib_nothingToUndo": {
+      "en": "Nothing to undo.",
+      "fr": "Rien à annuler.",
+      "nl": "Niets om ongedaan te maken."
+    },
+    "simFlowLib_openSubchart": {
+      "en": "Open the sub-chart",
+      "fr": "Ouvrir le sous-schéma",
+      "nl": "Deelschema openen"
+    },
+    "simFlowLib_orthogonal": {
+      "en": "Right angles",
+      "fr": "Angles droits",
+      "nl": "Haaks"
+    },
+    "simFlowLib_palette": {
+      "en": "Blocks to add",
+      "fr": "Blocs à ajouter",
+      "nl": "Blokken om toe te voegen"
+    },
+    "simFlowLib_paste": {
+      "en": "Paste",
+      "fr": "Coller",
+      "nl": "Plakken"
+    },
+    "simFlowLib_pasteByKey": {
+      "en": "Paste with Ctrl+V.",
+      "fr": "Collez avec Ctrl+V.",
+      "nl": "Plak met Ctrl+V."
+    },
+    "simFlowLib_placeHint": {
+      "en": "Tap where {0} goes.",
+      "fr": "Touchez l'endroit où placer {0}.",
+      "nl": "Tik waar {0} moet komen."
+    },
+    "simFlowLib_primary": {
+      "en": "Blue",
+      "fr": "Bleu",
+      "nl": "Blauw"
+    },
+    "simFlowLib_redo": {
+      "en": "Redo",
+      "fr": "Rétablir",
+      "nl": "Opnieuw"
+    },
+    "simFlowLib_redone": {
+      "en": "Done again.",
+      "fr": "Rétabli.",
+      "nl": "Opnieuw gedaan."
+    },
+    "simFlowLib_refusedDirection": {
+      "en": "An arrow goes from an exit to an entry.",
+      "fr": "Une flèche va d'une sortie vers une entrée.",
+      "nl": "Een pijl gaat van een uitgang naar een ingang."
+    },
+    "simFlowLib_refusedDouble": {
+      "en": "These two are connected already.",
+      "fr": "Ces deux-là sont déjà reliés.",
+      "nl": "Deze twee zijn al verbonden."
+    },
+    "simFlowLib_refusedLimit": {
+      "en": "This exit has its arrow already.",
+      "fr": "Cette sortie a déjà sa flèche.",
+      "nl": "Deze uitgang heeft al een pijl."
+    },
+    "simFlowLib_refusedLoop": {
+      "en": "This would make a loop.",
+      "fr": "Cela créerait une boucle.",
+      "nl": "Dit zou een lus maken."
+    },
+    "simFlowLib_refusedMissing": {
+      "en": "There is nothing to connect to here.",
+      "fr": "Il n'y a rien à relier ici.",
+      "nl": "Hier is niets om mee te verbinden."
+    },
+    "simFlowLib_remove": {
+      "en": "Delete",
+      "fr": "Supprimer",
+      "nl": "Verwijderen"
+    },
+    "simFlowLib_removeBends": {
+      "en": "Remove the bends",
+      "fr": "Retirer les coudes",
+      "nl": "Knikken verwijderen"
+    },
+    "simFlowLib_secondary": {
+      "en": "Grey",
+      "fr": "Gris",
+      "nl": "Grijs"
+    },
+    "simFlowLib_selectAfter": {
+      "en": "Select all after",
+      "fr": "Sélectionner tout ce qui suit",
+      "nl": "Alles erna selecteren"
+    },
+    "simFlowLib_selectAll": {
+      "en": "Select all",
+      "fr": "Tout sélectionner",
+      "nl": "Alles selecteren"
+    },
+    "simFlowLib_selectBefore": {
+      "en": "Select all before",
+      "fr": "Sélectionner tout ce qui précède",
+      "nl": "Alles ervoor selecteren"
+    },
+    "simFlowLib_selectMore": {
+      "en": "Select several",
+      "fr": "Sélectionner plusieurs",
+      "nl": "Meerdere selecteren"
+    },
+    "simFlowLib_selected": {
+      "en": "selected",
+      "fr": "sélectionné",
+      "nl": "geselecteerd"
+    },
+    "simFlowLib_size": {
+      "en": "Size",
+      "fr": "Taille",
+      "nl": "Grootte"
+    },
+    "simFlowLib_straight": {
+      "en": "Straight",
+      "fr": "Droite",
+      "nl": "Recht"
+    },
+    "simFlowLib_success": {
+      "en": "Green",
+      "fr": "Vert",
+      "nl": "Groen"
+    },
+    "simFlowLib_target": {
+      "en": "{0}, {1} of {2}",
+      "fr": "{0}, {1} sur {2}",
+      "nl": "{0}, {1} van {2}"
+    },
+    "simFlowLib_tone": {
+      "en": "Colour",
+      "fr": "Couleur",
+      "nl": "Kleur"
+    },
+    "simFlowLib_toolbar": {
+      "en": "Chart tools",
+      "fr": "Outils du schéma",
+      "nl": "Schemagereedschap"
+    },
+    "simFlowLib_undo": {
+      "en": "Undo",
+      "fr": "Annuler",
+      "nl": "Ongedaan maken"
+    },
+    "simFlowLib_undone": {
+      "en": "Undone.",
+      "fr": "Annulé.",
+      "nl": "Ongedaan gemaakt."
+    },
+    "simFlowLib_unfold": {
+      "en": "Unfold",
+      "fr": "Déplier",
+      "nl": "Uitklappen"
+    },
+    "simFlowLib_ungroup": {
+      "en": "Ungroup",
+      "fr": "Dégrouper",
+      "nl": "Groep opheffen"
+    },
+    "simFlowLib_warning": {
+      "en": "Yellow",
+      "fr": "Jaune",
+      "nl": "Geel"
+    },
+    "simFlowLib_width": {
+      "en": "Width",
+      "fr": "Largeur",
+      "nl": "Breedte"
+    },
+    "simFlowLib_zoomIn": {
+      "en": "Zoom in",
+      "fr": "Zoom avant",
+      "nl": "Inzoomen"
+    },
+    "simFlowLib_zoomOut": {
+      "en": "Zoom out",
+      "fr": "Zoom arrière",
+      "nl": "Uitzoomen"
+    },
+    "simFlowLocked": {
+      "en": "The chart can't be changed now.",
+      "fr": "Le schéma ne peut pas être modifié pour le moment.",
+      "nl": "Het schema kan nu niet aangepast worden."
+    },
+    "simFlowMode": {
+      "en": "What",
+      "fr": "Quoi",
+      "nl": "Wat"
+    },
+    "simFlowMode_add": {
+      "en": "add",
+      "fr": "ajouter",
+      "nl": "optellen"
+    },
+    "simFlowMode_falls": {
+      "en": "goes low",
+      "fr": "passe à l'état bas",
+      "nl": "gaat laag"
+    },
+    "simFlowMode_high": {
+      "en": "high",
+      "fr": "haut",
+      "nl": "hoog"
+    },
+    "simFlowMode_low": {
+      "en": "low",
+      "fr": "bas",
+      "nl": "laag"
+    },
+    "simFlowMode_open": {
+      "en": "let go (not driven)",
+      "fr": "relâché (non piloté)",
+      "nl": "loslaten (niet aangestuurd)"
+    },
+    "simFlowMode_rises": {
+      "en": "goes high",
+      "fr": "passe à l'état haut",
+      "nl": "gaat hoog"
+    },
+    "simFlowMode_setTo": {
+      "en": "set to",
+      "fr": "mettre à",
+      "nl": "instellen op"
+    },
+    "simFlowMode_subtract": {
+      "en": "subtract",
+      "fr": "soustraire",
+      "nl": "aftrekken"
+    },
+    "simFlowMode_toggle": {
+      "en": "flip",
+      "fr": "inverser",
+      "nl": "omschakelen"
+    },
+    "simFlowNoPin": {
+      "en": "Choose a pin",
+      "fr": "Choisir une broche",
+      "nl": "Kies een pin"
+    },
+    "simFlowNoProblems": {
+      "en": "No problems found.",
+      "fr": "Aucun problème trouvé.",
+      "nl": "Geen problemen gevonden."
+    },
+    "simFlowNowhere": {
+      "en": "Nothing (stop here)",
+      "fr": "Rien (s'arrêter ici)",
+      "nl": "Niets (hier stoppen)"
+    },
+    "simFlowNumber": {
+      "en": "Number",
+      "fr": "Nombre",
+      "nl": "Getal"
+    },
+    "simFlowPin": {
+      "en": "Pin",
+      "fr": "Broche",
+      "nl": "Pin"
+    },
+    "simFlowProblems": {
+      "en": "Problems",
+      "fr": "Problèmes",
+      "nl": "Problemen"
+    },
+    "simFlowRefused": {
+      "en": "A chart for a chip has no use for that.",
+      "fr": "Un schéma pour une puce n'utilise pas cela.",
+      "nl": "Een schema voor een chip gebruikt dat niet."
+    },
+    "simFlowText_decision": {
+      "en": "{0} {1}?",
+      "fr": "{0} {1} ?",
+      "nl": "{0} {1}?"
+    },
+    "simFlowText_loop": {
+      "en": "Repeat {0}×",
+      "fr": "Répéter {0}×",
+      "nl": "Herhaal {0}×"
+    },
+    "simFlowText_pwm": {
+      "en": "Pulses on {0}: {1}, {2}",
+      "fr": "Impulsions sur {0} : {1}, {2}",
+      "nl": "Pulsen op {0}: {1}, {2}"
+    },
+    "simFlowText_set_high": {
+      "en": "{0} high",
+      "fr": "{0} haut",
+      "nl": "{0} hoog"
+    },
+    "simFlowText_set_low": {
+      "en": "{0} low",
+      "fr": "{0} bas",
+      "nl": "{0} laag"
+    },
+    "simFlowText_set_open": {
+      "en": "Let go of {0}",
+      "fr": "Relâcher {0}",
+      "nl": "{0} loslaten"
+    },
+    "simFlowText_set_toggle": {
+      "en": "Flip {0}",
+      "fr": "Inverser {0}",
+      "nl": "{0} omschakelen"
+    },
+    "simFlowText_wait": {
+      "en": "Wait {0}",
+      "fr": "Attendre {0}",
+      "nl": "Wacht {0}"
+    },
+    "simFlowText_waitFor": {
+      "en": "Wait until {0} {1}",
+      "fr": "Attendre que {0} {1}",
+      "nl": "Wacht tot {0} {1}"
+    },
+    "simFlowThen": {
+      "en": "Then",
+      "fr": "Ensuite",
+      "nl": "Daarna"
+    },
+    "simFlowTimeout": {
+      "en": "Give up after (may be empty)",
+      "fr": "Abandonner après (facultatif)",
+      "nl": "Opgeven na (mag leeg)"
+    },
+    "simFlowTimes": {
+      "en": "How many times",
+      "fr": "Combien de fois",
+      "nl": "Hoe vaak"
+    },
+    "simFlowTooMany": {
+      "en": "A chart holds at most {0} blocks.",
+      "fr": "Un schéma contient au plus {0} blocs.",
+      "nl": "Een schema heeft hoogstens {0} blokken."
+    },
+    "simFlowTrouble_BadDuration": {
+      "en": "give a time with its unit, such as 10 ms.",
+      "fr": "indiquez une durée avec son unité, par exemple 10 ms.",
+      "nl": "geef een tijd met eenheid, zoals 10 ms."
+    },
+    "simFlowTrouble_BadDuty": {
+      "en": "give a percentage from 0 to 100.",
+      "fr": "indiquez un pourcentage de 0 à 100.",
+      "nl": "geef een percentage van 0 tot 100."
+    },
+    "simFlowTrouble_BadFrequency": {
+      "en": "give a frequency up to 10 MHz, such as 1 kHz.",
+      "fr": "indiquez une fréquence jusqu'à 10 MHz, par exemple 1 kHz.",
+      "nl": "geef een frequentie tot 10 MHz, zoals 1 kHz."
+    },
+    "simFlowTrouble_BadNumber": {
+      "en": "give a number.",
+      "fr": "indiquez un nombre.",
+      "nl": "geef een getal."
+    },
+    "simFlowTrouble_BusyLoop": {
+      "en": "goes round without waiting.",
+      "fr": "tourne en rond sans attendre.",
+      "nl": "draait rond zonder te wachten."
+    },
+    "simFlowTrouble_NoCounter": {
+      "en": "name the counter.",
+      "fr": "donnez un nom au compteur.",
+      "nl": "geef de teller een naam."
+    },
+    "simFlowTrouble_NoStart": {
+      "en": "There is no Start block.",
+      "fr": "Il n'y a pas de bloc Début.",
+      "nl": "Er is geen startblok."
+    },
+    "simFlowTrouble_TwoLinks": {
+      "en": "two arrows leave from the same exit.",
+      "fr": "deux flèches partent de la même sortie.",
+      "nl": "twee pijlen vertrekken uit dezelfde uitgang."
+    },
+    "simFlowTrouble_UnknownKind": {
+      "en": "This kind of block is not known.",
+      "fr": "Ce type de bloc est inconnu.",
+      "nl": "Dit soort blok is niet bekend."
+    },
+    "simFlowTrouble_UnknownMode": {
+      "en": "choose what it does.",
+      "fr": "choisissez ce qu'il fait.",
+      "nl": "kies wat het doet."
+    },
+    "simFlowTrouble_UnknownPin": {
+      "en": "choose a pin of this chip.",
+      "fr": "choisissez une broche de cette puce.",
+      "nl": "kies een pin van deze chip."
+    },
+    "simFlowTrouble_Unreachable": {
+      "en": "no Start leads here.",
+      "fr": "aucun Début ne mène ici.",
+      "nl": "geen start komt hier uit."
+    },
+    "simFlowWarning": {
+      "en": "Warning",
+      "fr": "Avertissement",
+      "nl": "Waarschuwing"
     },
     "simFor": {
       "en": "For",
@@ -27285,15 +28350,50 @@
       "fr": "Seulement les composants sélectionnés",
       "nl": "Alleen de geselecteerde onderdelen"
     },
+    "simFrequency": {
+      "en": "Frequency",
+      "fr": "Fréquence",
+      "nl": "Frequentie"
+    },
+    "simFromZero": {
+      "en": "Start from zero",
+      "fr": "Démarrer de zéro",
+      "nl": "Vanaf nul starten"
+    },
+    "simFromZeroTitle": {
+      "en": "Start with every capacitor empty, as when the power is switched on, instead of at rest",
+      "fr": "Démarrer avec tous les condensateurs vides, comme à la mise sous tension, au lieu de l'état de repos",
+      "nl": "Starten met elke condensator leeg, zoals bij het inschakelen, in plaats van in rust"
+    },
+    "simGain": {
+      "en": "Gain",
+      "fr": "Gain",
+      "nl": "Versterking"
+    },
+    "simHighest": {
+      "en": "Highest",
+      "fr": "Maximum",
+      "nl": "Hoogste"
+    },
     "simIdle": {
       "en": "These pins do nothing in a simulation:",
       "fr": "Ces broches ne font rien dans une simulation :",
       "nl": "Deze pinnen doen niets in een simulatie:"
     },
+    "simInstrumentSetting": {
+      "en": "A setting of {0} cannot be used: {1}",
+      "fr": "Un réglage de {0} est inutilisable : {1}",
+      "nl": "Een instelling van {0} is niet bruikbaar: {1}"
+    },
     "simIs_notSimulated": {
       "en": "Not part of a simulation",
       "fr": "N'est pas simulé",
       "nl": "Doet niet mee in een simulatie"
+    },
+    "simIs_pins": {
+      "en": "Pins you set",
+      "fr": "Broches que vous réglez",
+      "nl": "Pinnen die u instelt"
     },
     "simIs_unknown": {
       "en": "No model yet",
@@ -27304,6 +28404,31 @@
       "en": "By its value",
       "fr": "Selon sa valeur",
       "nl": "Volgens zijn waarde"
+    },
+    "simIsland": {
+      "en": "No path leads to ground from here: {0}",
+      "fr": "Aucun chemin ne mène à la masse d'ici : {0}",
+      "nl": "Vanaf hier loopt geen weg naar de massa: {0}"
+    },
+    "simIslandStuck": {
+      "en": "Nothing sets the voltage here, and it cannot be found: {0}",
+      "fr": "Rien ne fixe la tension ici, et elle est introuvable : {0}",
+      "nl": "Niets bepaalt hier de spanning, en ze is niet te vinden: {0}"
+    },
+    "simKeepStart": {
+      "en": "Start like this",
+      "fr": "Démarrer ainsi",
+      "nl": "Zo starten"
+    },
+    "simKeepStartTitle": {
+      "en": "Keep this position as the one a run starts with",
+      "fr": "Garder cette position comme celle du démarrage",
+      "nl": "Deze stand bewaren als die waarmee een simulatie start"
+    },
+    "simKey": {
+      "en": "Key",
+      "fr": "Touche",
+      "nl": "Toets"
     },
     "simKind_battery": {
       "en": "Battery",
@@ -27335,6 +28460,61 @@
       "fr": "Inverseur",
       "nl": "Wisselschakelaar"
     },
+    "simLevel_note": {
+      "en": "For the board:",
+      "fr": "Pour la carte :",
+      "nl": "Voor de printplaat:"
+    },
+    "simLevel_stop": {
+      "en": "Must be fixed:",
+      "fr": "À corriger :",
+      "nl": "Moet opgelost worden:"
+    },
+    "simLevel_warn": {
+      "en": "Check:",
+      "fr": "À vérifier :",
+      "nl": "Kijk na:"
+    },
+    "simLocked": {
+      "en": "Stop the simulation to change this.",
+      "fr": "Arrêtez la simulation pour modifier ceci.",
+      "nl": "Stop de simulatie om dit te wijzigen."
+    },
+    "simLowest": {
+      "en": "Lowest",
+      "fr": "Minimum",
+      "nl": "Laagste"
+    },
+    "simMeasure": {
+      "en": "Measure",
+      "fr": "Mesurer",
+      "nl": "Meten"
+    },
+    "simMeasured": {
+      "en": "Mean {0}, RMS {1}, peak to peak {2}, frequency {3}",
+      "fr": "Moyenne {0}, RMS {1}, crête à crête {2}, fréquence {3}",
+      "nl": "Gemiddeld {0}, RMS {1}, top tot top {2}, frequentie {3}"
+    },
+    "simMeasuredList": {
+      "en": "Measured on the sheets",
+      "fr": "Mesuré sur les feuilles",
+      "nl": "Gemeten op de bladen"
+    },
+    "simMeterJoins": {
+      "en": "The current goes through this meter. On the board it is a wire: it joins {0} and {1}.",
+      "fr": "Le courant traverse cet appareil. Sur la carte, c'est un fil : il relie {0} et {1}.",
+      "nl": "De stroom loopt door deze meter. Op de printplaat is hij een draad: hij verbindt {0} en {1}."
+    },
+    "simMissingPin": {
+      "en": "A connection of the model of {0} is on no pin: {1}",
+      "fr": "Une connexion du modèle de {0} n'est sur aucune broche : {1}",
+      "nl": "Een aansluiting van het model van {0} zit op geen enkele pin: {1}"
+    },
+    "simMissingSetting": {
+      "en": "The model of {0} needs a setting: {1}",
+      "fr": "Le modèle de {0} a besoin d'un réglage : {1}",
+      "nl": "Het model van {0} heeft een instelling nodig: {1}"
+    },
     "simModel": {
       "en": "Simulation model",
       "fr": "Modèle de simulation",
@@ -27360,15 +28540,45 @@
       "fr": "Relais 5 V",
       "nl": "5V-relais"
     },
+    "simModel_AND": {
+      "en": "AND",
+      "fr": "AND",
+      "nl": "AND"
+    },
+    "simModel_DFlipFlop": {
+      "en": "D flip-flop",
+      "fr": "Bascule D",
+      "nl": "D-flipflop"
+    },
+    "simModel_JKFlipFlop": {
+      "en": "JK flip-flop",
+      "fr": "Bascule JK",
+      "nl": "JK-flipflop"
+    },
+    "simModel_NAND": {
+      "en": "NAND",
+      "fr": "NAND",
+      "nl": "NAND"
+    },
     "simModel_NMOSFET": {
       "en": "N-channel MOSFET",
       "fr": "MOSFET canal N",
       "nl": "N-kanaal MOSFET"
     },
+    "simModel_NOR": {
+      "en": "NOR",
+      "fr": "NOR",
+      "nl": "NOR"
+    },
     "simModel_NPN": {
       "en": "NPN transistor",
       "fr": "Transistor NPN",
       "nl": "NPN-transistor"
+    },
+    "simModel_OR": {
+      "en": "OR",
+      "fr": "OR",
+      "nl": "OR"
     },
     "simModel_PMOSFET": {
       "en": "P-channel MOSFET",
@@ -27380,10 +28590,30 @@
       "fr": "Transistor PNP",
       "nl": "PNP-transistor"
     },
+    "simModel_SRLatch": {
+      "en": "SR latch",
+      "fr": "Verrou SR",
+      "nl": "SR-latch"
+    },
+    "simModel_SchmittInverter": {
+      "en": "Schmitt inverter",
+      "fr": "Inverseur de Schmitt",
+      "nl": "Schmitt-inverter"
+    },
     "simModel_SchottkyDiode": {
       "en": "Schottky diode",
       "fr": "Diode Schottky",
       "nl": "Schottkydiode"
+    },
+    "simModel_XNOR": {
+      "en": "XNOR",
+      "fr": "XNOR",
+      "nl": "XNOR"
+    },
+    "simModel_XOR": {
+      "en": "XOR",
+      "fr": "XOR",
+      "nl": "XOR"
     },
     "simModel_ZenerDiode": {
       "en": "Zener diode",
@@ -27395,10 +28625,20 @@
       "fr": "LED bleue",
       "nl": "Blauwe led"
     },
+    "simModel_buffer": {
+      "en": "Buffer",
+      "fr": "Tampon",
+      "nl": "Buffer"
+    },
     "simModel_comparator": {
       "en": "Comparator",
       "fr": "Comparateur",
       "nl": "Comparator"
+    },
+    "simModel_counter": {
+      "en": "Counter",
+      "fr": "Compteur",
+      "nl": "Teller"
     },
     "simModel_diode": {
       "en": "Diode",
@@ -27415,6 +28655,11 @@
       "fr": "Ampli op idéal",
       "nl": "Ideale opamp"
     },
+    "simModel_inverter": {
+      "en": "Inverter",
+      "fr": "Inverseur",
+      "nl": "Inverter"
+    },
     "simModel_opAmp": {
       "en": "Op-amp",
       "fr": "Ampli op",
@@ -27424,6 +28669,11 @@
       "en": "Optocoupler",
       "fr": "Optocoupleur",
       "nl": "Optocoupler"
+    },
+    "simModel_pins": {
+      "en": "Pins you set",
+      "fr": "Broches que vous réglez",
+      "nl": "Pinnen die u instelt"
     },
     "simModel_potentiometer": {
       "en": "Potentiometer",
@@ -27445,10 +28695,25 @@
       "fr": "Relais",
       "nl": "Relais"
     },
+    "simModel_shiftRegister": {
+      "en": "Shift register",
+      "fr": "Registre à décalage",
+      "nl": "Schuifregister"
+    },
     "simModel_transformer": {
       "en": "Transformer",
       "fr": "Transformateur",
       "nl": "Transformator"
+    },
+    "simName": {
+      "en": "Name",
+      "fr": "Nom",
+      "nl": "Naam"
+    },
+    "simNeedsConnector": {
+      "en": "{0} feeds {1} here, but the board has no connector for that power.",
+      "fr": "{0} alimente ici {1}, mais la carte n'a pas de connecteur pour cette alimentation.",
+      "nl": "{0} voedt hier {1}, maar de printplaat heeft geen connector voor die voeding."
     },
     "simNeeds_ohm": {
       "en": "It needs a resistance: give the part a value such as 10k",
@@ -27465,10 +28730,45 @@
       "fr": "Il faut une tension : donnez au composant une valeur comme 5V1, ou choisissez le modèle et remplissez-la",
       "nl": "Er is een spanning nodig: geef het onderdeel een waarde zoals 5V1, of kies het model en vul die in"
     },
+    "simNets": {
+      "en": "Voltage of every net",
+      "fr": "Tension de chaque net",
+      "nl": "Spanning van elk net"
+    },
+    "simNeverRests": {
+      "en": "This circuit never comes to rest, so it started from zero.",
+      "fr": "Ce circuit ne se stabilise jamais ; il a donc démarré de zéro.",
+      "nl": "Deze schakeling komt nooit tot rust en is daarom vanaf nul gestart."
+    },
+    "simNoGround": {
+      "en": "The circuit has no ground, so no voltage can be told.",
+      "fr": "Le circuit n'a pas de masse ; aucune tension ne peut être déterminée.",
+      "nl": "De schakeling heeft geen massa, dus geen enkele spanning is te bepalen."
+    },
+    "simNoModel": {
+      "en": "{0} has no simulation model.",
+      "fr": "{0} n'a pas de modèle de simulation.",
+      "nl": "{0} heeft geen simulatiemodel."
+    },
     "simNoPin": {
       "en": "No pin",
       "fr": "Aucune broche",
       "nl": "Geen pin"
+    },
+    "simNoPower": {
+      "en": "Nothing powers the circuit. Place a voltage source, or set a voltage on a connector.",
+      "fr": "Rien n'alimente le circuit. Placez une source de tension, ou réglez une tension sur un connecteur.",
+      "nl": "Niets voedt de schakeling. Plaats een spanningsbron, of stel een spanning in op een connector."
+    },
+    "simNoSupply": {
+      "en": "none",
+      "fr": "aucune",
+      "nl": "geen"
+    },
+    "simNoValue": {
+      "en": "{0} has no value.",
+      "fr": "{0} n'a pas de valeur.",
+      "nl": "{0} heeft geen waarde."
     },
     "simNode_anode": {
       "en": "Anode (+)",
@@ -27480,10 +28780,20 @@
       "fr": "Base",
       "nl": "Basis"
     },
+    "simNode_carry": {
+      "en": "Carry",
+      "fr": "Retenue",
+      "nl": "Overdracht"
+    },
     "simNode_cathode": {
       "en": "Cathode (−)",
       "fr": "Cathode (−)",
       "nl": "Kathode (−)"
+    },
+    "simNode_clock": {
+      "en": "Clock",
+      "fr": "Horloge",
+      "nl": "Klok"
     },
     "simNode_coil1": {
       "en": "Coil, end 1",
@@ -27519,6 +28829,16 @@
       "en": "Control voltage",
       "fr": "Tension de contrôle",
       "nl": "Stuurspanning"
+    },
+    "simNode_data": {
+      "en": "Data",
+      "fr": "Données",
+      "nl": "Data"
+    },
+    "simNode_dataGate": {
+      "en": "Data enable",
+      "fr": "Validation des données",
+      "nl": "Data vrijgeven"
     },
     "simNode_discharge": {
       "en": "Discharge",
@@ -27570,10 +28890,35 @@
       "fr": "Entrée +",
       "nl": "Ingang +"
     },
+    "simNode_inhibit": {
+      "en": "Clock inhibit",
+      "fr": "Blocage de l'horloge",
+      "nl": "Klok blokkeren"
+    },
     "simNode_input": {
       "en": "Input",
       "fr": "Entrée",
       "nl": "Ingang"
+    },
+    "simNode_inputA": {
+      "en": "Input A",
+      "fr": "Entrée A",
+      "nl": "Ingang A"
+    },
+    "simNode_inputB": {
+      "en": "Input B",
+      "fr": "Entrée B",
+      "nl": "Ingang B"
+    },
+    "simNode_j": {
+      "en": "J",
+      "fr": "J",
+      "nl": "J"
+    },
+    "simNode_k": {
+      "en": "K",
+      "fr": "K",
+      "nl": "K"
     },
     "simNode_minus": {
       "en": "Minus",
@@ -27589,6 +28934,21 @@
       "en": "Normally open contact",
       "fr": "Contact normalement ouvert",
       "nl": "Contact dat in rust open is"
+    },
+    "simNode_notQ": {
+      "en": "Not Q",
+      "fr": "Non Q",
+      "nl": "Niet Q"
+    },
+    "simNode_notReset": {
+      "en": "Reset (active low)",
+      "fr": "Remise à 0 (active à bas)",
+      "nl": "Reset (actief laag)"
+    },
+    "simNode_notSet": {
+      "en": "Set (active low)",
+      "fr": "Mise à 1 (active à bas)",
+      "nl": "Set (actief laag)"
     },
     "simNode_output": {
       "en": "Output",
@@ -27610,6 +28970,61 @@
       "fr": "Primaire, extrémité 2",
       "nl": "Primaire, einde 2"
     },
+    "simNode_q": {
+      "en": "Q",
+      "fr": "Q",
+      "nl": "Q"
+    },
+    "simNode_q0": {
+      "en": "Q0",
+      "fr": "Q0",
+      "nl": "Q0"
+    },
+    "simNode_q1": {
+      "en": "Q1",
+      "fr": "Q1",
+      "nl": "Q1"
+    },
+    "simNode_q2": {
+      "en": "Q2",
+      "fr": "Q2",
+      "nl": "Q2"
+    },
+    "simNode_q3": {
+      "en": "Q3",
+      "fr": "Q3",
+      "nl": "Q3"
+    },
+    "simNode_q4": {
+      "en": "Q4",
+      "fr": "Q4",
+      "nl": "Q4"
+    },
+    "simNode_q5": {
+      "en": "Q5",
+      "fr": "Q5",
+      "nl": "Q5"
+    },
+    "simNode_q6": {
+      "en": "Q6",
+      "fr": "Q6",
+      "nl": "Q6"
+    },
+    "simNode_q7": {
+      "en": "Q7",
+      "fr": "Q7",
+      "nl": "Q7"
+    },
+    "simNode_q8": {
+      "en": "Q8",
+      "fr": "Q8",
+      "nl": "Q8"
+    },
+    "simNode_q9": {
+      "en": "Q9",
+      "fr": "Q9",
+      "nl": "Q9"
+    },
     "simNode_reference": {
       "en": "Ground or adjust",
       "fr": "Masse ou réglage",
@@ -27629,6 +29044,11 @@
       "en": "Secondary, end 2",
       "fr": "Secondaire, extrémité 2",
       "nl": "Secundaire, einde 2"
+    },
+    "simNode_set": {
+      "en": "Set",
+      "fr": "Mise à 1",
+      "nl": "Set"
     },
     "simNode_source": {
       "en": "Source",
@@ -27665,6 +29085,36 @@
       "fr": "Curseur",
       "nl": "Loper"
     },
+    "simNotRunning": {
+      "en": "The circuit is not running.",
+      "fr": "Le circuit ne fonctionne pas.",
+      "nl": "De schakeling werkt niet."
+    },
+    "simNothingConnected": {
+      "en": "Not connected",
+      "fr": "Non raccordé",
+      "nl": "Niet aangesloten"
+    },
+    "simOhmNote": {
+      "en": "The resistance is measured with every supply in the circuit off.",
+      "fr": "La résistance est mesurée avec toutes les alimentations du circuit éteintes.",
+      "nl": "De weerstand wordt gemeten met elke voeding in de schakeling uit."
+    },
+    "simOhmOpen": {
+      "en": "No connection",
+      "fr": "Pas de connexion",
+      "nl": "Geen verbinding"
+    },
+    "simOpen": {
+      "en": "Open",
+      "fr": "Ouvert",
+      "nl": "Open"
+    },
+    "simOperate": {
+      "en": "Switches and sliders",
+      "fr": "Interrupteurs et curseurs",
+      "nl": "Schakelaars en regelaars"
+    },
     "simOrigin_datasheet": {
       "en": "Parameters from the datasheet, not the maker's SPICE model",
       "fr": "Paramètres de la fiche technique, pas le modèle SPICE du fabricant",
@@ -27680,6 +29130,11 @@
       "fr": "Il n'a pas de comportement électrique propre",
       "nl": "Het heeft geen eigen elektrisch gedrag"
     },
+    "simOrigin_pins": {
+      "en": "Pins set by you; the firmware does not run",
+      "fr": "Broches réglées par vous ; le micrologiciel ne s'exécute pas",
+      "nl": "Pinnen door u ingesteld; de firmware draait niet"
+    },
     "simOrigin_text": {
       "en": "A SPICE model that you added",
       "fr": "Un modèle SPICE que vous avez ajouté",
@@ -27694,6 +29149,51 @@
       "en": "The value beside the part counts",
       "fr": "La valeur à côté du composant compte",
       "nl": "De waarde naast het onderdeel telt"
+    },
+    "simPace": {
+      "en": "Speed",
+      "fr": "Vitesse",
+      "nl": "Snelheid"
+    },
+    "simPaceFast": {
+      "en": "As fast as possible",
+      "fr": "Aussi vite que possible",
+      "nl": "Zo snel mogelijk"
+    },
+    "simPaceReal": {
+      "en": "Real time, at most",
+      "fr": "Temps réel, au plus",
+      "nl": "Hoogstens echte tijd"
+    },
+    "simPaceSlow": {
+      "en": "{0} times slower",
+      "fr": "{0} fois plus lent",
+      "nl": "{0} keer trager"
+    },
+    "simPast": {
+      "en": "Look back",
+      "fr": "Revenir en arrière",
+      "nl": "Terugkijken"
+    },
+    "simPause": {
+      "en": "Pause",
+      "fr": "Pause",
+      "nl": "Pauzeren"
+    },
+    "simPerDivision": {
+      "en": "Volts per division",
+      "fr": "Volts par division",
+      "nl": "Volt per vak"
+    },
+    "simPerDivisionOf": {
+      "en": "Volts per division of channel {0}",
+      "fr": "Volts par division de la voie {0}",
+      "nl": "Volt per vak van kanaal {0}"
+    },
+    "simPhase": {
+      "en": "Phase",
+      "fr": "Phase",
+      "nl": "Fase"
     },
     "simPickBasic": {
       "en": "Simple parts",
@@ -27720,6 +29220,36 @@
       "fr": "Le modèle SPICE du fabricant",
       "nl": "Het SPICE-model van de fabrikant"
     },
+    "simPinSupplyWrong": {
+      "en": "The voltage on pin {1} of {0} cannot be read.",
+      "fr": "La tension sur la broche {1} de {0} est illisible.",
+      "nl": "De spanning op pin {1} van {0} is onleesbaar."
+    },
+    "simPin_high": {
+      "en": "High",
+      "fr": "Haut",
+      "nl": "Hoog"
+    },
+    "simPin_input": {
+      "en": "Input",
+      "fr": "Entrée",
+      "nl": "Ingang"
+    },
+    "simPin_low": {
+      "en": "Low",
+      "fr": "Bas",
+      "nl": "Laag"
+    },
+    "simPin_open": {
+      "en": "Not driven",
+      "fr": "Non piloté",
+      "nl": "Niet aangestuurd"
+    },
+    "simPin_pulse": {
+      "en": "Pulses",
+      "fr": "Impulsions",
+      "nl": "Pulsen"
+    },
     "simPins": {
       "en": "Pins",
       "fr": "Broches",
@@ -27735,20 +29265,125 @@
       "fr": "Certaines connexions du modèle n'ont pas de broche.",
       "nl": "Sommige aansluitingen van het model hebben geen pin."
     },
+    "simPlaceConnector": {
+      "en": "Pick a connector in the Parts window and place it on the sheet",
+      "fr": "Choisissez un connecteur dans la fenêtre Composants et placez-le sur la feuille",
+      "nl": "Kies een connector in het venster Onderdelen en plaats hem op het blad"
+    },
+    "simPointer": {
+      "en": "Pointer",
+      "fr": "Pointeur",
+      "nl": "Aanwijzer"
+    },
+    "simPowerFactor": {
+      "en": "Power factor",
+      "fr": "Facteur de puissance",
+      "nl": "Arbeidsfactor"
+    },
+    "simProblems": {
+      "en": "What is wrong with the circuit",
+      "fr": "Ce qui ne va pas dans le circuit",
+      "nl": "Wat er mis is met de schakeling"
+    },
+    "simRest": {
+      "en": "Voltages at rest",
+      "fr": "Tensions au repos",
+      "nl": "Spanningen in rust"
+    },
+    "simRestTitle": {
+      "en": "Only the voltages and currents once nothing changes any more",
+      "fr": "Seulement les tensions et courants quand plus rien ne change",
+      "nl": "Alleen de spanningen en stromen als er niets meer verandert"
+    },
+    "simResume": {
+      "en": "Go on",
+      "fr": "Reprendre",
+      "nl": "Verdergaan"
+    },
+    "simRun": {
+      "en": "Run",
+      "fr": "Démarrer",
+      "nl": "Starten"
+    },
+    "simRunAgain": {
+      "en": "Run again",
+      "fr": "Redémarrer",
+      "nl": "Opnieuw starten"
+    },
+    "simRunCircuit": {
+      "en": "Run the circuit",
+      "fr": "Faire fonctionner le circuit",
+      "nl": "De schakeling laten werken"
+    },
+    "simRunFor": {
+      "en": "Run for this long",
+      "fr": "Faire fonctionner cette durée",
+      "nl": "Zo lang laten werken"
+    },
+    "simSecond": {
+      "en": "Position 2",
+      "fr": "Position 2",
+      "nl": "Stand 2"
+    },
+    "simSelectInstrument": {
+      "en": "Select an instrument on the sheet first",
+      "fr": "Sélectionnez d'abord un instrument sur la feuille",
+      "nl": "Selecteer eerst een instrument op het blad"
+    },
+    "simSetting_channels": {
+      "en": "Channels",
+      "fr": "Voies",
+      "nl": "Kanalen"
+    },
+    "simSetting_duty": {
+      "en": "Time high (%)",
+      "fr": "Durée à l'état haut (%)",
+      "nl": "Tijd hoog (%)"
+    },
     "simSetting_farad": {
       "en": "Capacitance (F)",
       "fr": "Capacité (F)",
       "nl": "Capaciteit (F)"
+    },
+    "simSetting_frequency": {
+      "en": "Frequency",
+      "fr": "Fréquence",
+      "nl": "Frequentie"
+    },
+    "simSetting_from": {
+      "en": "From",
+      "fr": "De",
+      "nl": "Van"
+    },
+    "simSetting_function": {
+      "en": "Measures",
+      "fr": "Mesure",
+      "nl": "Meet"
     },
     "simSetting_henry": {
       "en": "Inductance (H)",
       "fr": "Inductance (H)",
       "nl": "Inductie (H)"
     },
+    "simSetting_level": {
+      "en": "Trigger level",
+      "fr": "Niveau de déclenchement",
+      "nl": "Triggerniveau"
+    },
+    "simSetting_mode": {
+      "en": "Trigger mode",
+      "fr": "Mode de déclenchement",
+      "nl": "Triggermodus"
+    },
     "simSetting_momentary": {
       "en": "Springs back",
       "fr": "Revient seul",
       "nl": "Springt terug"
+    },
+    "simSetting_offset": {
+      "en": "Offset",
+      "fr": "Décalage",
+      "nl": "Verschuiving"
     },
     "simSetting_ohm": {
       "en": "Resistance (Ω)",
@@ -27760,15 +29395,150 @@
       "fr": "Position du curseur, de 0 à 1",
       "nl": "Stand van de loper, 0 tot 1"
     },
+    "simSetting_slope": {
+      "en": "Trigger edge",
+      "fr": "Front de déclenchement",
+      "nl": "Triggerflank"
+    },
+    "simSetting_time": {
+      "en": "Time per division",
+      "fr": "Temps par division",
+      "nl": "Tijd per vak"
+    },
+    "simSetting_to": {
+      "en": "To",
+      "fr": "À",
+      "nl": "Tot"
+    },
+    "simSetting_trigger": {
+      "en": "Trigger channel",
+      "fr": "Voie de déclenchement",
+      "nl": "Triggerkanaal"
+    },
+    "simSetting_view": {
+      "en": "Picture",
+      "fr": "Affichage",
+      "nl": "Beeld"
+    },
     "simSetting_volt": {
       "en": "Voltage (V)",
       "fr": "Tension (V)",
       "nl": "Spanning (V)"
     },
+    "simSetting_wave": {
+      "en": "Shape",
+      "fr": "Forme",
+      "nl": "Vorm"
+    },
+    "simSetting_words": {
+      "en": "Words",
+      "fr": "Mots",
+      "nl": "Woorden"
+    },
+    "simShorted": {
+      "en": "This supply is short-circuited: {0}",
+      "fr": "Cette alimentation est en court-circuit : {0}",
+      "nl": "Deze voeding is kortgesloten: {0}"
+    },
+    "simShow": {
+      "en": "Show",
+      "fr": "Montrer",
+      "nl": "Tonen"
+    },
+    "simShowColors": {
+      "en": "Wires coloured by voltage",
+      "fr": "Fils colorés selon la tension",
+      "nl": "Draden gekleurd naar spanning"
+    },
+    "simShowDots": {
+      "en": "Moving currents",
+      "fr": "Courants animés",
+      "nl": "Bewegende stromen"
+    },
+    "simShowVolts": {
+      "en": "Voltages",
+      "fr": "Tensions",
+      "nl": "Spanningen"
+    },
+    "simSilent": {
+      "en": "The simulation stopped answering and was ended. A model in the circuit may be too heavy.",
+      "fr": "La simulation ne répondait plus et a été arrêtée. Un modèle du circuit est peut-être trop lourd.",
+      "nl": "De simulatie antwoordde niet meer en is beëindigd. Misschien is een model in de schakeling te zwaar."
+    },
     "simSlow": {
       "en": "Its switching times differ from the datasheet",
       "fr": "Ses temps de commutation diffèrent de la fiche technique",
       "nl": "De schakeltijden wijken af van de datasheet"
+    },
+    "simSpan": {
+      "en": "Time shown",
+      "fr": "Durée affichée",
+      "nl": "Getoonde tijd"
+    },
+    "simSpeed": {
+      "en": "{0}× real time",
+      "fr": "{0}× le temps réel",
+      "nl": "{0}× echte tijd"
+    },
+    "simStop": {
+      "en": "Stop",
+      "fr": "Arrêter",
+      "nl": "Stoppen"
+    },
+    "simStuck": {
+      "en": "The simulation got stuck at {0}.",
+      "fr": "La simulation s'est bloquée à {0}.",
+      "nl": "De simulatie liep vast op {0}."
+    },
+    "simStuckNear": {
+      "en": "The simulation got stuck at {0}, near {1}.",
+      "fr": "La simulation s'est bloquée à {0}, près de {1}.",
+      "nl": "De simulatie liep vast op {0}, bij {1}."
+    },
+    "simSweep": {
+      "en": "Measure",
+      "fr": "Mesurer",
+      "nl": "Meten"
+    },
+    "simSweepNet": {
+      "en": "Show the voltage of",
+      "fr": "Montrer la tension de",
+      "nl": "De spanning tonen van"
+    },
+    "simSweepRange": {
+      "en": "Give two different voltages, such as 0V and 10V",
+      "fr": "Donnez deux tensions différentes, comme 0V et 10V",
+      "nl": "Geef twee verschillende spanningen op, zoals 0V en 10V"
+    },
+    "simSweepSupply": {
+      "en": "Supply",
+      "fr": "Alimentation",
+      "nl": "Voeding"
+    },
+    "simSweepTitle": {
+      "en": "Change a supply step by step",
+      "fr": "Varier une alimentation pas à pas",
+      "nl": "Een voeding stap voor stap wijzigen"
+    },
+    "simSweep_1": {
+      "en": "Nothing in the circuit swings: connect a function generator or an AC source.",
+      "fr": "Rien n'oscille dans le circuit : raccordez un générateur de fonctions ou une source alternative.",
+      "nl": "Niets in de schakeling wisselt: sluit een functiegenerator of een wisselspanningsbron aan."
+    },
+    "simSweep_2": {
+      "en": "The circuit does not come to rest, which this measurement needs.",
+      "fr": "Le circuit ne se stabilise pas, ce qui est nécessaire pour cette mesure.",
+      "nl": "De schakeling komt niet tot rust, wat voor deze meting nodig is."
+    },
+    "simSweep_3": {
+      "en": "Not every terminal of the instrument is connected.",
+      "fr": "Toutes les bornes de l'instrument ne sont pas raccordées.",
+      "nl": "Niet elke aansluiting van het instrument is verbonden."
+    },
+    "simText": {
+      "en": "The SPICE model of {0} cannot be used. {1} {2}",
+      "fr": "Le modèle SPICE de {0} est inutilisable. {1} {2}",
+      "nl": "Het SPICE-model van {0} is niet te gebruiken. {1} {2}"
     },
     "simTextFile": {
       "en": "Open a file",
@@ -27779,6 +29549,11 @@
       "en": "Open the file with the SPICE model",
       "fr": "Ouvrir le fichier avec le modèle SPICE",
       "nl": "Het bestand met het SPICE-model openen"
+    },
+    "simTextLine": {
+      "en": "The SPICE model of {0} cannot be used, line {3}. {1} {2}",
+      "fr": "Le modèle SPICE de {0} est inutilisable, ligne {3}. {1} {2}",
+      "nl": "Het SPICE-model van {0} is niet te gebruiken, regel {3}. {1} {2}"
     },
     "simTextNone": {
       "en": "There is no model for a part in this text. It starts with .subckt or .model",
@@ -27794,6 +29569,16 @@
       "en": "Model in the text",
       "fr": "Modèle dans le texte",
       "nl": "Model in de tekst"
+    },
+    "simTime": {
+      "en": "Circuit time {0}",
+      "fr": "Temps du circuit {0}",
+      "nl": "Schakelingtijd {0}"
+    },
+    "simTolerant": {
+      "en": "Try more tolerant settings",
+      "fr": "Essayer des réglages plus tolérants",
+      "nl": "Soepelere instellingen proberen"
     },
     "simTrouble_Circular": {
       "en": "This needs itself:",
@@ -27865,6 +29650,11 @@
       "fr": "Ceci est illisible :",
       "nl": "Dit is niet te lezen:"
     },
+    "simUnderstood": {
+      "en": "Understood",
+      "fr": "Compris",
+      "nl": "Begrepen"
+    },
     "simUnit": {
       "en": "Unit",
       "fr": "Unité",
@@ -27874,6 +29664,41 @@
       "en": "Times in this part",
       "fr": "Fois dans ce composant",
       "nl": "Aantal keer in dit onderdeel"
+    },
+    "simUnmark": {
+      "en": "Stop measuring {0}",
+      "fr": "Ne plus mesurer {0}",
+      "nl": "{0} niet meer meten"
+    },
+    "simUnreadable": {
+      "en": "The value of {0} cannot be read: {1}",
+      "fr": "La valeur de {0} est illisible : {1}",
+      "nl": "De waarde van {0} is onleesbaar: {1}"
+    },
+    "simUnwired": {
+      "en": "{0} has a pin without a wire.",
+      "fr": "{0} a une broche sans fil.",
+      "nl": "{0} heeft een pin zonder draad."
+    },
+    "simVoltRms": {
+      "en": "Voltage (RMS)",
+      "fr": "Tension (RMS)",
+      "nl": "Spanning (RMS)"
+    },
+    "simWaitsForTrigger": {
+      "en": "Waiting for the trigger",
+      "fr": "En attente du déclenchement",
+      "nl": "Wacht op de trigger"
+    },
+    "simWhichGround": {
+      "en": "Which ground counts as 0 V?",
+      "fr": "Quelle masse compte comme 0 V ?",
+      "nl": "Welke massa geldt als 0 V?"
+    },
+    "simWordsNote": {
+      "en": "One word after the other, as hexadecimal numbers with spaces between them, such as 01 02 04 08.",
+      "fr": "Un mot après l'autre, en nombres hexadécimaux séparés par des espaces, comme 01 02 04 08.",
+      "nl": "Het ene woord na het andere, als hexadecimale getallen met spaties ertussen, zoals 01 02 04 08."
     },
     "sizeModeFixed": {
       "en": "Size: fixed on screen",
@@ -30601,6 +32426,11 @@
       "en": "Sheets",
       "fr": "Feuilles",
       "nl": "Bladen"
+    },
+    "windowSimulation": {
+      "en": "Simulation",
+      "fr": "Simulation",
+      "nl": "Simulatie"
     },
     "windowStatus": {
       "en": "Status bar",

@@ -2129,6 +2129,7 @@ PcbDesign
   lengthGroups = []
   variants = []
   activeVariant = ""
+  simulationGround = ""
 PcbDiffPair
   id = 0
   name = ""

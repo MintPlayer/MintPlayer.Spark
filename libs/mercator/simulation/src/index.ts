@@ -3,5 +3,6 @@
 export * from './generated/plan';
 export * from './generated/clashes';
 export * from './generated/instruments';
+export * from './generated/chips';
 export * from './generated/builder';
 export * from './generated/bench';

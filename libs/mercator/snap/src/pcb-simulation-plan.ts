@@ -1,7 +1,7 @@
 import { INSTRUMENT_SETTINGS, instrumentSetting, PcbModelKind, type PcbComponent, type PcbDesign, type PcbInstrument, type PcbPart, type PcbSimulation } from '@mintplayer/mercator-cad';
 import type { Schematic, SchematicNet, SheetPin } from '@mintplayer/mercator-pcb';
 import { ModelKind } from '@mintplayer/circuit-models/proposal';
-import { InstrumentKind, PlacedInstrument, PlacedPart, PlacedPin, PlacedSetting, PlacedText, Plan } from '@mintplayer/mercator-simulation';
+import { InstrumentKind, PlacedInstrument, PlacedPart, PlacedPin, PlacedSetting, PlacedSupply, PlacedText, Plan, quantity } from '@mintplayer/mercator-simulation';
 import { partValue } from './pcb-placeholders';
 import { proposedSimulation, type Blocks } from './pcb-simulation';
 
@@ -27,12 +27,27 @@ export interface SimulatedSheets {
   readonly fitted: (part: PcbPart) => { readonly fitted: boolean; readonly parameters: PcbPart['parameters'] };
 }
 
+/** What a setting of a connector is called that gives its pin a voltage (D5): the pin's number comes after it. */
+export const PIN_SUPPLY = 'supply.';
+/** The ids of these supplies start here, apart from the instruments', which a clash names in the same list. */
+export const PIN_SUPPLY_ID = 1_000_000;
+
+/** A voltage that comes in on a connector's pin (D5). */
+export interface PinSupply {
+  /** PlacedSupply.id; -1 when the pin's text is no voltage or it is on no net, and then the plan does not have it. */
+  readonly id: number;
+  readonly part: number;
+  readonly pin: string;
+  readonly text: string;
+}
+
 export interface SimulationPlan {
   readonly plan: Plan;
   /** The nets with a ground symbol, as their places in the netlist. The plan's ground is -1 when there is none, or when it isn't said which of them counts. */
   readonly grounds: readonly number[];
   /** The parts, by PcbPart.id, of which nothing is connected, or one of several units: that is not simulated, and the page says so. */
   readonly unwired: readonly number[];
+  readonly supplies: readonly PinSupply[];
 }
 
 /**
@@ -70,8 +85,8 @@ function placedPins({ pins }: PcbSimulation, drawn: readonly SheetPin[], netOf: 
   return { pins: placed, whole: there.length === drawnUnits.length };
 }
 
-/** The parts and nets of a design for the circuit builder. `ground` names the net that counts as 0 volt, when the design has several grounds. */
-export function simulationPlan(design: PcbDesign, { schematic, nets, parts, blocks, instruments = [], fitted }: SimulatedSheets, ground = ''): SimulationPlan {
+/** The parts and nets of a design for the circuit builder. `ground` names the net that counts as 0 volt, when the design has several grounds (D22). */
+export function simulationPlan(design: PcbDesign, { schematic, nets, parts, blocks, instruments = [], fitted }: SimulatedSheets, ground = design.simulationGround): SimulationPlan {
   const grounds = nets.flatMap((net, at) => (net.ground ? [at] : []));
   const chosen = grounds.length === 1 ? grounds[0] : grounds.find((at) => nets[at].name === ground);
   const plan = new Plan(nets.length, chosen ?? -1);
@@ -95,6 +110,7 @@ export function simulationPlan(design: PcbDesign, { schematic, nets, parts, bloc
     return at >= 0 && (nets[at].pins.length > 1 || nets[at].ground || measured.has(at));
   };
   const unwired: number[] = [];
+  const supplies: PinSupply[] = [];
 
   for (const part of parts.values()) {
     const { fitted: there, parameters } = fitted(part);
@@ -116,6 +132,17 @@ export function simulationPlan(design: PcbDesign, { schematic, nets, parts, bloc
       if (simulation.pins.length > 0 && pins.length === 0) continue;
     }
     plan.parts.push(placed);
+    if (kind !== ModelKind.NotSimulated) continue;
+    for (const { name, text } of placed.settings) {
+      if (!name.startsWith(PIN_SUPPLY)) continue;
+      const pin = name.slice(PIN_SUPPLY.length);
+      const volt = quantity(text, 'V');
+      const at = (drawn.get(part.id) ?? []).filter(({ number }) => number === pin).map(({ id }) => netOf.get(id) ?? -1).find((net) => net >= 0);
+      const usable = volt !== null && at !== undefined && plan.ground >= 0;
+      const id = usable ? PIN_SUPPLY_ID + plan.supplies.length : -1;
+      if (usable) plan.supplies.push(new PlacedSupply(id, at, plan.ground, volt));
+      supplies.push({ id, part: part.id, pin, text });
+    }
   }
   plan.instruments = instruments.map(({ entity, terminals: own }, id) => {
     // The kinds have the same numbers. One from a newer version is on the sheet and does nothing.
@@ -128,5 +155,5 @@ export function simulationPlan(design: PcbDesign, { schematic, nets, parts, bloc
     placed.settings = Object.keys(INSTRUMENT_SETTINGS[entity.kind] ?? {}).map((name) => new PlacedSetting(name, instrumentSetting(entity, name)));
     return placed;
   });
-  return { plan, grounds, unwired };
+  return { plan, grounds, unwired, supplies };
 }

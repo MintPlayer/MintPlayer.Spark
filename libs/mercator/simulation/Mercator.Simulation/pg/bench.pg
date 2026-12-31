@@ -3,7 +3,11 @@
 import "std.collections"
 import { Math } from "std.math"
 import "std.strings"
-import { Device, Engine } from "@mintplayer/circuit-solver/engine"
+import { F64Array } from "@mintplayer/circuit-solver/arrays"
+import { Device, Engine, Start } from "@mintplayer/circuit-solver/engine"
+import { PinState } from "@mintplayer/circuit-solver/flowchart"
+import { logicPart, LogicPart } from "@mintplayer/circuit-models/digital"
+import { Chip, pinBehaviour, PinBehaviour, PINS_MODEL } from "./chips"
 import { Capacitor, Inductor, Resistor } from "@mintplayer/circuit-solver/passive"
 import { CurrentSource, Source } from "@mintplayer/circuit-solver/sources"
 import { decades, DcSweep, SmallSignal } from "@mintplayer/circuit-solver/sweeps"
@@ -59,6 +63,8 @@ class Bench {
   var recorder: Recorder
   var gauges: List<Gauge> = List<Gauge>()
   var stopped: bool = false
+  // How the last start went.
+  var began: Start = Start.Rested
   constructor(plan: Plan, samples: i32) {
     this.plan = plan
     this.built = build(plan)
@@ -85,15 +91,57 @@ class Bench {
   }
 
   // `zero`: as if the power is switched on at this moment; else from the circuit's resting point.
+  // `stopped` says afterwards that there is no answer to start from.
   fn start(zero: bool) {
     this.pace()
     this.recorder.clear()
     this.stopped = false
-    if zero { this.built.logic.powerOn(0.000001) } else { this.built.logic.start() }
+    let logic = this.built.logic
+    let engine = this.built.engine
+    engine.failed = false
+    // The pins of chips first: the resting point is found with them as they are set.
+    let from = if zero { 0.0 } else { engine.t }
+    for chip in this.built.chips { chip.begin(from) }
+    if zero {
+      logic.powerOn(0.000001)
+      this.began = Start.PoweredOn
+    } else {
+      this.began = logic.start()
+    }
+    var answered = !engine.failed
+    for i in 0..engine.size { answered = answered && Math.abs(engine.x[i]) < 1000000000000.0 }
+    this.stopped = !answered
+    if !answered { return }
+    for chip in this.built.chips {
+      // A start by switching on sets the clock back.
+      if engine.t != from { chip.begin(engine.t) }
+      chip.serve(logic, engine.t)
+    }
     this.keep()
   }
 
+  // Between which voltages each net was since `forgetRange`: every step counts, or a wave would lose its tops between two looks.
+  var low: F64Array = F64Array(1)
+  var high: F64Array = F64Array(1)
+  var ranging: bool = false
+  fn forgetRange() {
+    this.ranging = true
+    this.low = F64Array(this.plan.nets)
+    this.high = F64Array(this.plan.nets)
+    for net in 0..this.plan.nets {
+      this.low[net] = this.built.volt(net)
+      this.high[net] = this.low[net]
+    }
+  }
+
   fn keep() {
+    if this.ranging {
+      for net in 0..this.plan.nets {
+        let volt = this.built.volt(net)
+        this.low[net] = Math.min(this.low[net], volt)
+        this.high[net] = Math.max(this.high[net], volt)
+      }
+    }
     if this.gauges.count == 0 { return }
     this.recorder.sample(this.built.engine.t)
     for i in 0..this.gauges.count { this.recorder.put(i, this.gauges[i].read(this.built)) }
@@ -107,11 +155,18 @@ class Bench {
     if this.stopped { return false }
     for _ in 0..most {
       if engine.t >= until { return true }
-      if !logic.step(until) {
+      // Never past what a flowchart or a pulse does next: the circuit answers in between.
+      var stop = until
+      for chip in this.built.chips {
+        let wake = chip.run.wake()
+        if wake < stop { stop = Math.max(wake, engine.t + 0.0000000001) }
+      }
+      if !logic.step(stop) {
         this.stopped = true
         return false
       }
       this.keep()
+      for chip in this.built.chips { chip.serve(logic, engine.t) }
     }
     return true
   }
@@ -133,6 +188,73 @@ class Bench {
       if each.id == part { return each }
     }
     return null
+  }
+
+  // ---- The pins of a chip without a model ----
+
+  fn chip(part: i32): Chip? {
+    for each in this.built.chips {
+      if each.part.id == part { return each }
+    }
+    return null
+  }
+
+  fn turn(chip: Chip, pin: string, behaviour: PinBehaviour) {
+    let engine = this.built.engine
+    chip.run.now = Math.max(chip.run.now, engine.t)
+    chip.behave(pin, behaviour)
+    chip.apply(this.built.logic, engine.t)
+    chip.serve(this.built.logic, engine.t)
+  }
+
+  // A pin that the user turns while it runs. It stops a pulse on it, and a flowchart may set it again. False for a part or a pin that is none.
+  fn flip(part: i32, pin: string, state: PinState): bool {
+    let chip = this.chip(part)
+    if chip == null || chip!.find(pin) == null { return false }
+    chip!.part.change("pin.${pin}", if state == PinState.High { "high" } else if state == PinState.Low { "low" } else { "open" })
+    this.turn(chip!, pin, PinBehaviour(state))
+    return true
+  }
+
+  // How the chip holds a pin now.
+  fn pinState(part: i32, pin: string): PinState {
+    let chip = this.chip(part)
+    return if chip == null { PinState.Open } else { chip!.run.state(pin) }
+  }
+
+  // The blocks of a chip's flowchart at which a thread stands.
+  fn blocks(part: i32): List<string> {
+    let chip = this.chip(part)
+    return if chip == null { List<string>() } else { chip!.run.active() }
+  }
+
+  // Another setting of a chip without a model: "pin.<number>", "ohm", or "volt" when its supply is its own. False when it can't be read or isn't one.
+  fn adjustPart(part: i32, name: string, text: string): bool {
+    let chip = this.chip(part)
+    if chip == null { return false }
+    if name.startsWith("pin.") {
+      let pin = name.substring(4, name.len())
+      let behaviour = pinBehaviour(text)
+      if behaviour == null || chip!.find(pin) == null { return false }
+      chip!.part.change(name, text)
+      this.turn(chip!, pin, behaviour!)
+      return true
+    }
+    if name == "ohm" {
+      let ohm = amountOf(text, "Ohm")
+      if ohm == null { return false }
+      for pin in chip!.pins { pin.output.ohm = Math.max(ohm!, 0.001) }
+    } else if name == "volt" {
+      let volt = amountOf(text, "V")
+      let supply = chip!.supply
+      if volt == null || supply == null { return false }
+      supply!.wave.steady(volt!)
+    } else {
+      return false
+    }
+    chip!.part.change(name, text)
+    this.built.engine.jump()
+    return true
   }
 
   // A switch to one of its places, 0 or 1; the slider of a potentiometer to a place between them. False when the part has nothing to operate.
@@ -244,7 +366,9 @@ fn withoutSupplies(plan: Plan): Plan {
   let bare = Plan(plan.nets, plan.ground)
   bare.currents = false
   for each in plan.parts {
-    if each.kind != ModelKind.Battery || each.source != null { bare.parts.add(each) }
+    // A chip without its supply drives nothing and lets nothing through: it is left out.
+    let chip = each.source == null && each.kind == ModelKind.Part && (each.model == PINS_MODEL || logicPart(each.model) != null)
+    if !chip && (each.kind != ModelKind.Battery || each.source != null) { bare.parts.add(each) }
   }
   return bare
 }

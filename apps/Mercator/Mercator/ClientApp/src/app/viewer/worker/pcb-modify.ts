@@ -66,7 +66,7 @@ import type { ViewRequest } from '../view.protocol';
 import { numberInsert } from './annotation-modify';
 import { arrangeCommand as arrangeEdit, newFootprint, placeOnBoard } from './pcb-arrange';
 import { circuitOf, designPlan, designSchematic, onBoard, padNetsOf, padNumbers, placedParts, planOf } from './pcb-board';
-import { changeSimulation } from './pcb-simulation';
+import { changePartSettings, changeSimulation } from './pcb-simulation';
 import { joinOnSheets } from './pcb-sheet-join';
 import { addViaCommand, otherSideCommand, plateHolesCommand, viaSizesCommand } from './pcb-repairs';
 import {
@@ -351,6 +351,18 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     if (changed === null) return nothing('pcbComponentMissing');
     const command = designCommand(name, header, design);
     return finish(host, request, changed.length === 0 ? command : joined(replaceCommand(name, changed), command), started, said);
+  }
+
+  if (op.op === 'partSettings') {
+    const changed = await changePartSettings(host, documentOf(view), design, op);
+    if (changed === null) return nothing('pcbComponentMissing');
+    return changed.length === 0 ? nothing() : finish(host, request, joined(replaceCommand(name, changed), designCommand(name, header, design)), started, said);
+  }
+
+  if (op.op === 'simulationGround') {
+    if (design.simulationGround === op.net) return nothing();
+    design.simulationGround = op.net;
+    return finish(host, request, designCommand(name, header, design), started, said);
   }
 
   if (op.op === 'saved') {

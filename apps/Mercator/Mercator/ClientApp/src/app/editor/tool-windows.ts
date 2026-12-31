@@ -81,6 +81,13 @@ export const DRAWING3D_PANE = 'drawing3d';
  */
 export const ASSEMBLY_PANE = 'assembly';
 
+/** The Simulation window (docs/mercator_simulation_PRD.md D9, D23): runs a design's circuit and says what is wrong with it. Only a design has it. */
+export const SIMULATION_PANE = 'simulation';
+
+/** The window of an instrument (docs/mercator_simulation_PRD.md D36): this, and its handle. It opens from the instrument, so no menu has it. */
+export const INSTRUMENT_PREFIX = 'instrument:';
+export const isInstrumentPane = (pane: string): boolean => pane.startsWith(INSTRUMENT_PREFIX);
+
 /** The Links window (docs/mercator_pcb_PRD.md §5.8 J7): the links the drawing holds, a list, so no tool set has it. Every drawing has it. */
 export const LINKS_PANE = 'links';
 
@@ -97,6 +104,8 @@ const isListPane = (pane: string): boolean =>
   pane === CASE3D_PANE ||
   pane === DRAWING3D_PANE ||
   pane === ASSEMBLY_PANE ||
+  pane === SIMULATION_PANE ||
+  isInstrumentPane(pane) ||
   pane === LINKS_PANE;
 
 /** The Customize window (docs/mercator_tool_customization_PRD.md D18): there while the user customizes, and never kept. */
@@ -126,6 +135,7 @@ export function toolWindows(tree: ToolTree, styleDrawing: boolean, t: Translate,
           { pane: BOARD_PANE, title: t('app.windowBoard'), icon: 'tool-pcbPlaceBoard' },
           { pane: BOARD3D_PANE, title: t('app.windowBoard3d'), icon: 'tool-pcbBoard3d' },
           { pane: CONNECTIONS_PANE, title: t('app.windowConnections'), icon: 'tool-pcbConnections' },
+          { pane: SIMULATION_PANE, title: t('app.windowSimulation'), icon: 'tool-pcbSimulate' },
           { pane: ASSEMBLY_PANE, title: t('app.windowAssembly'), icon: 'tool-pcbAssembly' },
         ]
       : []),
@@ -226,6 +236,8 @@ const TAB_STRIP = 8;
 /** The points window's: its five columns and a scroll bar, and some ten points. Docked, it keeps its tools and a few rows. */
 const LIST_WINDOW = { width: 572, height: 440 };
 const LIST_LEAST = 180;
+/** The Simulation window's and an instrument's: a scope's screen with its knobs under it. */
+const SIMULATION_WINDOW = { width: 380, height: 460 };
 /** The Timeline's: its clip bar, the ruler and some rows. */
 const TIMELINE_WINDOW = { width: 640, height: 280 };
 
@@ -337,6 +349,14 @@ function placeOf(layout: DockLayoutSnapshot, pane: string, dock: ToolDock): Dock
     const size = { width: Math.min(TIMELINE_WINDOW.width, width - 2 * MARGIN), height: Math.min(TIMELINE_WINDOW.height, Math.max(LIST_LEAST, height - TOP - BOTTOM)) };
     return { kind: 'floating', bounds: { left: Math.max(MARGIN, right - size.width), top: Math.max(TOP, height - BOTTOM - size.height), ...size } };
   }
+  if (pane === SIMULATION_PANE || isInstrumentPane(pane)) {
+    // Narrow, so that the circuit stays in sight; the next one stands at its left, and when the room is full a caption lower.
+    const size = { width: Math.min(SIMULATION_WINDOW.width, width - 2 * MARGIN), height: Math.min(SIMULATION_WINDOW.height, Math.max(LIST_LEAST, height - TOP - BOTTOM)) };
+    const before = dockOpenPanes(layout).filter((other) => other === SIMULATION_PANE || isInstrumentPane(other)).length;
+    const across = Math.max(1, Math.floor((right - left) / (size.width + MARGIN)));
+    const step = Math.floor(before / across) * (CAPTION + MARGIN);
+    return { kind: 'floating', bounds: { left: Math.max(MARGIN, right - size.width - (before % across) * (size.width + MARGIN) - step), top: Math.max(MARGIN, Math.min(TOP + step, height - BOTTOM - size.height)), ...size } };
+  }
   if (isListPane(pane)) {
     const size = { width: Math.min(LIST_WINDOW.width, width - 2 * MARGIN), height: Math.min(LIST_WINDOW.height, Math.max(LIST_LEAST, height - TOP - BOTTOM)) };
     return { kind: 'floating', bounds: { left: Math.max(MARGIN, right - size.width), top: TOP, ...size } };
@@ -422,7 +442,8 @@ const withWindows = (layout: DockLayoutSnapshot, panes: readonly string[], dock:
  * the window.
  */
 export function withToolPaneShown(layout: DockLayoutSnapshot, pane: string, dock: ToolDock): DockLayoutSnapshot {
-  return dockOpenPanes(layout).includes(pane) ? showDockPane(layout, pane, dock.options) : withToolPane(layout, pane, dock);
+  // Shown after it opens too: a window that floats would open behind the one that was used last.
+  return showDockPane(dockOpenPanes(layout).includes(pane) ? layout : withToolPane(layout, pane, dock), pane, dock.options);
 }
 
 /**
@@ -498,10 +519,10 @@ function opensByItself(pane: string, dock: ToolDock, situation: Situation): bool
 
 /**
  * The arrangement as it is kept, for every drawing: the Customize window is only there while the user customizes (D18), and
- * the sketches are the drawing's own (§5.56, D88): `layout` has the drawing's pane alone.
+ * the sketches are the drawing's own (§5.56, D88): `layout` has the drawing's pane alone. So are its instruments (`instrument-panes.ts`).
  */
 export function keptLayout(layout: DockLayoutSnapshot, options: DockPanesOptions): DockLayoutSnapshot {
-  if (!(CUSTOMIZE_PANE in options)) return layout;
-  const kept = Object.keys(options).filter((pane) => pane !== CUSTOMIZE_PANE && (pane === DRAWING_PANE || !isSketchPane(pane)));
+  if (!Object.keys(options).some((pane) => pane === CUSTOMIZE_PANE || isInstrumentPane(pane))) return layout;
+  const kept = Object.keys(options).filter((pane) => pane !== CUSTOMIZE_PANE && !isInstrumentPane(pane) && (pane === DRAWING_PANE || !isSketchPane(pane)));
   return reconcileDockLayout(layout, { panes: kept, paneOptions: options }).layout;
 }

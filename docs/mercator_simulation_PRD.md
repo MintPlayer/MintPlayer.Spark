@@ -10,7 +10,7 @@ scope (PCB §1 and §6, on the owner's word of 2026-12-16; MB §9). The owner's 
 
 - **Every question is answered** (grill, 2026-12-30, §5).
 - **P1, the engine, is merged** (#966, 2026-12-31). §8.1 says what it is; **P2, the analogue parts, is merged too** (#967, 2026-12-31, §8.2).
-- **NOW: P3's first step (§8.3),** on this branch, `feat/mercator-simulation`, which was rebased onto master after P2. It is worked on in `C:\Repos\a\MintPlayer.Spark`.
+- **NOW: P3 (§8.3): the code of steps 1 to 6 is written, and the check by hand is under way,** on this branch, `feat/mercator-simulation`, which was rebased onto master after P2. It is worked on in `C:\Repos\a\MintPlayer.Spark`.
 - The spikes of before P1 are run (§6.1): S2, S4, S5, S6 and S9 passed, S1 and S3 passed for what they covered, **S10 missed its target**. S8 needs the owner's phone.
 - **The order:** P1 the engine, P2 the analogue parts, then P3, the whole simulation in Mercator in **one** pull request (#964, which holds this file and stays a draft until then).
 - **The one result to know:** we can write the engine ourselves. A test solver of 160 lines gave ngspice's answers within 0.1 % on three circuits, took a changed part while
@@ -767,9 +767,17 @@ voltages on the sheet, and the board is the same as without the instruments.
      most 100 blocks in one moment, and then the clock moves 10 µs. Still to do: the editor, and joining it to a chip's pins.
    - [x] **KiCad's `Sim.*` fields** (D17), in "Import parts": a symbol whose fields give a model also becomes a component with that model. R, C, L, DC sources, diodes, transistors and sub-circuits are read; a
      sub-circuit needs its `.lib`, `.sub` or `.cir` file picked in the same import. Not read: current sources, switches, sine and pulse sources, BSIM, and KiCad's old `Spice_*` fields.
-4. [ ] **Next.** Placing, moving, copying and deleting an instrument, its wires, its properties, and the lock of D4.
-5. [ ] A worker of its own for the engine, ended when it does not answer (D26). The page asks for the operating point and gets a voltage per net and a current per pin.
-6. [ ] The answer on the sheet: a voltage beside each net, the meter's reading in its panel (D36), and the list of D18 with its three choices.
+4. [x] Placing, moving, copying and deleting an instrument, its wires, its properties, and the lock of D4.
+   - Settings are edited in the instrument's panel. The ground that was picked is in the design (`PcbDesign.simulationGround`, D22), and a connector's supply is a setting `supply.<pin>` of the part (D5).
+5. [x] A worker of its own for the engine, ended when it does not answer (D26). The page asks for the operating point and gets a voltage per net and a current per pin.
+6. [x] The answer on the sheet: a voltage beside each net, the meter's reading in its panel (D36), and the list of D18 with its three choices.
+   - The live run and the windows of §7's steps 2 to 6 are written with it. **Tried by hand** on one circuit (switch, RC filter, LED), on a desktop and at 390 px: the check before the run, two supplies on one net,
+     run, stop, the switch, marks for voltage and current, wire colours, moving dots, the AC source (sine and square), the oscilloscope with two channels and cursors, and the Bode plot.
+   - **Not tried yet:** the multimeter's functions, wattmeter, logic analyser, clock, word generator, DC sweep, XY, PNG and CSV, a connector's supply, chip pins and the flowchart, keys for switches, changing a value
+     while it runs, "Run again", dark mode.
+   - A net whose voltage changes shows its lowest and highest of the last moment, which the engine follows at every step.
+   - A pin's current is counted into the part.
+   - Digital, known limits: outputs of TTL parts reach the rail and inputs draw no current; the Bode plot and the DC sweep don't work out the gates first; an active-low input left in the air reads low.
 7. [ ] Texts, the E2E of S1's circuit, a section in the guide, and a check by hand on a desktop and at 390 px.
 
 KiCad's `Sim.*` fields (D17) are apart from this and can go before or after any step.

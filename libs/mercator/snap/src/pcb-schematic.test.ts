@@ -183,6 +183,8 @@ describe('WIRE routes', () => {
       'pcbBelow',
       'pcbKicadExport',
       'pcbConnections',
+      'pcbSimulate',
+      'pcbOpenInstrument',
     ]);
   });
 });

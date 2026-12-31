@@ -100,6 +100,7 @@ export function designMenu(facts: PcbPickFacts | null): readonly string[] {
   if (facts === null) return [];
   if (facts.pick === 'part') return ['pcbSend', 'pcbFootprint', 'pcbSimulation'];
   if (facts.pick === 'connector') return ['pcbConnections'];
+  if (facts.pick === 'instrument') return ['pcbOpenInstrument'];
   return facts.pick === 'wire' ? ['pcbBoardSymbol'] : facts.open ? ['pcbCompleteSymbol'] : [];
 }
 

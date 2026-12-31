@@ -396,6 +396,13 @@ export interface PcbInstrumentOp {
   readonly settings?: readonly { readonly name: string; readonly value: string }[];
 }
 
+/** Simulation PRD D13, D5, D34: settings of one placed part's own model, such as a switch's key or the supply on a connector's pin. An empty value takes one away. */
+export interface PcbPartSettingsOp {
+  readonly op: 'partSettings';
+  readonly part: number;
+  readonly settings: readonly { readonly name: string; readonly value: string }[];
+}
+
 export interface PcbPlaceOp {
   readonly op: 'place';
   readonly libraryId: string;
@@ -478,6 +485,9 @@ export type PcbOp =
   | { readonly op: 'component'; readonly source: ComponentSource }
   | PcbPlaceOp
   | PcbInstrumentOp
+  | PcbPartSettingsOp
+  /** Simulation PRD D22: which of the design's grounds counts as 0 volt, by its net's name. */
+  | { readonly op: 'simulationGround'; readonly net: string }
   | { readonly op: 'annotate'; readonly all: boolean }
   | { readonly op: 'exclude'; readonly key: string; readonly reason: string | null; readonly ofBoard: boolean }
   /** C9: the copies made the library's version again, their placed gates on the new blocks: one undoable step for them all. */

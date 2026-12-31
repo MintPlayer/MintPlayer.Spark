@@ -1,0 +1,196 @@
+/* The Simulation window and the instruments' windows (docs/mercator_simulation_PRD.md D36): one column that scrolls as a whole. */
+:host {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  font-size: 0.875rem;
+}
+
+.panel > ::ng-deep form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+  padding: 0.5rem;
+}
+
+p,
+dl,
+ul {
+  margin: 0;
+}
+
+.number {
+  font-size: 1.9rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.note {
+  color: var(--bs-secondary-color);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.numbers {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.row-of {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.fields,
+.channels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+label {
+  display: flex;
+  flex: 1 1 8rem;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+
+  div {
+    display: flex;
+    gap: 0.35rem;
+  }
+
+  dt {
+    font-weight: normal;
+    color: var(--bs-secondary-color);
+  }
+
+  dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.channel {
+  display: flex;
+  flex: 1 1 11rem;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+
+  legend {
+    float: none;
+    width: auto;
+    margin: 0;
+    padding: 0 0.25rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+}
+
+/* The traces' colours (plot.component.ts), beside their names. */
+.swatch {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.3rem;
+  border-radius: 2px;
+  background: #257de0;
+
+  &[data-slot='1'] {
+    background: #f47230;
+  }
+
+  &[data-slot='2'] {
+    background: #00b894;
+  }
+
+  &[data-slot='3'] {
+    background: #f2a600;
+  }
+
+  &[data-slot='4'] {
+    background: #ee7fac;
+  }
+
+  &[data-slot='5'] {
+    background: #008a17;
+  }
+
+  &[data-slot='6'] {
+    background: #6a4ce2;
+  }
+
+  &[data-slot='7'] {
+    background: #ec4647;
+  }
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+
+  .text {
+    flex: 1 1 10rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.problem {
+  padding: 0.35rem 0.5rem;
+  border-left: 3px solid var(--bs-warning);
+  background: var(--bs-tertiary-bg);
+
+  &[data-level='stop'] {
+    border-left-color: var(--bs-danger);
+  }
+
+  &[data-level='note'] {
+    border-left-color: var(--bs-info);
+  }
+}
+
+details > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+details > .inside {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 0.4rem;
+}
+
+.check {
+  flex: 0 0 auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.35rem;
+}

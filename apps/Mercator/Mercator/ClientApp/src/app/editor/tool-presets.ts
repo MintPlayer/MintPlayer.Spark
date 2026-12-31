@@ -107,7 +107,7 @@ const PLACE = group('draw/pcbSchematic', 'app.toolGroupPcbPlace', [
 const SIMULATE = group(
   'draw/pcbSimulation',
   'app.toolGroupPcbSimulation',
-  ['pcbSupply', 'pcbMultimeter', 'pcbProbe', 'pcbOscilloscope', 'pcbGenerator', 'pcbSource', 'pcbBode', 'pcbWattmeter', 'pcbLogicAnalyser', 'pcbClock', 'pcbWordGenerator'],
+  ['pcbSimulate', 'pcbOpenInstrument', 'pcbSupply', 'pcbMultimeter', 'pcbProbe', 'pcbOscilloscope', 'pcbGenerator', 'pcbSource', 'pcbBode', 'pcbWattmeter', 'pcbLogicAnalyser', 'pcbClock', 'pcbWordGenerator'],
   { folded: ['sheet'] },
 );
 const BOARD = group('draw/pcbBoard', 'app.toolGroupPcbBoard', [

@@ -1,5 +1,5 @@
 import { Engine, Start } from '@mintplayer/circuit-solver/engine';
-import { GateKind, InputPin, Logic, OutputPin, Signal } from '@mintplayer/circuit-solver/logic';
+import { Gate, GateKind, InputPin, Logic, OutputPin, Signal } from '@mintplayer/circuit-solver/logic';
 import { Capacitor, Resistor } from '@mintplayer/circuit-solver/passive';
 import { Diode } from '@mintplayer/circuit-solver/semiconductors';
 import { CurrentSource, Source } from '@mintplayer/circuit-solver/sources';
@@ -124,4 +124,35 @@ it.each([
   expect(engine.x[3]).toBeCloseTo(wanted, 5);
   // What the load takes comes out of the supply.
   expect(-engine.x[supply.branch]).toBeCloseTo(wanted / 1000, 7);
+});
+
+// Each output of a flip-flop or a counter is a gate of its own with the same inputs.
+const inputs = (count: number): Signal[] => Array.from({ length: count }, () => new Signal());
+const pulse = (gate: Gate, clock: Signal): boolean => {
+  clock.high = false;
+  gate.value();
+  clock.high = true;
+  return gate.value();
+};
+
+it('counts, shifts and toggles', () => {
+  const [clock, clear, hold] = inputs(3);
+  const tenth = new Gate(GateKind.OneOf, [clock, clear, hold], new Signal(), 1e-9);
+  tenth.modulo = 10;
+  tenth.tap = 2;
+  expect([1, 2, 3].map(() => pulse(tenth, clock))).toEqual([false, true, false]);
+  const [data, gate, shifted, reset] = inputs(4);
+  data.high = true;
+  gate.high = true;
+  const second = new Gate(GateKind.Shift, [data, gate, shifted, reset], new Signal(), 1e-9);
+  second.tap = 1;
+  expect([1, 2].map(() => pulse(second, shifted))).toEqual([false, true]);
+  const [j, k, tick, set, clr] = inputs(5);
+  j.high = true;
+  k.high = true;
+  const toggle = new Gate(GateKind.JkFlipFlop, [j, k, tick, set, clr], new Signal(), 1e-9);
+  expect([1, 2, 3].map(() => pulse(toggle, tick))).toEqual([true, false, true]);
+  set.high = true;
+  clr.high = true;
+  expect(toggle.value()).toBe(true);
 });

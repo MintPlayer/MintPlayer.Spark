@@ -1,0 +1,41 @@
+<details (toggle)="toggled($event)" [attr.data-chip-pins]="part().designator">
+  <summary>{{ part().designator }}: {{ 'app.simChipPins' | t }}</summary>
+  @if (opened()) {
+    <bs-form class="inside">
+      <p class="note">{{ 'app.simChipNote' | t }}</p>
+      @for (row of rows(); track row.number) {
+        <div class="item" [attr.data-chip-pin]="row.number">
+          <strong>{{ labelOf(row.number, row.name) }}</strong>
+          <label class="text">
+            <bs-select [title]="labelOf(row.number, row.name)" [ngModel]="row.behaviour" (ngModelChange)="behave(row.number, $event, row.frequency, row.duty)">
+              @for (behaviour of behaviours; track behaviour) {
+                <option [ngValue]="behaviour">{{ 'app.simPin_' + behaviour | t }}</option>
+              }
+            </bs-select>
+          </label>
+          @if (row.behaviour === 'pulse') {
+            <label>
+              {{ 'app.simSetting_frequency' | t }}
+              <input type="text" autocomplete="off" [value]="row.frequency" (change)="behave(row.number, 'pulse', typed($event), row.duty)" />
+            </label>
+            <label>
+              {{ 'app.simSetting_duty' | t }}
+              <input type="text" autocomplete="off" [value]="row.duty" (change)="behave(row.number, 'pulse', row.frequency, typed($event))" />
+            </label>
+          }
+          @if (desk().active()) {
+            @for (choice of states; track choice.state) {
+              <button type="button" [color]="stateOf(row.number) === choice.state ? colors.primary : colors.secondary" [attr.aria-pressed]="stateOf(row.number) === choice.state" [title]="turnTitle(row.number, choice.key)" (click)="desk().flip(part().id, row.number, choice.state)" [attr.data-chip-turn]="choice.state">{{ choice.key | t }}</button>
+            }
+          }
+        </div>
+      }
+      <div class="row-of">
+        <button type="button" [color]="colors.secondary" [attr.aria-expanded]="drawing() || hasChart()" [disabled]="hasChart()" (click)="drawing.set(!drawing())" data-chip-flow>{{ 'app.simChipFlow' | t }}</button>
+      </div>
+      @if (drawing() || hasChart()) {
+        <app-flow-editor [chart]="chart()" [pins]="pins()" [active]="at()" [locked]="desk().active()" (changed)="setChart($event)" />
+      }
+    </bs-form>
+  }
+</details>

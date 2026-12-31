@@ -6,6 +6,7 @@
 import "std.collections"
 import "std.strings"
 import { find, Family } from "./catalog"
+import { logicIsOptional, logicIsOutput, logicName, logicNodes, logicPart, LogicKind, LogicLevels, LogicPart } from "./digital"
 import { At, DiodeSheet, Potentiometer, RegulatorSheet, Relay, Sheet, ZenerSheet } from "./sheets"
 
 enum ModelKind {
@@ -651,6 +652,171 @@ fn letters(prefix: string): string {
   return small.substring(0, end)
 }
 
+// ---- Logic ----
+
+fn isVccName(name: string): bool => "|vcc|vdd|v+|vbat|vs|vs+|+v|3v3|+3v3|3.3v|+3.3v|5v|+5v|vdd3v3|avcc|avdd|dvdd|".contains("|${name}|")
+fn isGndName(name: string): bool => "|gnd|vss|v-|0v|agnd|dgnd|pgnd|avss|dvss|ground|".contains("|${name}|")
+fn isLeftOpen(leg: PartPin): bool => leg.kind == PinKind.Unconnected || UNCONNECTED.contains("|${plainPin(leg.name)}|")
+
+fn pinNumber(text: string): i32 {
+  if text == "" || !isCount(text) || text.len() > 4 { return 0 }
+  var n = 0
+  for i in 0..text.len() { n = n * 10 + (text.codePointAt(i) - 48) }
+  return n
+}
+
+// Every unit of the case by its pin numbers. Null when a number is missing, or the pins' names say that these are not the numbers of that case.
+fn numberedFit(part: LogicPart, pins: List<PartPin>): PinFit? {
+  let fit = PinFit()
+  let nodes = logicNodes(part.kind, part.activeLow)
+  let size = pinNumber(part.vcc)
+  for leg in pins {
+    if isLeftOpen(leg) { continue }
+    let number = pinNumber(leg.number)
+    let name = plainPin(leg.name)
+    if number < 1 || number > size { return null }
+    if (name == "vcc" || name == "vdd") && leg.number != part.vcc { return null }
+    if (name == "gnd" || name == "vss") && leg.number != part.gnd { return null }
+  }
+  for unit in 0..part.units.count() {
+    let numbers = part.units[unit].split(" ")
+    for i in 0..numbers.count() {
+      for leg in pins {
+        if leg.number == numbers[i] && !isLeftOpen(leg) { fit.add(unit, nodes[i], leg) }
+      }
+      if !fit.has(unit, nodes[i]) { return null }
+    }
+    for leg in pins {
+      if leg.number == part.vcc { fit.add(unit, "vcc", leg) }
+      if leg.number == part.gnd { fit.add(unit, "gnd", leg) }
+    }
+  }
+  for leg in pins {
+    var used = false
+    for each in fit.nodes {
+      if each.number == leg.number { used = true }
+    }
+    if !used { fit.idle.add(leg) }
+  }
+  return fit
+}
+
+// The node that a pin's name is for, or "". `turned` is for a name with a bar over it, as "~{Q}".
+fn logicNodeOf(kind: LogicKind, name: string, turned: bool): string {
+  let gate = kind == LogicKind.Buffer || kind == LogicKind.Not || kind == LogicKind.And || kind == LogicKind.Nand || kind == LogicKind.Or || kind == LogicKind.Nor
+    || kind == LogicKind.Xor || kind == LogicKind.Xnor
+  let flipFlop = kind == LogicKind.DFlipFlop || kind == LogicKind.JkFlipFlop || kind == LogicKind.SrLatch
+  let clock = "|c|clk|cp|ck|clock|"
+  let key = "|${name}|"
+  if gate {
+    if (kind == LogicKind.Buffer || kind == LogicKind.Not) && "|a|i|in|input|i0|".contains(key) { return "a" }
+    if "|a|i0|in0|".contains(key) { return "a" }
+    if "|b|i1|in1|".contains(key) { return "b" }
+    return if "|y|o|out|output|q|".contains(key) { "y" } else { "" }
+  }
+  if flipFlop {
+    if name == "q" { return if turned { "nq" } else { "q" } }
+    if name == "nq" || name == "qn" { return "nq" }
+    if kind == LogicKind.SrLatch {
+      if "|s|set|".contains(key) { return "s" }
+      return if "|r|reset|".contains(key) { "r" } else { "" }
+    }
+    if clock.contains(key) { return "clk" }
+    if "|s|set|pre|pr|sd|".contains(key) { return "set" }
+    if "|r|clr|reset|rst|cd|mr|clear|".contains(key) { return "clr" }
+    if kind == LogicKind.DFlipFlop { return if name == "d" { "d" } else { "" } }
+    return if name == "j" { "j" } else if name == "k" { "k" } else { "" }
+  }
+  if clock.contains(key) { return "clk" }
+  if "|r|clr|reset|rst|mr|clear|".contains(key) { return "clr" }
+  if name.startsWith("q") && name.len() == 2 && isCount(name.substring(1, 2)) { return name }
+  if kind == LogicKind.DecadeCounter {
+    if "|co|cout|carry|".contains(key) { return "co" }
+    return if "|inh|ce|cke|ena|".contains(key) { "inh" } else { "" }
+  }
+  if kind == LogicKind.ShiftRegister {
+    if "|d|data|ds|a|din|si|ser|".contains(key) { return "data" }
+    return if name == "b" { "gate" } else { "" }
+  }
+  return ""
+}
+
+// The units by the pins' names: "1A" and "A1" are of the unit 1, and pins without a number of the gate they are drawn in. Null when a name says nothing,
+// or a unit lacks an input it needs or has no output.
+fn namedFit(part: LogicPart, pins: List<PartPin>): PinFit? {
+  let fit = PinFit()
+  let shared = List<PartPin>()
+  let sharedNodes = List<string>()
+  let counts = part.kind == LogicKind.Counter || part.kind == LogicKind.ShiftRegister || part.kind == LogicKind.DecadeCounter
+  for leg in pins {
+    let name = plainPin(leg.name)
+    if isLeftOpen(leg) {
+      fit.idle.add(leg)
+      continue
+    }
+    if isVccName(name) || isGndName(name) {
+      shared.add(leg)
+      sharedNodes.add(if isVccName(name) { "vcc" } else { "gnd" })
+      continue
+    }
+    let raw = leg.name.toLowerAscii()
+    let turned = raw.startsWith("!") || raw.startsWith("/") || raw.contains("~{")
+    var bare = if raw.startsWith("/") { name.substring(1, name.len()) } else { name }
+    var marker = ""
+    var node = logicNodeOf(part.kind, bare, turned)
+    if node == "" && !counts && bare.len() > 1 {
+      if digitAt(bare, 0) {
+        marker = bare.substring(0, 1)
+        bare = bare.substring(1, bare.len())
+      } else if digitAt(bare, bare.len() - 1) {
+        marker = bare.substring(bare.len() - 1, bare.len())
+        bare = bare.substring(0, bare.len() - 1)
+      }
+      node = logicNodeOf(part.kind, bare, turned)
+    }
+    if node == "" { return null }
+    if part.activeLow && (node == "set" || node == "clr") { node = "n${node}" }
+    fit.add(fit.unit("${leg.gate}/${marker}"), node, leg)
+  }
+  if fit.units.count() == 0 { return null }
+  for unit in 0..fit.units.count() {
+    for i in 0..shared.count() { fit.add(unit, sharedNodes[i], shared[i]) }
+    var out = false
+    for node in logicNodes(part.kind, part.activeLow) {
+      if logicIsOutput(node) { out = out || fit.has(unit, node) }
+      else if !logicIsOptional(node) && !fit.has(unit, node) { return null }
+    }
+    if !out { return null }
+  }
+  return fit
+}
+
+fn logicFit(part: LogicPart, pins: List<PartPin>): PinFit? {
+  if part.generic() { return namedFit(part, pins) }
+  let by = numberedFit(part, pins)
+  return if by != null { by } else { namedFit(part, pins) }
+}
+
+// The pins of a component on the nodes of a logic model, for a user who picks one. Empty when they can't be told.
+fn fitLogic(model: string, all: List<PartPin>): List<PinNode> {
+  let part = logicPart(model)
+  if part == null { return List<PinNode>() }
+  let fit = logicFit(part!, distinct(all))
+  return if fit == null { List<PinNode>() } else { fit!.nodes }
+}
+
+// The pins of a chip without a model: the supply's on "vcc" and "gnd", every other on a node of its own number. Never proposed by itself.
+fn chipPins(all: List<PartPin>): List<PinNode> {
+  let out = List<PinNode>()
+  for leg in distinct(all) {
+    if isLeftOpen(leg) { continue }
+    let name = plainPin(leg.name)
+    let node = if isVccName(name) { "vcc" } else if isGndName(name) { "gnd" } else { leg.number }
+    out.add(PinNode(0, node, leg.gate, leg.number))
+  }
+  return out
+}
+
 fn propose(name: string, prefix: string, description: string, all: List<PartPin>): Proposal {
   let pins = distinct(all)
   let kind = letters(prefix)
@@ -674,6 +840,13 @@ fn propose(name: string, prefix: string, description: string, all: List<PartPin>
   if kind == "k" || kind == "rl" || kind == "rly" {
     let p = relay(name, words, pins)
     return if p == null { unknown() } else { p! }
+  }
+  if kind == "u" || kind == "ic" || kind == "" {
+    let chip = logicName(name)
+    if chip != "" {
+      let fit = logicFit(logicPart(chip)!, pins)
+      return if fit == null { unknown() } else { made(chip, fit!) }
+    }
   }
   let found = List<Proposal?>()
   found.add(optocoupler(name, words, pins))

@@ -4,7 +4,7 @@ import { fitNodes, ModelSetting, sheetFor } from '@mintplayer/circuit-models/pro
 import { Library } from '@mintplayer/circuit-spice/library';
 import { problemsOf } from '@mintplayer/circuit-spice/offers';
 import { Trouble, type Problem } from '@mintplayer/circuit-spice/problems';
-import { partPins, type Blocks, type SimulationSource } from './pcb-simulation';
+import { digitalChoices, partPins, type Blocks, type SimulationSource } from './pcb-simulation';
 
 // What the window for a part's simulation model offers (docs/mercator_simulation_PRD.md D16, D20): the models we have, and those in a text that
 // the user added, each with a proposal for the pins that the user confirms.
@@ -99,7 +99,7 @@ export function modelChoices(component: PcbComponent, blocks: Blocks): ModelChoi
       },
     ];
   });
-  return [...basics, ...ours];
+  return [...basics, ...ours, ...digitalChoices(component, blocks)];
 }
 
 /** A model of the design as the window and the library take it, its text with it. */

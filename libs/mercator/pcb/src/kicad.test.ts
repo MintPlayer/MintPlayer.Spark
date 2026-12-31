@@ -109,7 +109,7 @@ describe('readKicadSymbols', () => {
 
     expect(simulation.name).toBe('Q');
     expect(simulation.fields.map(({ name, value }) => [name, value])).toEqual([['Sim.Device', 'NPN'], ['Sim.Pins', '1=C 2=B 3=E']]);
-    expect(readKicadSymbols(RESISTOR, 'Device').simulations.length).toBe(0);
+    expect(readKicadSymbols(SHAPES, 'Misc').simulations.length).toBe(0);
   });
 
   it('reads a resistor: component, symbol, texts, pins and the footprint map', () => {
