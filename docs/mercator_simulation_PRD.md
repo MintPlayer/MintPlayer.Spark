@@ -589,7 +589,7 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
   - [x] S2, our own engine. [x] S4, the families of parts.
   - [x] S5, vendors' models. [x] S10, datasheets (target missed). [x] S9, digital. [x] S6, the oscilloscope.
   - [x] S3, the instrument: model and files. [x] S1, from sheet to answer: one design of three. What they did not cover is P3's first step.
-  - [ ] S8, the phone. The owner tried it on 2026-12-31: an oscilloscope's window could not be opened with a finger. That is fixed (D36) and live since the same day (#969). Speed and legibility are to be looked at again by the owner.
+  - [ ] S8, the phone. The owner tried it on 2026-12-31: an oscilloscope's window could not be opened with a finger. That is fixed (D36) and live since the same day (#969), and the owner tried it again in their Android browser: "It works perfectly fine now". Not reported yet: speed and battery over 10 minutes, and how well the signal reads.
 - [x] P1, the engine (#966, merged 2026-12-31):
   - [x] What S2 left: Gear's method, a sparse way to choose the order, charge inside the parts, and a run in .NET.
   - [x] What S5 and S10 found (D28): the check on currents, limiting for switches, a start that finds the LM358's resting point, the TPS54331. [x] What S9 found: digital events without an analogue step.
