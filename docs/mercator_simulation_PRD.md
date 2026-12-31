@@ -650,8 +650,8 @@ Branch `feat/mercator-simulation-parts`, from master, in the working copy `C:\Re
     guesses a pin: a wrong order gives a wrong answer without an error (D20).
 - **What is stored** (`pcb.pg`): `PcbSimulation` on `PcbComponent`, and on `PcbPart` where a placed part differs: a kind, parameters, the name of a model text, where the model comes from (D35), and a row
   for each pin (gate, pin number, model node). The model texts stand once in the design (D16). The library's `PcbComponent` has the same, for a model the user added.
-- **Found on the way:** a power port made where a supply net is cut between two boards had no glyph of its own, so it was drawn as ground. With D22 it would have joined the supply to ground. Its
-  glyph now comes from the port that is cut.
+- **Looked like a mistake, and was none:** a port made where a net is cut between two boards has the ground glyph by default. It never applies to a supply: a net with a power port counts as a supply, and
+  no route cuts one. A test holds that a split leaves power ports alone.
 - **Where the code goes** (two read-only investigations, 2026-12-31; read, not tried):
   - **Server** (step 4): `PcbComponent.cs`, one Model JSON per row type, `modelHashes.json`, `translations.json` (en, fr and nl by hand), `PcbComponentTests`, the allow-list of `HiddenAttributesStayProtectedTests` for a
     field that is on no form, and "Download my data", which names its fields by hand (`MercatorAccountHooks.cs:332`). Regenerate with `dotnet run --spark-synchronize-model` in `apps/Mercator/Mercator`.
