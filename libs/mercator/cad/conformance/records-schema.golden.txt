@@ -2088,6 +2088,7 @@ PcbComponent
   licence = ""
   description = ""
   datasheet = ""
+  simulation = null
 PcbConnection
   id = 0
   name = ""
@@ -2116,6 +2117,7 @@ PcbDesign
   components = []
   implementations = []
   boards = []
+  models = []
   nextId = 1
   part = null
   exclusions = []
@@ -2222,6 +2224,17 @@ PcbLinkedShape
   role = ""
   copy = ""
   gone = false
+PcbModelPin
+  unit = 0
+  node = ""
+  gate = ""
+  pin = ""
+PcbModelText
+  id = 0
+  name = ""
+  entry = ""
+  text = ""
+  libraryId = ""
 PcbNet
   id = 0
   name = ""
@@ -2340,6 +2353,7 @@ PcbPart
   padNets = []
   pinSwaps = []
   boardFirst = false
+  simulation = null
 PcbPartBoard
   part = 0
   board = 0
@@ -2476,6 +2490,13 @@ PcbSheetSymbol
   sheet = ""
   ports = []
   textHeight = 1.27
+PcbSimulation
+  kind = 0
+  part = ""
+  model = 0
+  settings = []
+  pins = []
+  chosen = false
 PcbStack
   id = 0
   name = ""

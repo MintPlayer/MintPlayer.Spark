@@ -58,6 +58,12 @@ public partial class PcbComponentActions : DefaultPersistentObjectActions<PcbCom
             throw new MercatorRefusal(400, "pcbComponent.upstreamVersion", "An origin's version is a hash, and only a copy has one.")
                 .ToException(translations, nameof(PcbComponent.UpstreamVersion));
 
+        if (string.IsNullOrEmpty(entity.Simulation))
+            entity.Simulation = null;
+        else if (!PcbSimulationText.IsValid(entity.Simulation))
+            throw new MercatorRefusal(400, "pcbComponent.simulation", "This is not a simulation model, or it is too large.")
+                .ToException(translations, nameof(PcbComponent.Simulation));
+
         if (context.Operation == PersistentObjectOperation.New)
         {
             if (string.IsNullOrEmpty(entity.Upstream))

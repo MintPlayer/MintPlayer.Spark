@@ -3,7 +3,7 @@ import type { RecordObject, RecordValue } from './records';
 
 // How the records keep a PCB design (docs/mercator_multi_board_PRD.md D40, S11). In memory a design is one object in the header
 // (`CadHeader.pcb`). A header is saved as a whole, so two tabs that each changed a net, or a net and a board, took each other's change
-// away. In the records every net, component, implementation and board is therefore a record of its own, as a shape is: what saves,
+// away. In the records every net, component, implementation, board and model text is therefore a record of its own, as a shape is: what saves,
 // undoes, shares and restores records needs to know nothing of it. The header keeps what is left: the kind, the grid, the net classes.
 //
 // Such a record has no CadObject, so no real handle. Its key looks like one, as the server only takes handles: `1F`, a digit for what it
@@ -14,6 +14,7 @@ const PIECES = [
   { member: 'components', digit: '2' },
   { member: 'implementations', digit: '3' },
   { member: 'boards', digit: '4' },
+  { member: 'models', digit: '5' },
 ] as const;
 
 /** The lists of a design whose items are records of their own. */
@@ -21,7 +22,7 @@ export type DesignPieceMember = (typeof PIECES)[number]['member'];
 
 export const DESIGN_PIECE_MEMBERS: readonly DesignPieceMember[] = PIECES.map(({ member }) => member);
 
-const PIECE_KEY = /^1F[1-4][0-9A-F]{11}$/;
+const PIECE_KEY = /^1F[1-5][0-9A-F]{11}$/;
 
 /** Whether a record is an item of a design's list: it has a key of its own range, and no object with a handle. */
 export const isDesignPiece = (handle: string): boolean => handle.length === 14 && PIECE_KEY.test(handle);

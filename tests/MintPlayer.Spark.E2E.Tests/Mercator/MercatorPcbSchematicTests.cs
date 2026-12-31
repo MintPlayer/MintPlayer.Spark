@@ -172,5 +172,55 @@ public class MercatorPcbSchematicTests : MercatorBrowserTest
         await AskingAsync(page);
         await search.PressAsync("Escape");
         await IdleAsync(page);
+
+        await ModelOfTheMakerAsync(page);
+    }
+
+    /// <summary>
+    /// The simulation model of the two resistors on the sheet (<c>docs/mercator_simulation_PRD.md</c> D16, D20): what Mercator proposes, a
+    /// text that is refused, a maker's text with its pins, and the way to the library with "Save to library".
+    /// </summary>
+    private static async Task ModelOfTheMakerAsync(IPage page)
+    {
+        var form = page.Locator("[data-pcb-simulation]");
+        var text = form.Locator("[data-pcb-simulation-text]");
+        var apply = page.Locator("[data-pcb-simulation-apply]");
+        async Task OpenAsync()
+        {
+            await CommandAsync(page, "SIMULATIONMODEL");
+            await AskingAsync(page);
+            await CommandAsync(page, "ALL");
+            await CommandAsync(page, "");
+            await Pw.Expect(form.Locator("[data-pcb-simulation-parts]")).ToContainTextAsync("R3", new() { Timeout = Timeout });
+        }
+
+        await OpenAsync();
+        await Pw.Expect(form.Locator("[data-pcb-simulation-proposed]")).ToContainTextAsync("By its value");
+        await form.Locator("[data-pcb-simulation-pick] select").SelectOptionAsync(new SelectOptionValue { Label = "The maker's SPICE model" });
+        await Pw.Expect(apply).ToBeDisabledAsync();
+        await text.FillAsync(".model RX nmos(level=54)");
+        await Pw.Expect(form.Locator("[data-pcb-simulation-refused]")).ToContainTextAsync("nmos level 54", new() { Timeout = Timeout });
+        await Pw.Expect(apply).ToBeDisabledAsync();
+        await text.FillAsync(".subckt HOT a b\nr1 a b 4k7\n.ends");
+        await Pw.Expect(form.Locator("[data-pcb-simulation-refused]")).ToHaveCountAsync(0, new() { Timeout = Timeout });
+        await Pw.Expect(form.Locator("[data-pcb-simulation-node='0:a'] select")).ToHaveValueAsync(new Regex("1$"), new() { Timeout = Timeout });
+        await Pw.Expect(form.Locator("[data-pcb-simulation-open]")).ToHaveCountAsync(0);
+        await apply.ClickAsync();
+        await IdleAsync(page);
+        await SavedAsync(page);
+
+        // It is the component's now, so the library can have it too.
+        await CommandAsync(page, "PCBSAVELIB");
+        var save = page.Locator("[data-pcb-library-apply]");
+        await Pw.Expect(save).ToBeEnabledAsync(new() { Timeout = Timeout });
+        await save.ClickAsync();
+        await Pw.Expect(page.Locator($"[data-pcb-library-row='{Component}']")).ToHaveCountAsync(0, new() { Timeout = Timeout });
+        await IdleAsync(page);
+
+        // The window opens on what was chosen.
+        await OpenAsync();
+        await Pw.Expect(text).ToHaveValueAsync(new Regex("HOT a b"), new() { Timeout = Timeout });
+        await page.Keyboard.PressAsync("Escape");
+        await IdleAsync(page);
     }
 }

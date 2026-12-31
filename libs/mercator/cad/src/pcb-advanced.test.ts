@@ -36,6 +36,10 @@ import {
   PcbStackLayer,
   PcbStackup,
   PcbSwapGroup,
+  PcbModelKind,
+  PcbModelPin,
+  PcbModelText,
+  PcbSimulation,
   PcbVariant,
   PcbVariantPart,
   TextEntity,
@@ -135,8 +139,17 @@ function design(): { document: CadDocument; handles: number[] } {
       name: 'Quad NAND',
       swapGroups: [Object.assign(new PcbSwapGroup(), { gate: 'A', pins: ['1', '2'] })],
       footprints: [Object.assign(new PcbFootprintChoice(), { block: 'SO8', body: body() })],
+      simulation: Object.assign(new PcbSimulation(), {
+        kind: PcbModelKind.Text,
+        model: 10,
+        settings: [Object.assign(new PcbParameter(), { name: 'volt', value: '5V1' })],
+        pins: [Object.assign(new PcbModelPin(), { unit: 1, node: 'out', gate: 'A', pin: '3' })],
+        chosen: true,
+      }),
     }),
   ];
+  // Longer than one line of a DXF file, with the signs a SPICE text has.
+  pcb.models = [Object.assign(new PcbModelText(), { id: 10, name: 'My NAND', entry: 'NAND', text: `* "a" {b} \\\n.subckt NAND a b out\n${'r1 a b 1k ; µ\r\n+ tc=1\n'.repeat(60)}.ends\n` })];
   pcb.part = Object.assign(new PcbPartInfo(), { body: Object.assign(body(), { height: 1.75 }) });
   board.rules = Object.assign(new PcbRules(), { maskColor: 'matteBlack', silkColor: 'white' });
   document.header.pcb = pcb;
@@ -239,6 +252,9 @@ describe('a DXF', () => {
       expect(pcb.lengthGroups[0]).toBeInstanceOf(PcbLengthGroup);
       expect(pcb.variants[0].parts[0].parameters[0]).toBeInstanceOf(PcbParameter);
       expect(pcb.components[0].swapGroups[0]).toBeInstanceOf(PcbSwapGroup);
+      expect(pcb.components[0].simulation!.pins[0]).toBeInstanceOf(PcbModelPin);
+      expect(pcb.models[0]).toBeInstanceOf(PcbModelText);
+      expect(pcb.models[0].text).toBe(document.header.pcb!.models[0].text);
       expect(pcb.components[0].footprints[0].body).toBeInstanceOf(PcbBody3D);
       expect(pcb.components[0].footprints[0].body!.rotateZ).toBe(90);
       expect(pcb.part!.body).toBeInstanceOf(PcbBody3D);

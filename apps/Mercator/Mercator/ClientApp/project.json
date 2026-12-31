@@ -146,7 +146,7 @@
     },
     "serve": {
       "executor": "@nx/angular:dev-server",
-      "dependsOn": ["^generate"],
+      "dependsOn": ["^generate", { "projects": ["@mintplayer/circuit-models"], "target": "build" }],
       "options": {
         "hmr": true
       },
@@ -162,7 +162,7 @@
     },
     "test": {
       "executor": "@nx/angular:unit-test",
-      "dependsOn": ["^generate", "test-production-build", "test-worker-types"],
+      "dependsOn": ["^generate", { "projects": ["@mintplayer/circuit-models"], "target": "build" }, "test-production-build", "test-worker-types"],
       "inputs": ["default", "^production", "{workspaceRoot}/apps/Mercator/Mercator/App_Data/Model/*.json", "{workspaceRoot}/apps/Mercator/Mercator/App_Data/translations.json"],
       "options": {
         "tsConfig": "apps/Mercator/Mercator/ClientApp/tsconfig.spec.json",
@@ -187,7 +187,7 @@
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": ["default", "^production"],
-      "dependsOn": ["^generate"],
+      "dependsOn": ["^generate", { "projects": ["@mintplayer/circuit-models"], "target": "build" }],
       "options": {
         "command": "tsc -p tsconfig.worker.json --noEmit --rootDir ../../../..",
         "cwd": "apps/Mercator/Mercator/ClientApp"

@@ -86,6 +86,8 @@ class SheetLabel {
   var y: f64 = 0.0
   var name: string = ""
   var kind: SheetLabelKind = SheetLabelKind.Local
+  // A power port with the ground glyph (docs/mercator_simulation_PRD.md D22). Never told from the name.
+  var ground: bool = false
 }
 
 class SheetNoConnect {
@@ -163,6 +165,8 @@ class SchematicNet {
   // The highest rank among its labels (2 power, 1 global, 0 local; -1 when it has none) and the distinct names of that rank, sorted.
   var topRank: i32 = -1
   var topNames: List<string> = List<string>()
+  // A power port with the ground glyph is on it.
+  var ground: bool = false
 }
 
 // A wire end that touches nothing else.
@@ -572,6 +576,9 @@ fn netlist(schematic: Schematic): Netlist {
       let label = labelById.get(id)
       if label != null {
         addDistinct(net.names, label.name)
+        if label.ground && label.kind == SheetLabelKind.Power {
+          net.ground = true
+        }
         if label.kind == SheetLabelKind.Hierarchical {
           addDistinct(hier, label.name)
         } else {

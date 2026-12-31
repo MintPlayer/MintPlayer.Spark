@@ -70,6 +70,18 @@ The two resistors of 5.1 kΩ at the USB-C socket are not optional: without them,
 
 `ERC`, the electrical check, looks for mistakes such as a pin that is connected to nothing or two outputs on one net. Each line takes you to its place on the sheet.
 
+### What each part is in a simulation
+
+Mercator will be able to simulate a schematic. The simulation itself is still being made, but the parts are ready for it: each one has a **simulation model**, which says how it behaves.
+
+- **Most parts need nothing from you.** A resistor, a capacitor or a coil follows the value beside it, and Mercator proposes a model for diodes, transistors, op-amps, regulators and other usual parts when you place them. Select a part and open **Properties** to see its model.
+- **You always see where a model comes from.** *Parameters from the datasheet, not the maker's SPICE model* has a link to that datasheet. *Generic* has the usual numbers of that kind of part. Pins that do nothing in a simulation are named.
+- **To choose another model,** select the part and run `SIMULATIONMODEL`, or take **Simulation model** from its context menu. A switch, a battery or a Zener diode can get its own numbers there.
+- **To use the maker's own model,** download it from their site, choose **The maker's SPICE model** and open the file or paste the text. Then check the pins: the pin you are at is marked on the symbol. Many makers number the connections of their model differently from the pins of the package, and a wrong pin gives a wrong answer.
+- **Some models are refused, with the reason:** an encrypted text, or a kind of model that Mercator can't simulate, such as BSIM.
+
+A model that you add stays with your design, and `PCBSAVELIB` puts it with the part in your library. Only you, and those you share the design with, can read it.
+
 ## 3. One schematic, three boards
 
 Select a part of the circuit and choose **Send to board**. Mercator proposes three selections, from everything that is connected to only what belongs together, and tells which nets each of them cuts.

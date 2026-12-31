@@ -28,6 +28,7 @@ import {
   type RecordObject,
   type Similarity,
 } from '@mintplayer/mercator-cad';
+import { storedSimulation, type SimulationSource } from './pcb-simulation';
 import type { PolylineVertex, Vec2 } from '@mintplayer/mercator-core';
 import { attributeSpec, defineAttribute, type StyleLookup } from './attributes';
 import { isOption, isPoint, type CommandIo, type CommandOption, type CommandRun } from './command-session';
@@ -205,6 +206,8 @@ export interface ComponentSource {
     readonly pinPads: readonly { readonly gate: string; readonly pin: string; readonly pads: readonly string[] }[];
     readonly body?: Body3DSettings | null;
   }[];
+  /** The simulation model the user gave the library's component; null or absent: none, so the design proposes one. */
+  readonly simulation?: SimulationSource | null;
   /** The blocks the gates and footprints name, each a payload of one block (`partBlockPayload`). */
   readonly blocks: readonly ClipboardPayload[];
 }
@@ -219,7 +222,7 @@ export const componentOf = (design: PcbDesign, libraryId: string): PcbComponent 
 export function addComponentCopy(design: PcbDesign, source: ComponentSource): PcbComponent {
   const component = new PcbComponent();
   component.id = design.nextId++;
-  fillComponent(component, source);
+  fillComponent(design, component, source);
   design.components.push(component);
   return component;
 }
@@ -227,12 +230,13 @@ export function addComponentCopy(design: PcbDesign, source: ComponentSource): Pc
 /**
  * The design's copy of a component made the library's version again (§5.5 C9, D5): its data and its blocks' names from `source`, its id
  * kept, and no longer changed locally. The old blocks stay until a purge; the placed gates are pointed at the new ones by the caller.
+ * A simulation model that the user chose in the design stays, unless the library has one; a proposed one goes, for the caller to propose again.
  * A footprint of `chosen`, which an implementation has its parts on, stays when the library's version has it not: it was taken from another
  * one (multi-board PRD D42).
  */
-export function refreshComponent(component: PcbComponent, source: ComponentSource, chosen: ReadonlySet<string> = new Set()): void {
+export function refreshComponent(design: PcbDesign, component: PcbComponent, source: ComponentSource, chosen: ReadonlySet<string> = new Set()): void {
   const had = component.footprints;
-  fillComponent(component, source);
+  fillComponent(design, component, source);
   component.footprints.push(...had.filter(({ block }) => chosen.has(block) && !hasFootprint(component, block)));
   component.changedLocally = false;
 }
@@ -244,7 +248,7 @@ export function addFootprint(component: PcbComponent, footprint: LibraryFootprin
   if (!hasFootprint(component, footprint.block)) component.footprints.push(footprintChoice(footprint));
 }
 
-function fillComponent(component: PcbComponent, source: ComponentSource): void {
+function fillComponent(design: PcbDesign, component: PcbComponent, source: ComponentSource): void {
   component.name = source.name;
   component.prefix = source.prefix;
   component.libraryId = source.libraryId;
@@ -256,6 +260,8 @@ function fillComponent(component: PcbComponent, source: ComponentSource): void {
   component.parameters = source.parameters.map((p) => Object.assign(new PcbParameter(), { name: p.name, value: p.value }));
   component.gates = source.gates.map((g) => Object.assign(new PcbGate(), { name: g.name, symbolBlock: g.block }));
   component.footprints = source.footprints.map(footprintChoice);
+  if (source.simulation) component.simulation = storedSimulation(design, source.simulation);
+  else if (component.simulation?.chosen !== true) component.simulation = null;
 }
 
 function footprintChoice({ block, pinPads, body }: ComponentSource['footprints'][number]): PcbFootprintChoice {
@@ -375,6 +381,14 @@ export interface PlaceChoice {
 export type PlaceAnswer = PlaceChoice | { readonly waiting: number };
 
 /** A place on the sheet for one gate: the worker makes the INSERT with its `PcbPart`. */
+/** Simulation PRD D16: another model for these parts, or with `all` for every part of their component; null takes what Mercator proposes. */
+export interface PcbSimulationOp {
+  readonly op: 'simulation';
+  readonly parts: readonly number[];
+  readonly all: boolean;
+  readonly model: SimulationSource | null;
+}
+
 export interface PcbPlaceOp {
   readonly op: 'place';
   readonly libraryId: string;
@@ -507,6 +521,7 @@ export type PcbOp =
   | { readonly op: 'repair'; readonly repair: PcbRepair; readonly handles: readonly string[] }
   // §5.6 B9 (D10): the board's grid (mm) with the unit it was chosen in, and the unit a design's lengths show in.
   | { readonly op: 'units'; readonly grid: number; readonly gridUnit: string; readonly displayUnit: string }
+  | PcbSimulationOp
   // §5.7 F5 (D19): the BOM editor's parameters, each set on every copy of its part (its gates and its footprint); an empty value drops it.
   | { readonly op: 'parameters'; readonly changes: readonly PartParameterChange[] }
   /** Multi-board PRD F1: the outline that lies beside the board's edge becomes a board of its own, `name`, with everything in it; one step. */

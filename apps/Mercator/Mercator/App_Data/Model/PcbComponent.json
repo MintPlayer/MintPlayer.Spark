@@ -168,6 +168,17 @@
         "rules": []
       },
       {
+        "id": "1a5ea579-7abf-4a08-b882-0fea5dba4f4a",
+        "name": "Simulation",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 18,
+        "isArray": false,
+        "showedOn": "None",
+        "rules": []
+      },
+      {
         "id": "efda282d-7430-4099-851c-0c4ce6b679b3",
         "name": "Source",
         "dataType": "string",

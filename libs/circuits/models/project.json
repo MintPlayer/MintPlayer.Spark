@@ -64,7 +64,13 @@
       "dependsOn": [
         "generate",
         "pack-sources",
-        "^build"
+        {
+          "projects": [
+            "@mintplayer/circuit-solver",
+            "@mintplayer/circuit-spice"
+          ],
+          "target": "build"
+        }
       ],
       "inputs": [
         "production",

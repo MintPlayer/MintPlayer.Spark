@@ -1,3 +1,4 @@
+import type { SimulationSource } from '@mintplayer/mercator-snap';
 import { dictToNestedPo, type EntityType, type EntityTypeResolver, type PersistentObject, type PersistentObjectAttribute } from '@mintplayer/ng-spark/models';
 
 // A PcbComponent's lists as the "Pins and pads" panel reads and writes them (docs/mercator_pcb_PRD.md §5.4 L7). Spark sends an AsDetail
@@ -118,4 +119,32 @@ export function padsTyped(typed: string): string[] {
   const pads: string[] = [];
   for (const pad of typed.split(/[\s,;]+/u)) if (pad !== '' && !pads.includes(pad)) pads.push(pad);
   return pads;
+}
+
+const SIMULATION = 'Simulation';
+
+/** The component's own simulation model (docs/mercator_simulation_PRD.md D20); undefined when it has none, and for a text that no window of ours wrote. */
+export function simulationOfItem(item: PersistentObject): SimulationSource | undefined {
+  const stored = item.attributes.find((attribute) => attribute.name === SIMULATION)?.value;
+  if (typeof stored !== 'string' || stored === '') return undefined;
+  try {
+    const { kind, part, settings, pins, text } = JSON.parse(stored) as Omit<SimulationSource, 'pins'> & { pins: { unit: number; node: string; gate: string; number: string }[] };
+    return { kind, part, settings, pins: pins.map(({ unit, node, gate, number }) => ({ unit, node, gate, pin: number })), text: text ? { ...text, libraryId: item.id } : null };
+  } catch {
+    return undefined;
+  }
+}
+
+/** The attribute with a model in it, as the server checks it (PcbSimulationText); null when the component has that model already. */
+export function simulationAttribute(item: PersistentObject, { kind, part, settings, pins, text }: SimulationSource): PersistentObjectAttribute | null {
+  const loaded = item.attributes.find((attribute) => attribute.name === SIMULATION);
+  if (loaded === undefined) throw new Error('The component has no Simulation attribute.');
+  const value = JSON.stringify({
+    kind,
+    part,
+    settings: settings.map(({ name, value: set }) => ({ name, value: set })),
+    pins: pins.map(({ unit, node, gate, pin }) => ({ unit, node, gate, number: pin })),
+    text: text ? { name: text.name, entry: text.entry, text: text.text } : null,
+  });
+  return loaded.value === value ? null : { ...loaded, value, isValueChanged: true };
 }

@@ -340,6 +340,7 @@ public sealed partial class MercatorPcbComponentsPersonalData : ISparkPersonalDa
                 footprints = c.Footprints.Select(f => new { name = f.Name, footprint = f.Footprint }),
                 pinPads = c.PinPads.Select(p => new { package = p.Package, gate = p.Gate, pin = p.Pin, pad = p.Pad }),
                 parameters = c.Parameters.Select(p => new { name = p.Name, value = p.Value }),
+                simulation = c.Simulation,
                 createdAt = c.CreatedAt,
                 modifiedAt = c.ModifiedAt,
             })

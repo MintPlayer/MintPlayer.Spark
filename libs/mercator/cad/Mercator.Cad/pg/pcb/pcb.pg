@@ -94,6 +94,59 @@ class PcbPinSwap {
   var b: string = ""
 }
 
+// What a part is in a simulation (docs/mercator_simulation_PRD.md D16). The numbers are those of `ModelKind` in @mintplayer/circuit-models, which proposes it.
+enum PcbModelKind {
+  // Nobody knows: the simulation names the part and does not run without it (D18).
+  Unknown = 0,
+  // A connector, a test point: nothing to compute.
+  NotSimulated = 1,
+  // By the part's own value.
+  Resistor = 2,
+  Capacitor = 3,
+  Inductor = 4,
+  Battery = 5,
+  Switch = 6,
+  // One of our own models, by its name in the catalogue.
+  Part = 7,
+  // A SPICE text of the design's (PcbModelText).
+  Text = 8
+}
+
+// A pin on a node of the model. A part with two amplifiers has the model twice, as the units 0 and 1; a supply pin is then in both. Two pins on one node
+// of one unit are joined.
+class PcbModelPin {
+  var unit: i32 = 0
+  var node: string = ""
+  var gate: string = ""
+  // PcbPin.number.
+  var pin: string = ""
+}
+
+class PcbSimulation {
+  var kind: PcbModelKind = PcbModelKind.Unknown
+  // For `Part`: the name in the catalogue.
+  var part: string = ""
+  // For `Text`: PcbModelText.id.
+  var model: i32 = 0
+  // What the model takes, such as "volt": "5V1", written as a part's value is.
+  var settings: List<PcbParameter> = List<PcbParameter>()
+  var pins: List<PcbModelPin> = List<PcbModelPin>()
+  // Chosen or confirmed by the user, so no better proposal takes its place.
+  var chosen: bool = false
+}
+
+// A maker's or a user's SPICE model, once in the design however many parts use it. It is data: only our own reader reads it (D26).
+class PcbModelText {
+  // Unique in the design, from PcbDesign.nextId.
+  var id: i32 = 0
+  // The name the lists show, and the .SUBCKT or .MODEL of the text that is the part.
+  var name: string = ""
+  var entry: string = ""
+  var text: string = ""
+  // The library document it was copied from; empty when it was added in the design.
+  var libraryId: string = ""
+}
+
 // A placed part (D19): the PCB side of the INSERT of a symbol (on a sheet) or of a footprint (on the board).
 class PcbPart {
   // The placed part's id, shared by its symbols on the sheets and its footprint on the board (D4): "R1"'s identity, which survives
@@ -119,6 +172,8 @@ class PcbPart {
   // A footprint only: placed on the board before any sheet had the part (PLACE on the board, PCB PRD D26). The sync keeps it while no
   // sheet shows a gate of the part, and PLACE on a sheet offers it; placing its first gate clears it.
   var boardFirst: bool = false
+  // A symbol only: this part's own simulation model, on every gate of it alike; null takes the component's.
+  var simulation: PcbSimulation? = null
 }
 
 // The PCB side of any entity. Null while it has none.
@@ -415,6 +470,8 @@ class PcbComponent {
   // For the BOM and the part's properties; the datasheet is a link (D19).
   var description: string = ""
   var datasheet: string = ""
+  // What it is in a simulation; null as long as nothing was proposed for it. It stays as it is until the user updates the component from the library.
+  var simulation: PcbSimulation? = null
 }
 
 // A check's marker the user excluded, with the reason (D13): ERC's now, DRC's in P3. The key names the marker by its code and the
@@ -656,7 +713,7 @@ class PcbImplementation {
 }
 
 // The PCB side of a drawing: a PCB design's nets, components and boards, or a library part's own data. Null in a survey drawing.
-// The records keep each net, component, board and implementation of a design apart (pcb-records.ts), so two people can change two.
+// The records keep each net, component, board, implementation and model text of a design apart (pcb-records.ts), so two people can change two.
 class PcbDesign {
   // Design, Symbol or Footprint: what the drawing is, as the server's drawing kind says.
   var kind: string = ""
@@ -666,7 +723,9 @@ class PcbDesign {
   // The ways it is built, and the boards of all of them (docs/mercator_multi_board_PRD.md D2, D42).
   var implementations: List<PcbImplementation> = List<PcbImplementation>()
   var boards: List<PcbBoard> = List<PcbBoard>()
-  // The next id to give a net, a component, a placed part, a board or an implementation; ids are never reused.
+  // The SPICE texts of its parts (docs/mercator_simulation_PRD.md D16).
+  var models: List<PcbModelText> = List<PcbModelText>()
+  // The next id to give a net, a component, a placed part, a board, an implementation or a model text; ids are never reused.
   var nextId: i32 = 1
   // A symbol's or a footprint's own data (L1); null in a design.
   var part: PcbPartInfo? = null

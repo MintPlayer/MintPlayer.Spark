@@ -10,7 +10,11 @@ import {
   PcbImplementation,
   PcbLayer,
   PcbLayerRole,
+  PcbModelKind,
+  PcbModelPin,
+  PcbModelText,
   PcbNet,
+  PcbSimulation,
   addFirstBoard,
   applyOperations,
   designCommandAsRecords,
@@ -28,7 +32,7 @@ import {
   type RecordObject,
 } from './index';
 
-// A design's nets, components, implementations and boards as records of their own (docs/mercator_multi_board_PRD.md D40, S11), and a
+// A design's nets, components, implementations, boards and model texts as records of their own (docs/mercator_multi_board_PRD.md D40, S11), and a
 // design of before it had boards (D2).
 
 const template = (): CadDocument => readDxf(new Uint8Array(readFileSync(join(__dirname, '..', 'templates', 'new-drawing.dxf')))).document;
@@ -44,7 +48,9 @@ function designDocument(): CadDocument {
   });
   const pcb = Object.assign(new PcbDesign(), { kind: 'Design', nextId: 20, grid: 0.5 });
   pcb.nets = [Object.assign(new PcbNet(), { id: 1, name: 'GND' }), Object.assign(new PcbNet(), { id: 12, name: 'VCC' })];
-  pcb.components = [Object.assign(new PcbComponent(), { id: 3, name: 'Resistor' })];
+  const simulation = Object.assign(new PcbSimulation(), { kind: PcbModelKind.Text, model: 5, pins: [Object.assign(new PcbModelPin(), { node: 'p', gate: 'A', pin: '1' })] });
+  pcb.components = [Object.assign(new PcbComponent(), { id: 3, name: 'Resistor', simulation })];
+  pcb.models = [Object.assign(new PcbModelText(), { id: 5, name: 'Mine', entry: 'mine', text: '.subckt mine p n\nr1 p n 1k\n.ends' })];
   addFirstBoard(pcb, 3);
   document.header.pcb = pcb;
   return document;
@@ -67,7 +73,7 @@ const stating = (document: CadDocument, change: (design: PcbDesign) => void): Co
 };
 
 describe('the records of a design', () => {
-  it('are one for each net, component, implementation and board, under a key of their own', () => {
+  it('are one for each net, component, implementation, board and model text, under a key of their own', () => {
     const records = toRecords(designDocument());
     const pieces = [...records.records].filter(([handle]) => isDesignPiece(handle));
     expect(pieces.map(([handle, record]) => [handle, record.$t])).toEqual([
@@ -76,10 +82,11 @@ describe('the records of a design', () => {
       ['1F200000000003', 'PcbComponent'],
       ['1F300000000015', 'PcbImplementation'],
       ['1F400000000014', 'PcbBoard'],
+      ['1F500000000005', 'PcbModelText'],
     ]);
     // The handle form the server takes (`GeometryRecordStore`).
     for (const [handle] of pieces) expect(handle).toMatch(/^[1-9A-F][0-9A-F]{0,15}$/);
-    expect(pieces.map(([handle]) => designPieceMember(handle))).toEqual(['nets', 'nets', 'components', 'implementations', 'boards']);
+    expect(pieces.map(([handle]) => designPieceMember(handle))).toEqual(['nets', 'nets', 'components', 'implementations', 'boards', 'models']);
     const base = pcbOf(records);
     expect([base['grid'], 'nets' in base, 'boards' in base]).toEqual([0.5, false, false]);
   });
@@ -90,11 +97,12 @@ describe('the records of a design', () => {
     expect(read.header.pcb).toEqual(document.header.pcb);
     expect(read.header.pcb!.boards[0]).toBeInstanceOf(PcbBoard);
     expect(read.header.pcb!.implementations[0]).toBeInstanceOf(PcbImplementation);
+    expect(read.header.pcb!.components[0].simulation!.pins[0]).toBeInstanceOf(PcbModelPin);
   });
 
   it('leave no handle behind that a new shape could take', () => {
     expect(isDesignPiece('1F100000000001')).toBe(true);
-    for (const handle of ['1F1', '1F500000000001', '2F100000000001', '1F1000000000012']) expect(isDesignPiece(handle)).toBe(false);
+    for (const handle of ['1F1', '1F600000000001', '2F100000000001', '1F1000000000012']) expect(isDesignPiece(handle)).toBe(false);
   });
 
   it('cannot be two with one id', () => {

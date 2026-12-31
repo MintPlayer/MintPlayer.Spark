@@ -64,6 +64,11 @@ public partial class PcbComponent : IAuditable
     // #903, D28: the pack build's hash of the part's own data (not its symbols' and footprints'). Written by the copy and by
     // "update from the pack"; never on the form. Null on a copy made before it existed ("version unknown").
     public string? UpstreamVersion { get; set; }
+
+    /// <summary>What the part is in a simulation: its model, and which pin is which node. Empty: the design proposes a model itself.</summary>
+    // docs/mercator_simulation_PRD.md D16, D20. JSON as the window for a part's model writes it, a SPICE text of the user's included;
+    // PcbSimulationText checks it on every save. Never on the form.
+    public string? Simulation { get; set; }
 }
 
 /// <summary>One gate of a component: its name and its symbol (D6).</summary>

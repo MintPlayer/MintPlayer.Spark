@@ -1,4 +1,4 @@
-import type { Board3D, BottomParts, CableSheet, ConnectorKind, FabFile, FabHouse, Item3D, Panel, PanelAsk, PanelCuts, PanelDifference, PanelPlace, SplitBalance } from '@mintplayer/mercator-pcb';
+import type { Board3D, BottomParts, CableSheet, ConnectorKind, FabFile, FabHouse, Item3D, Panel, PanelAsk, PanelCuts, PanelDifference, PanelPlace, PartPreview, SplitBalance } from '@mintplayer/mercator-pcb';
 import type { CadRecords } from '@mintplayer/mercator-cad';
 import type { Tile } from '@mintplayer/mercator-render';
 import type {
@@ -6,7 +6,12 @@ import type {
   AttributeTable,
   BlockInfo,
   BoardStack,
+  ComponentPin,
   ContactUse,
+  ModelChoice,
+  ModelFacts,
+  ModelTextFacts,
+  SimulationSource,
   PackedSnaps,
   PageSetup,
   PartGates,
@@ -78,7 +83,34 @@ export type PcbAdvancedAsk =
   /** What the shape's menu opens on, so that it offers what can be done with it (multi-board PRD D8, D44). */
   | { readonly q: 'pick'; readonly handle: string }
   /** Multi-board PRD D42: the footprints the selected parts may have. */
-  | { readonly q: 'footprints'; readonly handles: readonly string[] };
+  | { readonly q: 'footprints'; readonly handles: readonly string[] }
+  /** Simulation PRD D16: the simulation model of the selected parts, and those they could get. */
+  | { readonly q: 'simulation'; readonly handles: readonly string[] }
+  /** D20: what a SPICE text has for a component (`PcbComponent.id`); `entry` is the model in it, empty for the first. */
+  | { readonly q: 'simulationText'; readonly component: number; readonly text: string; readonly entry: string };
+
+/** What Properties says of a part's simulation model (D35). */
+export type PcbPartModel = ModelFacts;
+
+/** The simulation model of the selected parts of one component, and what it could be (simulation PRD D16, D20). */
+export interface PcbSimulationFacts {
+  readonly of: readonly PcbNamedPart[];
+  readonly component: number;
+  /** How many parts of the component there are on the sheets. */
+  readonly alike: number;
+  /** One of the parts has a model of its own, and not its component's. */
+  readonly own: boolean;
+  /** The text beside the part. */
+  readonly value: string;
+  /** Somebody chose the model; it is no proposal. */
+  readonly chosen: boolean;
+  readonly current: SimulationSource;
+  readonly proposed: { readonly pins: SimulationSource['pins']; readonly facts: ModelFacts };
+  readonly pins: readonly ComponentPin[];
+  /** Its symbols, one for each gate. */
+  readonly symbols: readonly { readonly gate: string; readonly preview: PartPreview }[];
+  readonly choices: readonly ModelChoice[];
+}
 
 /** A shape of a design: a part's gate or footprint, a wire, or a board connection symbol, and whether that one parts the circuit. */
 export interface PcbPickFacts {
@@ -265,6 +297,8 @@ export type PcbAdvancedAnswer =
   | PcbLayoutFacts
   | PcbPickFacts
   | PcbFootprintFacts
+  | PcbSimulationFacts
+  | ModelTextFacts
   | PlaceChoice
   | { readonly owner: string }
   | null;
@@ -819,7 +853,7 @@ export type AnnotationAnswer =
   | { readonly kind: 'pcbErc'; readonly markers: readonly PcbMarker[]; readonly drc: readonly PcbBoardChecked[] }
   | { readonly kind: 'pcbComponents'; readonly components: readonly PcbComponentFacts[]; readonly blocks: readonly string[] }
   | { readonly kind: 'pcbDangling'; readonly owner: string; readonly ends: readonly (readonly [number, number])[]; readonly offGrid: readonly (readonly [number, number])[] }
-  | { readonly kind: 'pcbExport'; readonly parts: readonly PcbPartExport[] }
+  | { readonly kind: 'pcbExport'; readonly parts: readonly PcbPartExport[]; readonly simulation: SimulationSource | null }
   | { readonly kind: 'pcbBoard'; readonly state: PcbBoardState }
   | { readonly kind: 'pcbTray'; readonly choice: TrayChoice | null }
   | { readonly kind: 'pcbArrange'; readonly facts: ArrangeFacts | null }

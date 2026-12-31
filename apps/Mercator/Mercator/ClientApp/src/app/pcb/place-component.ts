@@ -2,7 +2,7 @@ import type { ClipboardPayload, Draft } from '@mintplayer/mercator-cad';
 import type { Body3DSettings, ComponentSource, PlaceChoice } from '@mintplayer/mercator-snap';
 import type { PersistentObject } from '@mintplayer/ng-spark/models';
 import { recordsOfDrawing } from '../import/drawing-records';
-import { gatesOf, packagesOf, parametersOf, pinPadsOf } from './pcb-component-rows';
+import { gatesOf, packagesOf, parametersOf, pinPadsOf, simulationOfItem } from './pcb-component-rows';
 import { listParts, partKey } from './pcb-parts';
 
 // What PLACE takes of a component of the user's library (docs/mercator_pcb_PRD.md §5.5 C3, D5): the component as the design copies it,
@@ -120,6 +120,7 @@ export async function placeChoice(
     gates: gateBlocks.map(({ name, block }) => ({ name, block })),
     footprints,
     blocks,
+    simulation: simulationOfItem(item),
   };
   const boardOutline = firstFootprint === null ? undefined : (outlines.get(firstFootprint) ?? []);
   return { libraryId: item.id, source, gates: gateBlocks.map(({ name, symbol }) => ({ name, outline: outlines.get(symbol) ?? [] })), footprintOutline: boardOutline };
