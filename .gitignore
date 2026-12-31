@@ -441,6 +441,7 @@ mail-pickup/
 /libs/music/guitarpro/src/generated/
 /libs/music/note-hearing/src/generated/
 /libs/circuits/solver/src/generated/
+/libs/circuits/solver/dist/
 /libs/node_packages/ng-spark/scanning/src/gs1/
 # Mercator's transformation grids (CC BY 4.0 data): downloaded and checked by the core's Nx `generate` target
 # (tools/mercator-grids.mjs), served by the app at /grids/ (PRD §5.25).

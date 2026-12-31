@@ -1,0 +1,44 @@
+{
+  "name": "@mintplayer/circuit-solver",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/circuits/solver/src",
+  "projectType": "library",
+  "tags": [
+    "scope:circuits"
+  ],
+  "implicitDependencies": [
+    "MintPlayer.Circuits"
+  ],
+  "targets": {
+    "generate": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/polyglot-generate.mjs libs/circuits/solver/MintPlayer.Circuits"
+      },
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/libs/circuits/solver/MintPlayer.Circuits/pg/**/*",
+        "{workspaceRoot}/libs/circuits/solver/MintPlayer.Circuits/pgconfig.json",
+        "{workspaceRoot}/libs/circuits/solver/MintPlayer.Circuits/MintPlayer.Circuits.csproj",
+        "{workspaceRoot}/tools/polyglot-generate.mjs"
+      ],
+      "outputs": [
+        "{projectRoot}/src/generated"
+      ]
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "dependsOn": [
+        "generate",
+        "^generate"
+      ],
+      "options": {
+        "command": "tsc -p tsconfig.lib.json",
+        "cwd": "libs/circuits/solver"
+      },
+      "outputs": [
+        "{projectRoot}/dist"
+      ]
+    }
+  }
+}

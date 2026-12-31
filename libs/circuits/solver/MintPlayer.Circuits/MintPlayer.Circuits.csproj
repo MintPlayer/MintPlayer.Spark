@@ -29,7 +29,9 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="MintPlayer.Polyglot.MSBuild" Version="0.12.0" PrivateAssets="all" />
+		<PackageReference Include="MintPlayer.Polyglot.MSBuild" Version="0.13.2" PrivateAssets="all" />
+		<!-- The std types that Polyglot libraries share. Only a major version of it removes something, so the range runs up to the next one. -->
+		<PackageReference Include="MintPlayer.Polyglot.Std" Version="[0.13.2,1)" />
 	</ItemGroup>
 
 </Project>
