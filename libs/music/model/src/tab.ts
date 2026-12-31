@@ -242,5 +242,5 @@ export function withTab(pitch: Pitch, change: { readonly string?: number | null;
   const { step, alter, octave } = pitch;
   const string = change.string === undefined ? pitch.string : change.string;
   const technique = cleanTechnique((change.technique === undefined ? pitch.technique : change.technique) ?? {});
-  return { step, alter, octave, ...(string == null ? {} : { string }), ...(technique === undefined ? {} : { technique }) };
+  return { step, alter, octave, ...(string == null ? {} : { string }), ...(technique === undefined ? {} : { technique }), ...(pitch.part === undefined ? {} : { part: pitch.part }) };
 }

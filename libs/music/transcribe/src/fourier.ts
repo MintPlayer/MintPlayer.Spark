@@ -1,5 +1,5 @@
 /** The Fourier transform in place, of as many numbers as a power of two. */
-function transform(real: Float64Array, imaginary: Float64Array): void {
+export function transform(real: Float64Array, imaginary: Float64Array): void {
   const count = real.length;
   for (let i = 1, j = 0; i < count; i++) {
     let bit = count >> 1;

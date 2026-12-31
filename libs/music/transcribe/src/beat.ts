@@ -5,6 +5,8 @@ export interface Beat {
   readonly bpm: number;
   /** The second of a beat: the last one at or before the first note. */
   readonly first: number;
+  /** How many quarter notes a bar has, when that is sure enough. `first` then begins a bar. */
+  readonly inBar?: number;
 }
 
 const [SLOWEST, FASTEST] = [60, 200];
@@ -24,13 +26,13 @@ const LONG = 1;
 /** How much a note says about where the beats are: long and low ones the most. */
 const weightOf = (n: HeardNote, longest: number): number => n.level * Math.min(n.to - n.from, longest) * (n.key < LOW ? 3 : 1);
 
-interface Weighed {
+export interface Weighed {
   readonly at: number;
   readonly weight: number;
 }
 
 /** How well beginnings agree on a time that comes back so often in a second, and where in it they are, from 0 to 1. */
-function agree(notes: readonly Weighed[], rate: number): { readonly strength: number; readonly phase: number } {
+export function agree(notes: readonly Weighed[], rate: number): { readonly strength: number; readonly phase: number } {
   let x = 0;
   let y = 0;
   let all = 0;

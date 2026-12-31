@@ -1,0 +1,117 @@
+// What drives a circuit, and the ideal amplifier.
+
+import "std.collections"
+import { Math } from "std.math"
+import { Device, Engine } from "./engine"
+import { ComplexMatrix } from "./matrix"
+import { TURN, Wave } from "./waves"
+
+// A voltage source, `a` over `b`. Its branch current runs from `a` through the source to `b`, so a battery that delivers has a negative one.
+class Source : Device {
+  var a: i32
+  var b: i32
+  var wave: Wave
+  var ai: i32 = 0
+  var bi: i32 = 0
+  var ia: i32 = 0
+  var ib: i32 = 0
+  constructor(a: i32, b: i32, volt: f64) {
+    super()
+    this.a = a
+    this.b = b
+    this.wave = Wave(volt)
+  }
+  fn sine(amplitude: f64, frequency: f64): Source {
+    this.wave.sine(amplitude, frequency, 0.0, 0.0, 0.0)
+    return this
+  }
+  fn pulse(level: f64, delay: f64, edge: f64, width: f64, period: f64): Source {
+    this.wave.pulse(level, delay, edge, edge, width, period)
+    return this
+  }
+  override fn corner(after: f64): f64 => this.wave.corner(after)
+  override fn branches(): i32 => 1
+  override fn setup(e: Engine) {
+    this.ai = e.matrix.cell(this.a, this.branch)
+    this.bi = e.matrix.cell(this.b, this.branch)
+    this.ia = e.matrix.cell(this.branch, this.a)
+    this.ib = e.matrix.cell(this.branch, this.b)
+  }
+  override fn load(e: Engine) {
+    let v = e.matrix.values
+    v[this.ai] = v[this.ai] + 1.0
+    v[this.bi] = v[this.bi] - 1.0
+    v[this.ia] = v[this.ia] + 1.0
+    v[this.ib] = v[this.ib] - 1.0
+    e.matrix.rhs[this.branch] = e.matrix.rhs[this.branch] + this.wave.at(e.now()) * e.sources
+  }
+  override fn swing(e: Engine, omega: f64, m: ComplexMatrix) {
+    let angle = this.wave.swingPhase * TURN / 360.0
+    m.addRight(this.branch, this.wave.swing * Math.cos(angle), this.wave.swing * Math.sin(angle))
+  }
+}
+
+// A current source: its current runs from `a` through the source to `b`.
+class CurrentSource : Device {
+  var a: i32
+  var b: i32
+  var wave: Wave
+  constructor(a: i32, b: i32, ampere: f64) {
+    super()
+    this.a = a
+    this.b = b
+    this.wave = Wave(ampere)
+  }
+  override fn corner(after: f64): f64 => this.wave.corner(after)
+  override fn setup(e: Engine) {}
+  override fn load(e: Engine) {
+    let i = this.wave.at(e.now()) * e.sources
+    let r = e.matrix.rhs
+    r[this.a] = r[this.a] - i
+    r[this.b] = r[this.b] + i
+  }
+  override fn swing(e: Engine, omega: f64, m: ComplexMatrix) {
+    let angle = this.wave.swingPhase * TURN / 360.0
+    let re = this.wave.swing * Math.cos(angle)
+    let im = this.wave.swing * Math.sin(angle)
+    m.addRight(this.a, 0.0 - re, 0.0 - im)
+    m.addRight(this.b, re, im)
+  }
+}
+
+// An amplifier: limit * tanh(gain * (plus - minus) / limit) against ground, without resistance.
+class Amplifier : Device {
+  var out: i32
+  var plus: i32
+  var minus: i32
+  var gain: f64
+  var limit: f64
+  var cells: List<i32> = List<i32>()
+  constructor(out: i32, plus: i32, minus: i32, gain: f64, limit: f64) {
+    super()
+    this.out = out
+    this.plus = plus
+    this.minus = minus
+    this.gain = gain
+    this.limit = limit
+  }
+  override fn branches(): i32 => 1
+  override fn setup(e: Engine) {
+    this.cells.add(e.matrix.cell(this.out, this.branch))
+    this.cells.add(e.matrix.cell(this.branch, this.out))
+    this.cells.add(e.matrix.cell(this.branch, this.plus))
+    this.cells.add(e.matrix.cell(this.branch, this.minus))
+  }
+  override fn load(e: Engine) {
+    let u = e.x[this.plus] - e.x[this.minus]
+    let th = Math.tanh(this.gain * u / this.limit)
+    let slope = this.gain * (1.0 - th * th)
+    let v = e.matrix.values
+    let c = this.cells
+    v[c[0]] = v[c[0]] + 1.0
+    v[c[1]] = v[c[1]] + 1.0
+    v[c[2]] = v[c[2]] - slope
+    v[c[3]] = v[c[3]] + slope
+    e.matrix.rhs[this.branch] = e.matrix.rhs[this.branch] + this.limit * th - slope * u
+  }
+}

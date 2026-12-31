@@ -17,16 +17,16 @@ import YAML from 'yaml';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FILE = 'dotnet-build-master.yml';
-const NPM = 'libs/node_packages';
+const NPM = ['libs/node_packages', 'libs/circuits'];
 
 const read = (...parts) => readFileSync(path.join(REPO, ...parts), 'utf8');
 const workflow = YAML.parse(read('.github', 'workflows', FILE));
 const steps = (job) => workflow.jobs[job].steps;
 
 /** The npm packages of the repository, by folder; a `private` one is never published. */
-const packages = readdirSync(path.join(REPO, NPM), { withFileTypes: true })
-  .filter((entry) => entry.isDirectory() && existsSync(path.join(REPO, NPM, entry.name, 'package.json')))
-  .map((entry) => ({ folder: entry.name, manifest: JSON.parse(read(NPM, entry.name, 'package.json')) }))
+const packages = NPM.flatMap((parent) => readdirSync(path.join(REPO, parent), { withFileTypes: true })
+  .filter((entry) => entry.isDirectory() && existsSync(path.join(REPO, parent, entry.name, 'package.json')))
+  .map((entry) => ({ folder: `${parent}/${entry.name}`, manifest: JSON.parse(read(parent, entry.name, 'package.json')) })))
   .filter(({ manifest }) => manifest.private !== true);
 
 test('the lines are promoted on every commit this workflow passed on', () => {
@@ -44,7 +44,7 @@ test('a running release is never cancelled by the next one', () => {
 
 test('one step publishes every npm package', () => {
   const pushes = steps('publish').filter((step) => String(step.uses ?? '').includes('/publish-npm-packages@'));
-  assert.deepEqual(pushes.map((step) => step.with.folder), [NPM],
+  assert.deepEqual(pushes.map((step) => step.with.folder), ['libs'],
     'a step per package fails on the line where that package has no version, after the NuGet packages went out');
 });
 
@@ -57,6 +57,6 @@ test('every npm package is built and handed to the publish job', () => {
 
   for (const { folder, manifest } of packages) {
     assert.ok(built.includes(manifest.name), `${manifest.name} is built`);
-    assert.ok(handed.includes(`${NPM}/${folder}/dist/`), `${NPM}/${folder}/dist/ is in the artifact`);
+    assert.ok(handed.includes(`${folder}/dist/`), `${folder}/dist/ is in the artifact`);
   }
 });

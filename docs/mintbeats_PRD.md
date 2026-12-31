@@ -12,9 +12,9 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 - **State (2026-12-27):** stages 1 to 4 are on master (#951, #953, #954, #956; §8.2, §8.3) and live. So is the change of name (#955). Its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
 - **Stage 5** is on master (#958, 2026-12-27) and live.
 - **Stage 6** is on master (#959, 2026-12-27) and live. S14 (a virtual MIDI port) is still open.
-- **Now:** stage 7, notes from a recording, in pull request #960 (`feat/mintbeats-notes-from-audio`): **Make notes** for sound files is written and tried in a browser (§8.6, D75).
+- **Stage 7,** notes from a recording, is on master (#960): **Make notes** for sound files (§8.6, D75).
+- **Now:** better notes, the tempo and a track per instrument, in a plan of its own: [mintbeats_notes_and_tracks_PRD.md](mintbeats_notes_and_tracks_PRD.md) (from D81 and S23).
 - **Also in #960 (2026-12-28):** the tone (D76) and the tuning (D78) are put right first, our own note network is in the app beside Basic Pitch (S22, D79), and its training is in this repository (D80).
-- **Next:** the owner says when #960 is queued. After that: practice music that differs more, with more single melodies, so that our network can do without Basic Pitch.
 - **No old songs (owner, 2026-12-27):** "We don't have any data stored in the database yet, so you don't need to bother about backward compat". A new field of a song is required, without a default for songs of before and without a conversion; such a song does not open any more. The format number (D74) still goes up, because it guards against an old open tab.
 - **Not tried yet:** a recording with a real microphone on the live site (stage 4); of stage 5, the effects and synths by ear, the automation with a finger on a real phone, two people in one song, a second user's vote, and a moderator's decision on a request in the browser.
 - **Keeping this file current (owner, 2026-12-26):** a decision, a spike's result or a finished step is written here when it exists, not at the end of a stage.
@@ -661,6 +661,7 @@ The owner answered the questions below on 2026-12-27; what D70 to D73 say beyond
   with the grid to be chosen before it is kept. The pedal lengthens the sound and not the written note. The computer's keyboard as a piano while recording is armed, which also serves Safari on a computer.
 - *Built (2026-12-27):* **Play along** in the editor. Keys of a MIDI keyboard or of the computer sound on the track that is worked on, for as long as they are held and also under the pedal. **Record notes** begins at the caret's bar after a bar of clicks. The grid is chosen
   before the notes are put in the song, and one undo takes them away. Recording ends where a repeat jumps back, or where the song ends.
+- *Changed (2026-12-29, D81):* each key of a chord sounds for as long as it was held, and no key is left out when a staff has no room for a third voice.
 - *Never over notes (Claude's):* when the track has notes in those bars, the recording goes to a new track with the same instrument. In empty bars it goes in the clip that is there, or in a new one.
 - *Places in the code:* `midi-take.ts` (app) turns the time of an event into the time of the sound; `formats/src/midi/take.ts` gathers chords and goes through the importer's quantizer; `playKey` in the engine.
 - *Left out:* playing without a click, several takes, punch-in, pitch bend. A correction for a keyboard that answers late: there is none to measure with.
@@ -708,7 +709,7 @@ The owner answered the questions below on 2026-12-27; what D70 to D73 say beyond
 **D74. A song has a format number** (Claude's, from S17)
 
 - Each save says the newest format that its page knows, and the song keeps the highest one. A page that knows less is refused with `outdated`, so it can't drop fields that it doesn't know. The page then asks the user to load it again.
-- `SONG_FORMAT` in `@mintplayer/music-formats` and `MintbeatsLimits.SongFormat` on the server go up together, with every new field: 1 is everything before the number was there, 2 has words.
+- `SONG_FORMAT` in `@mintplayer/music-formats` and `MintbeatsLimits.SongFormat` on the server go up together, with every new field: 1 is everything before the number was there, 2 has words, 3 has strings, 4 has the effects of D73, 5 has chords of which each key sounds for its own time (D81).
 
 **What the spikes found**
 
@@ -1060,6 +1061,9 @@ The owner also decided to go on with the plan in pull request #960, and not to m
   The check also found a fault in Mercator's router: when a shove failed and the way round failed too, it said that all was well, with an empty track. It now says that it failed, as a drag already did.
 
 **D75. Make notes, from sound files only** (owner, 2026-12-27: "I'd just stick with the mp3/wav upload then. No microphone upload (yet)").
+
+*Changed on 2026-12-29* by [mintbeats_notes_and_tracks_PRD.md](mintbeats_notes_and_tracks_PRD.md): fewer keys without a clear beginning become notes (D83), so the table below is of before; Beat This! finds the tempo and the bars, and `beatOf` only does when that fails (D86); an empty song gets the key (D85). The networks are 6.2 MB together since then.
+
 - **Where:** a button **Make notes** beside each sound file in **Own audio**. What the microphone recorded doesn't have it, so a stored recording now says where it came from (`SongAudio.IsFromFile`, `source=file|microphone` when it is added). The server doesn't enforce more than that: the hearing is done in the browser.
 - **What it does:** it hears the notes in the browser, and puts them on a new piano track. The recording stays, so that the two can be compared. One step to undo.
 - **More notes or fewer mistakes:** a slider with five settings (`STRICTNESS`), chosen anew with the two networks of D79. Over the recordings of S21 and the 12 songs, found / right in percent, at 100 ms:

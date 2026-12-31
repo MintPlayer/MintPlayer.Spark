@@ -200,9 +200,10 @@ jobs:
       run: npx nx run-many --target=build:release ${{ github.ref_name != github.event.repository.default_branch && '--skip-nx-cache' || '' }}
 
     # @mintplayer/webhooks-receiver (#691), preset-diff and keymap (#822) are plain TypeScript packages: tsc into their
-    # dist/, which their project.json names as outputPath, so the versioning step stamps that copy too.
+    # dist/, which their project.json names as outputPath, so the versioning step stamps that copy too. So are the circuit
+    # packages (libs/circuits), whose TypeScript is generated from their Polyglot sources first.
     - name: Build npm libraries
-      run: npx nx run-many --target=build --projects=@mintplayer/ng-spark,@mintplayer/webhooks-receiver,@mintplayer/preset-diff,@mintplayer/keymap ${{ github.ref_name != github.event.repository.default_branch && '--skip-nx-cache' || '' }}
+      run: npx nx run-many --target=build --projects=@mintplayer/ng-spark,@mintplayer/webhooks-receiver,@mintplayer/preset-diff,@mintplayer/keymap,@mintplayer/circuit-solver,@mintplayer/circuit-spice,@mintplayer/circuit-models ${{ github.ref_name != github.event.repository.default_branch && '--skip-nx-cache' || '' }}
 
     # Versions every package this commit changes (docs/coverage_package_versioning_PRD.md): tags the commit
     # <package id>/v<version>, and stamps the npm versions into package.json and ng-packagr's dist copy.
@@ -213,6 +214,17 @@ jobs:
       uses: ./apps/CodeCoverage/versioning-action
       with:
         token: ${{ github.token }}
+
+    # A circuit package also carries its Polyglot sources, with a manifest that names the package's version. They were packed
+    # before there was one.
+    - name: Pack the Polyglot sources at the released versions
+      run: |
+        for project in solver/MintPlayer.Circuits spice/MintPlayer.Circuits.Spice models/MintPlayer.Circuits.Models; do
+          package="libs/circuits/${project%%/*}"
+          node tools/polyglot-generate.mjs "libs/circuits/$project" --pack
+          rm -rf "$package/dist/polyglot"
+          cp -r "$package/polyglot" "$package/dist/polyglot"
+        done
 
     - name: Decide whether this run publishes
       id: publishes
@@ -270,6 +282,9 @@ jobs:
           libs/node_packages/webhooks-receiver/dist/
           libs/node_packages/preset-diff/dist/
           libs/node_packages/keymap/dist/
+          libs/circuits/solver/dist/
+          libs/circuits/spice/dist/
+          libs/circuits/models/dist/
         if-no-files-found: error
         retention-days: 7
 
@@ -377,8 +392,8 @@ jobs:
 
     # Trusted publishing: the job's GitHub OIDC token (id-token: write) is exchanged for a short-lived
     # nuget.org API key. The policy lives on nuget.org (owner MintPlayer, workflow dotnet-build-master.yml,
-    # packages create-spark-app, MintPlayer.Dotnet.SocketExtensions, MintPlayer.GuitarPro, MintPlayer.MP3, MintPlayer.Spark*,
-    # MintPlayer.Versioning.MSBuild, MintPlayer.Webhooks*; checked 2026-12-27); a package outside those patterns is refused
+    # packages create-spark-app, MintPlayer.Circuits*, MintPlayer.Dotnet.SocketExtensions, MintPlayer.GuitarPro, MintPlayer.MP3,
+    # MintPlayer.Spark*, MintPlayer.Versioning.MSBuild, MintPlayer.Webhooks*; checked 2026-12-31); a package outside those patterns is refused
     # with a 403, so a package with a new name is added there first. nuget.org's Edit form does not show the patterns that
     # are there: enter all of them again. `user` is the nuget.org profile that owns the policy.
     - name: NuGet login (trusted publishing)
@@ -402,12 +417,12 @@ jobs:
     # npmjs: trusted publishing (#748). The npmjs entries carry no token, so npm exchanges the job's OIDC token
     # (id-token: write), which needs a trusted publisher per package on npmjs naming this repository and
     # dotnet-build-master.yml. Every package here has one. npm offers one only for a package that exists, so a new
-    # package's first publish is by hand, and its trusted publisher comes right after.
+    # package's first publish is by hand, and its trusted publisher comes right after (README, "Publishing a new package").
     # GitHub Packages has no trusted publishing: it keeps the job's token.
     - name: Push the npm packages
       uses: MintPlayer/github-actions/publish-npm-packages@publish-npm-packages-v1
       with:
-        folder: libs/node_packages
+        folder: libs
         registries: |
           [
             { "url": "https://registry.npmjs.org", "provenance": true },

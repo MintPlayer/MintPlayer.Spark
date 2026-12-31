@@ -1,7 +1,13 @@
 export type { Beat } from './beat';
 export { beatOf } from './beat';
+export type { BeatOptions, BeatRequest, BeatResponse, BeatWorker } from './beat-net';
+export { beatsIn, hearBeats } from './beat-net';
+export type { HeardBeats } from './beats';
+export { steadyBeat } from './beats';
 export type { HearOptions, HearRequest, HearResponse, HearWorker } from './hear';
 export { hear } from './hear';
+export type { HeardKey } from './key';
+export { keyOf } from './key';
 export { Hearing, windowAt, windowsIn } from './listen';
 export type { Activations, Networks } from './net';
 export { PitchNet, RATE } from './net';

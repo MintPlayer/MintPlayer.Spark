@@ -1,0 +1,99 @@
+{
+  "name": "@mintplayer/circuit-spice",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/circuits/spice/src",
+  "projectType": "library",
+  "tags": [
+    "scope:circuits"
+  ],
+  "implicitDependencies": [
+    "MintPlayer.Circuits.Spice",
+    "@mintplayer/circuit-solver"
+  ],
+  "targets": {
+    "generate": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/polyglot-generate.mjs libs/circuits/spice/MintPlayer.Circuits.Spice"
+      },
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/libs/circuits/spice/MintPlayer.Circuits.Spice/pg/**/*",
+        "{workspaceRoot}/libs/circuits/spice/MintPlayer.Circuits.Spice/pgconfig.json",
+        "{workspaceRoot}/libs/circuits/spice/MintPlayer.Circuits.Spice/MintPlayer.Circuits.Spice.csproj",
+        "{workspaceRoot}/tools/polyglot-generate.mjs",
+        {
+          "dependentTasksOutputFiles": "**/*",
+          "transitive": true
+        }
+      ],
+      "outputs": [
+        "{projectRoot}/src/generated"
+      ],
+      "dependsOn": [
+        "^pack-sources"
+      ]
+    },
+    "pack-sources": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/polyglot-generate.mjs libs/circuits/spice/MintPlayer.Circuits.Spice --pack"
+      },
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/libs/circuits/spice/MintPlayer.Circuits.Spice/pg/**/*",
+        "{workspaceRoot}/libs/circuits/spice/MintPlayer.Circuits.Spice/pgconfig.json",
+        "{workspaceRoot}/libs/circuits/spice/MintPlayer.Circuits.Spice/MintPlayer.Circuits.Spice.csproj",
+        "{workspaceRoot}/tools/polyglot-generate.mjs",
+        "{projectRoot}/package.json",
+        {
+          "dependentTasksOutputFiles": "**/*",
+          "transitive": true
+        }
+      ],
+      "outputs": [
+        "{projectRoot}/polyglot"
+      ],
+      "dependsOn": [
+        "^pack-sources"
+      ]
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "dependsOn": [
+        "generate",
+        "pack-sources",
+        "^build"
+      ],
+      "inputs": [
+        "production",
+        "^production",
+        "{workspaceRoot}/libs/circuits/build-manifest.mjs"
+      ],
+      "options": {
+        "command": "tsc -p tsconfig.lib.json && node ../build-manifest.mjs",
+        "cwd": "libs/circuits/spice",
+        "outputPath": "libs/circuits/spice/dist"
+      },
+      "outputs": [
+        "{options.outputPath}"
+      ]
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "dependsOn": [
+        "build"
+      ],
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/libs/circuits/fixtures/**/*",
+        "{workspaceRoot}/libs/circuits/testing/**/*"
+      ],
+      "options": {
+        "command": "tsc -p tsconfig.json && vitest run --config vitest.config.ts",
+        "cwd": "libs/circuits/spice"
+      }
+    }
+  }
+}

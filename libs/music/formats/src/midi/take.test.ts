@@ -46,6 +46,26 @@ describe('placeTake', () => {
     expect(written(apply(before, take.ops), id, 4)).toEqual([{ at: 0, length: 2, keys: [60, 64, 67] }]);
   });
 
+  it('lets go of the keys of a chord one by one, as they were', () => {
+    const before = song();
+    const [{ id }] = tracksOf(before);
+    const take = placeTake(before, id, [1, 1], [key(60, 0, 1.8), key(64, 0, 1.5), key(67, 0, 1.9)], counter())!;
+    const after = apply(before, take.ops);
+    expect(written(after, id, 4)).toHaveLength(1);
+    const lengths = perform(after).notes.slice(1).map((n) => n.length);
+    [1.8, 1.5, 1.9].forEach((length, i) => expect(lengths[i]).toBeCloseTo(length, 2));
+  });
+
+  it('leaves out no key of a chord whose keys all have another length', () => {
+    const before = song();
+    const [{ id }] = tracksOf(before);
+    const take = placeTake(before, id, [1, 1], [key(60, 0, 0.5), key(64, 0, 1), key(67, 0, 2), key(71, 0, 4)], counter())!;
+    expect(take.notes).toBe(4);
+    const heard = perform(apply(before, take.ops)).notes.slice(1);
+    expect(heard.map((n) => n.midi)).toEqual([60, 64, 67, 71]);
+    [0.5, 1, 2, 4].forEach((length, i) => expect(heard[i].length).toBeCloseTo(length, 2));
+  });
+
   it('sounds as long as the pedal, and is written as long as the key', () => {
     const before = song();
     const [{ id }] = tracksOf(before);

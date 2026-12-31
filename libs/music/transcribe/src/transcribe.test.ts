@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { beatOf } from './beat';
 import type { HearRequest, HearResponse, HearWorker } from './hear';
 import { hear } from './hear';
+import { keyOf } from './key';
 import { Hearing, timeOf, windowAt, windowsIn } from './listen';
 import type { Networks } from './net';
 import { HOP, KEYS, PitchNet, RATE, WINDOW } from './net';
@@ -206,6 +207,34 @@ describe('the notes', () => {
     const counts = STRICTNESS.map((options) => notesOf(hearing, options).length);
     expect(counts[0]).toBeGreaterThan(counts[4]);
     expect([...counts].sort((a, b) => b - a)).toEqual(counts);
+  });
+});
+
+describe('a key that never clearly begins', () => {
+  it('is a note only when it is surer than one that does', () => {
+    const hearing = new Hearing(4 * RATE);
+    for (let f = 10; f < 50; f++) {
+      hearing.notes[f * KEYS + 60 - 21] = 0.55;
+      hearing.notes[f * KEYS + 70 - 21] = 0.65;
+    }
+    // Something else begins clearly, or a rise of the level would count as a beginning here.
+    hearing.onsets[100 * KEYS + 40 - 21] = 0.3;
+    expect(notesOf(hearing, STRICTNESS[2]).map((n) => n.key)).toEqual([70]);
+  });
+});
+
+describe('the key', () => {
+  const chords = (...all: readonly (readonly number[])[]): HeardNote[] => all.flatMap((keys, i) => keys.map((key) => note(key, i, i + 0.9)));
+
+  it('is the one that the chords are in, major or minor', () => {
+    expect(keyOf(chords([60, 64, 67], [65, 69, 72], [67, 71, 74], [60, 64, 67]))).toEqual({ fifths: 0, mode: 'major' });
+    expect(keyOf(chords([54, 58, 61], [59, 63, 66], [61, 65, 68], [54, 58, 61]))).toEqual({ fifths: -6, mode: 'major' });
+    expect(keyOf(chords([52, 55, 59], [57, 60, 64], [59, 63, 66], [52, 55, 59]))).toEqual({ fifths: 1, mode: 'minor' });
+  });
+
+  it('is not guessed from a few notes, or from all keys alike', () => {
+    expect(keyOf(chords([60, 64, 67]))).toBeNull();
+    expect(keyOf(Array.from({ length: 12 }, (_, i) => note(60 + i, 0, 1)))).toBeNull();
   });
 });
 

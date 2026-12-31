@@ -1,0 +1,356 @@
+// The equations: a sparse matrix that chooses its order once and then replays it.
+
+import "std.collections"
+import { Math } from "std.math"
+import { F64Array, I32Array, packed } from "./arrays"
+
+// A pivot under this is no pivot.
+const SMALLEST: f64 = 0.00000000000001
+
+// The sparse matrix: cells are asked for once, by row and column, and written by their number.
+class SparseMatrix {
+  var size: i32 = 0
+  var cells: Map<i32, i32> = Map<i32, i32>()
+  var cellRow: List<i32> = List<i32>()
+  var cellCol: List<i32> = List<i32>()
+  var values: F64Array = F64Array(1)
+  var rhs: F64Array = F64Array(1)
+  var work: F64Array = F64Array(1)
+  var ready: bool = false
+  var analyses: i32 = 0
+  // The elimination, replayed at every solution.
+  var pivotCell: I32Array = I32Array(0)
+  var pivotRow: I32Array = I32Array(0)
+  var pivotCol: I32Array = I32Array(0)
+  var lowerStart: I32Array = I32Array(0)
+  var lowerCell: I32Array = I32Array(0)
+  var lowerRow: I32Array = I32Array(0)
+  var upperStart: I32Array = I32Array(0)
+  var upperCell: I32Array = I32Array(0)
+  var upperCol: I32Array = I32Array(0)
+  var target: I32Array = I32Array(0)
+
+  constructor(size: i32) {
+    this.size = size
+    this.cellRow.add(0)
+    this.cellCol.add(0)
+    this.rhs = F64Array(size)
+    this.work = F64Array(size)
+  }
+
+  fn cell(row: i32, col: i32): i32 {
+    if row == 0 || col == 0 { return 0 }
+    let key = row * this.size + col
+    if this.cells.has(key) { return this.cells.get(key)! }
+    let at = this.cellRow.count
+    this.cellRow.add(row)
+    this.cellCol.add(col)
+    this.cells.set(key, at)
+    return at
+  }
+
+  fn allocate() {
+    if this.values.count < this.cellRow.count { this.values = F64Array(this.cellRow.count) }
+  }
+
+  fn clear() {
+    let values = this.values
+    let n = values.count
+    for i in 0..n { values[i] = 0.0 }
+    let rhs = this.rhs
+    for i in 0..this.size { rhs[i] = 0.0 }
+  }
+
+  // Chooses the order for the values now in the matrix: the sparsest pivot that is not small in its column (Markowitz). It walks only
+  // the cells there are, and the ones the elimination adds.
+  fn analyse(): bool {
+    this.analyses = this.analyses + 1
+    let n = this.size
+    let value = List<f64>()
+    let rows = List<List<i32>>()
+    let cols = List<List<i32>>()
+    for i in 0..n {
+      rows.add(List<i32>())
+      cols.add(List<i32>())
+    }
+    value.add(0.0)
+    for c in 1..this.cellRow.count {
+      value.add(this.values[c])
+      rows[this.cellRow[c]].add(c)
+      cols[this.cellCol[c]].add(c)
+    }
+    let rowDone = I32Array(n)
+    let colDone = I32Array(n)
+    let rowCount = I32Array(n)
+    let colCount = I32Array(n)
+    for i in 1..n {
+      rowCount[i] = rows[i].count
+      colCount[i] = cols[i].count
+    }
+    let pivotCell = List<i32>()
+    let pivotRow = List<i32>()
+    let pivotCol = List<i32>()
+    let lowerStart = List<i32>()
+    let lowerCell = List<i32>()
+    let lowerRow = List<i32>()
+    let upperStart = List<i32>()
+    let upperCell = List<i32>()
+    let upperCol = List<i32>()
+    let target = List<i32>()
+    for k in 1..n {
+      var best = 0
+      var bestCost = 0.0
+      var bestSize = 0.0
+      for col in 1..n {
+        // A column that cannot beat the best one so far is passed by.
+        if colDone[col] == 0 && (best == 0 || bestCost > 0.0 || colCount[col] == 1) {
+          var largest = 0.0
+          for c in cols[col] {
+            if rowDone[this.cellRow[c]] == 0 { largest = Math.max(largest, Math.abs(value[c])) }
+          }
+          if largest > SMALLEST {
+            for c in cols[col] {
+              let row = this.cellRow[c]
+              let size = Math.abs(value[c])
+              if rowDone[row] == 0 && size >= largest * 0.01 {
+                let cost = (f64)(rowCount[row] - 1) * (f64)(colCount[col] - 1)
+                if best == 0 || cost < bestCost || (cost == bestCost && size > bestSize) {
+                  best = c
+                  bestCost = cost
+                  bestSize = size
+                }
+              }
+            }
+          }
+        }
+      }
+      if best == 0 {
+        // The cells it added so far stay; the next try needs their values.
+        this.allocate()
+        return false
+      }
+      let row0 = this.cellRow[best]
+      let col0 = this.cellCol[best]
+      rowDone[row0] = 1
+      colDone[col0] = 1
+      pivotCell.add(best)
+      pivotRow.add(row0)
+      pivotCol.add(col0)
+      lowerStart.add(lowerCell.count)
+      upperStart.add(upperCell.count)
+      let from = upperCell.count
+      for c in rows[row0] {
+        let col = this.cellCol[c]
+        if colDone[col] == 0 {
+          upperCell.add(c)
+          upperCol.add(col)
+          colCount[col] = colCount[col] - 1
+        }
+      }
+      let down = cols[col0].count
+      for d in 0..down {
+        let c = cols[col0][d]
+        let row = this.cellRow[c]
+        if rowDone[row] == 0 {
+          lowerCell.add(c)
+          lowerRow.add(row)
+          rowCount[row] = rowCount[row] - 1
+          let m = value[c] / value[best]
+          for u in from..upperCell.count {
+            let col = upperCol[u]
+            let known = this.cellRow.count
+            let at = this.cell(row, col)
+            if at == known {
+              value.add(0.0)
+              rows[row].add(at)
+              cols[col].add(at)
+              rowCount[row] = rowCount[row] + 1
+              colCount[col] = colCount[col] + 1
+            }
+            target.add(at)
+            value[at] = value[at] - m * value[upperCell[u]]
+          }
+        }
+      }
+    }
+    lowerStart.add(lowerCell.count)
+    upperStart.add(upperCell.count)
+    this.pivotCell = packed(pivotCell)
+    this.pivotRow = packed(pivotRow)
+    this.pivotCol = packed(pivotCol)
+    this.lowerStart = packed(lowerStart)
+    this.lowerCell = packed(lowerCell)
+    this.lowerRow = packed(lowerRow)
+    this.upperStart = packed(upperStart)
+    this.upperCell = packed(upperCell)
+    this.upperCol = packed(upperCol)
+    this.target = packed(target)
+    this.ready = true
+    return true
+  }
+
+  // Factors and solves into `out`. False when a pivot has become too small for the order in use.
+  fn solve(out: F64Array): bool {
+    let values = this.values
+    let rhs = this.rhs
+    let lowerStart = this.lowerStart
+    let lowerCell = this.lowerCell
+    let lowerRow = this.lowerRow
+    let upperStart = this.upperStart
+    let upperCell = this.upperCell
+    let upperCol = this.upperCol
+    let target = this.target
+    let pivotCell = this.pivotCell
+    let pivotRow = this.pivotRow
+    let pivotCol = this.pivotCol
+    let steps = pivotCell.count
+    var op = 0
+    for k in 0..steps {
+      let pivot = values[pivotCell[k]]
+      if !(Math.abs(pivot) > SMALLEST) { return false }
+      let inverse = 1.0 / pivot
+      let u0 = upperStart[k]
+      let u1 = upperStart[k + 1]
+      let right = rhs[pivotRow[k]]
+      for l in lowerStart[k]..lowerStart[k + 1] {
+        let m = values[lowerCell[l]] * inverse
+        if m != 0.0 {
+          for u in u0..u1 {
+            let t = target[op + u - u0]
+            values[t] = values[t] - m * values[upperCell[u]]
+          }
+          let r = lowerRow[l]
+          rhs[r] = rhs[r] - m * right
+        }
+        op = op + u1 - u0
+      }
+    }
+    var k = steps - 1
+    while k >= 0 {
+      var sum = rhs[pivotRow[k]]
+      for u in upperStart[k]..upperStart[k + 1] { sum = sum - values[upperCell[u]] * out[upperCol[u]] }
+      out[pivotCol[k]] = sum / values[pivotCell[k]]
+      k = k - 1
+    }
+    return true
+  }
+}
+
+// Equations with complex numbers, for alternating current: each variable is two real ones, so the sparse matrix solves them as they are.
+class ComplexMatrix {
+  var size: i32
+  var inner: SparseMatrix
+  // The four real cells of each complex cell, and its value.
+  var cells: Map<i32, i32> = Map<i32, i32>()
+  var four: List<i32> = List<i32>()
+  var rows: List<i32> = List<i32>()
+  var cols: List<i32> = List<i32>()
+  var re: List<f64> = List<f64>()
+  var im: List<f64> = List<f64>()
+  var rightRe: F64Array
+  var rightIm: F64Array
+  var answer: F64Array
+
+  constructor(size: i32) {
+    this.size = size
+    this.inner = SparseMatrix(2 * size - 1)
+    this.rightRe = F64Array(size)
+    this.rightIm = F64Array(size)
+    this.answer = F64Array(2 * size - 1)
+    for i in 0..4 { this.four.add(0) }
+    this.rows.add(0)
+    this.cols.add(0)
+    this.re.add(0.0)
+    this.im.add(0.0)
+  }
+
+  // Where the imaginary half of a variable is; ground has none.
+  fn half(i: i32): i32 => if i == 0 { 0 } else { i + this.size - 1 }
+
+  fn cell(row: i32, col: i32): i32 {
+    if row == 0 || col == 0 { return 0 }
+    let key = row * this.size + col
+    if this.cells.has(key) { return this.cells.get(key)! }
+    let at = this.rows.count
+    this.rows.add(row)
+    this.cols.add(col)
+    this.re.add(0.0)
+    this.im.add(0.0)
+    this.four.add(this.inner.cell(row, col))
+    this.four.add(this.inner.cell(row, this.half(col)))
+    this.four.add(this.inner.cell(this.half(row), col))
+    this.four.add(this.inner.cell(this.half(row), this.half(col)))
+    this.cells.set(key, at)
+    return at
+  }
+
+  fn clear() {
+    for i in 0..this.re.count {
+      this.re[i] = 0.0
+      this.im[i] = 0.0
+    }
+    for i in 0..this.size {
+      this.rightRe[i] = 0.0
+      this.rightIm[i] = 0.0
+    }
+  }
+  fn add(cell: i32, re: f64, im: f64) {
+    this.re[cell] = this.re[cell] + re
+    this.im[cell] = this.im[cell] + im
+  }
+  fn addRight(row: i32, re: f64, im: f64) {
+    this.rightRe[row] = this.rightRe[row] + re
+    this.rightIm[row] = this.rightIm[row] + im
+  }
+
+  fn fill() {
+    this.inner.allocate()
+    this.inner.clear()
+    let v = this.inner.values
+    for i in 1..this.rows.count {
+      v[this.four[4 * i]] = this.re[i]
+      v[this.four[4 * i + 1]] = 0.0 - this.im[i]
+      v[this.four[4 * i + 2]] = this.im[i]
+      v[this.four[4 * i + 3]] = this.re[i]
+    }
+    for i in 1..this.size {
+      this.inner.rhs[i] = this.rightRe[i]
+      this.inner.rhs[this.half(i)] = this.rightIm[i]
+    }
+  }
+
+  // Do the answers satisfy the equations? The order was chosen at another frequency, and may not suit this one.
+  fn right(): bool {
+    let miss = F64Array(2 * this.size - 1)
+    let large = F64Array(2 * this.size - 1)
+    for i in 1..this.size {
+      miss[i] = this.rightRe[i]
+      miss[this.half(i)] = this.rightIm[i]
+      large[i] = Math.abs(this.rightRe[i])
+      large[this.half(i)] = Math.abs(this.rightIm[i])
+    }
+    for i in 1..this.rows.count {
+      let r = this.rows[i]
+      let x = this.answer[this.cols[i]]
+      let y = this.answer[this.half(this.cols[i])]
+      miss[r] = miss[r] - this.re[i] * x + this.im[i] * y
+      miss[this.half(r)] = miss[this.half(r)] - this.re[i] * y - this.im[i] * x
+      let size = (Math.abs(this.re[i]) + Math.abs(this.im[i])) * (Math.abs(x) + Math.abs(y))
+      large[r] = large[r] + size
+      large[this.half(r)] = large[this.half(r)] + size
+    }
+    for i in 1..2 * this.size - 1 {
+      if !(Math.abs(miss[i]) <= 0.000000001 * large[i]) { return false }
+    }
+    return true
+  }
+
+  fn solve(): bool {
+    this.fill()
+    if this.inner.ready && this.inner.solve(this.answer) && this.right() { return true }
+    this.fill()
+    if !this.inner.analyse() { return false }
+    this.fill()
+    return this.inner.solve(this.answer)
+  }
+}

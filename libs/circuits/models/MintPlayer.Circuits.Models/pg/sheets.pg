@@ -1,0 +1,550 @@
+// From the numbers in a datasheet's tables to a model: one rule for each kind of part. A model is a SPICE text, so that anybody can read what is
+// simulated. What a table lacks gets the family's usual value, and is a field with that value here.
+
+import "std.collections"
+import { Math } from "std.math"
+import "std.strings"
+import { Circuit } from "@mintplayer/circuit-spice/circuit"
+import { Library } from "@mintplayer/circuit-spice/library"
+import { THERMAL } from "@mintplayer/circuit-solver/engine"
+import { GateLayer } from "@mintplayer/circuit-solver/semiconductors"
+
+const TURN: f64 = 6.283185307179586
+
+// A figure from a table, measured at one place: 1.2 ohm at 0.5 A.
+class At {
+  var value: f64
+  var at: f64
+  constructor(value: f64, at: f64) {
+    this.value = value
+    this.at = at
+  }
+}
+
+abstract class Sheet {
+  // A sub-circuit of this name, with its pins in the order of `pins`.
+  abstract fn text(name: string): string
+  abstract fn pins(): List<string>
+}
+
+fn listed(names: string): List<string> => names.split(" ")
+// A layer's capacitance without a voltage over it, from the one at a voltage.
+fn unbiased(c: At, built: f64, grading: f64): f64 => c.value * Math.pow(1.0 + c.at / built, grading)
+
+// ---- Diodes ----
+
+class DiodeSheet : Sheet {
+  // Forward volts at an ampere, at two currents. Without a second one the series resistance is `series`.
+  var low: At
+  var high: At? = null
+  var series: f64 = 0.0
+  // 1.05 for a Schottky, 1.9 for silicon, 2 and more for a LED.
+  var emission: f64 = 1.9
+  // Farads at a reverse voltage.
+  var layer: At = At(0.0, 0.0)
+  var breakdown: f64 = 0.0
+  var breakdownCurrent: f64 = 0.0001
+  // Seconds in which it stops conducting.
+  var recovery: f64 = 0.0
+  constructor(low: At) {
+    super()
+    this.low = low
+  }
+  override fn pins(): List<string> => listed("a k")
+  override fn text(name: string): string {
+    let vt = this.emission * THERMAL
+    let high = this.high
+    let rs = if high == null { this.series } else { Math.max(0.0, (high.value - this.low.value - vt * Math.log(high.at / this.low.at)) / (high.at - this.low.at)) }
+    let is = this.low.at / Math.exp((this.low.value - this.low.at * rs) / vt)
+    let end = if this.breakdown > 0.0 { " bv=${this.breakdown} ibv=${this.breakdownCurrent}" } else { "" }
+    // The usual test: from a current forward to the same one back, until a tenth of it is left.
+    let transit = this.recovery / Math.log(2.0) / 1.6
+    return ".subckt ${name} a k\nd1 a k m\n.model m d(is=${is} n=${this.emission} rs=${rs} cjo=${unbiased(this.layer, 0.7, 0.5)} vj=0.7 m=0.5${end} tt=${transit})\n.ends\n"
+  }
+}
+
+class ZenerSheet : Sheet {
+  // Its voltage at the test current, and its impedance there.
+  var volt: At
+  var ohm: f64
+  var layer: At = At(0.0, 0.0)
+  constructor(volt: At, ohm: f64) {
+    super()
+    this.volt = volt
+    this.ohm = ohm
+  }
+  override fn pins(): List<string> => listed("a k")
+  override fn text(name: string): string {
+    // Somewhat less than half of the impedance falls with the current, the rest is resistance.
+    let rs = this.ohm * 0.55
+    let n = this.ohm * 0.45 * this.volt.at / THERMAL
+    let behind = this.volt.value - this.volt.at * rs - n * THERMAL * Math.log(this.volt.at / 1e-14)
+    return ".subckt ${name} a k\nd1 a k f\n.model f d(is=1e-14 n=1 rs=0.5 cjo=${unbiased(this.layer, 0.7, 0.4)} vj=0.7 m=0.4)\nd2 k x b\nv1 x a ${behind}\n.model b d(is=1e-14 n=${n} rs=${rs})\n.ends\n"
+  }
+}
+
+// ---- Transistors ----
+
+// Finds the least of a function by trying smaller and smaller changes of each number, on their logarithms.
+abstract class Fit {
+  var x: List<f64>
+  constructor(x: List<f64>) { this.x = x }
+  abstract fn error(): f64
+  fn run() {
+    var best = this.error()
+    var step = 0.5
+    while step > 0.0001 {
+      var better = false
+      for i in 0..this.x.count {
+        for s in [step, 0.0 - step] {
+          let was = this.x[i]
+          this.x[i] = was * Math.exp(s)
+          let e = this.error()
+          if e < best {
+            best = e
+            better = true
+          } else {
+            this.x[i] = was
+          }
+        }
+      }
+      if !better { step = step * 0.5 }
+    }
+  }
+}
+
+const LEAK_EMISSION: f64 = 1.6
+
+// The gain over the current: x holds BF, IKF and the leak's share.
+class GainFit : Fit {
+  var gain: List<At>
+  constructor(gain: List<At>) {
+    super([gain[0].value * 1.2, 0.1, 0.000001])
+    this.gain = gain
+  }
+  // The forward current without the high-current effect, for a collector current.
+  fn forward(ic: f64): f64 {
+    var low = ic / 10.0
+    var high = ic * 10000.0
+    for _ in 0..60 {
+      let f = Math.sqrt(low * high)
+      if 2.0 * f / (1.0 + Math.sqrt(1.0 + 4.0 * f / this.x[1])) < ic { low = f } else { high = f }
+    }
+    return low
+  }
+  override fn error(): f64 {
+    var sum = if this.x[0] > 2000.0 { 1.0 } else { 0.0 }
+    for g in this.gain {
+      let f = this.forward(g.at)
+      let miss = Math.log(g.at / (f / this.x[0] + this.x[2] * Math.pow(f, 1.0 / LEAK_EMISSION)) / g.value)
+      sum = sum + miss * miss
+    }
+    return sum
+  }
+}
+
+// Collector-emitter volts in saturation, at a collector and a base current.
+class Saturation {
+  var volt: f64
+  var collector: f64
+  var base: f64
+  constructor(volt: f64, collector: f64, base: f64) {
+    this.volt = volt
+    this.collector = collector
+    this.base = base
+  }
+}
+
+class BipolarSheet : Sheet {
+  var pnp: bool = false
+  var gain: List<At>
+  var baseVolt: At
+  var saturation: List<Saturation>
+  // Transition frequency at a current, and the capacitances at a reverse voltage: collector-base (Cob) and emitter-base (Cib).
+  var transition: At
+  var output: At
+  var input: At
+  var early: f64 = 100.0
+  // Seconds of storage at the collector current, with the base current turned round. 0 = unknown.
+  var storage: At = At(0.0, 0.0)
+  var storageBase: f64 = 0.0
+  constructor(gain: List<At>, baseVolt: At, saturation: List<Saturation>, transition: At, output: At, input: At) {
+    super()
+    this.gain = gain
+    this.baseVolt = baseVolt
+    this.saturation = saturation
+    this.transition = transition
+    this.output = output
+    this.input = input
+  }
+  override fn pins(): List<string> => listed("c b e")
+  override fn text(name: string): string => ".subckt ${name} c b e\nq1 c b e m\n${this.model("m")}.ends\n"
+
+  // The model alone, for a part with more than one transistor in it.
+  fn model(name: string): string {
+    let gain = GainFit(this.gain)
+    gain.run()
+    let is = gain.forward(this.baseVolt.at) / Math.exp(this.baseVolt.value / THERMAL)
+    let last = this.saturation[this.saturation.count - 1]
+    let first = this.saturation[0]
+    var br = 4.0
+    var rc = 0.0
+    // The resistance gives the voltage at the high current; the reverse gain, when there is a second point, the one at the low current.
+    for _ in 0..(if this.saturation.count > 1 { 12 } else { 1 }) {
+      rc = Math.max(0.0, (last.volt - this.saturated(name, gain, is, br, 0.0, last)) / last.collector)
+      if this.saturation.count > 1 {
+        let now = this.saturated(name, gain, is, br, rc, first)
+        br = Math.max(0.1, Math.min(50.0, br * Math.exp((now - first.volt) / THERMAL)))
+      }
+    }
+    return this.written(name, gain, is, br, rc)
+  }
+  fn saturated(name: string, gain: GainFit, is: f64, br: f64, rc: f64, s: Saturation): f64 {
+    let sign = if this.pnp { -1.0 } else { 1.0 }
+    let c = Circuit(Library.read(this.written(name, gain, is, br, rc)))
+    c.elements("i1 0 b ${sign * s.base}\ni2 0 c ${sign * s.collector}\nq1 c b 0 ${name}")
+    let e = c.finish()
+    return if e.operatingPoint() { sign * c.voltage("c") } else { s.volt }
+  }
+  fn written(name: string, gain: GainFit, is: f64, br: f64, rc: f64): string {
+    let kind = if this.pnp { "pnp" } else { "npn" }
+    let forward = gain.x[0]
+    let ise = gain.x[2] * Math.pow(is, 1.0 / LEAK_EMISSION)
+    let tf = Math.max(0.00000000001, 1.0 / (TURN * this.transition.value) - (this.input.value * 1.6 + this.output.value) * THERMAL / this.transition.at)
+    var tr = 0.00000005
+    if this.storage.value > 0.0 {
+      // The charge above what the collector current needs, running down through the turned base current.
+      let ib = this.storageBase
+      let slow = this.storage.value / Math.log(2.0 * ib / (this.storage.at / this.gain[0].value + ib))
+      let af = forward / (forward + 1.0)
+      let ar = br / (br + 1.0)
+      tr = Math.max(0.000000001, (slow * (1.0 - af * ar) / af - tf) / ar)
+    }
+    // Half a volt at the largest current of the sheet, and no more than ten ohm.
+    let rb = Math.min(10.0, 0.5 / this.saturation[this.saturation.count - 1].collector)
+    return ".model ${name} ${kind}(is=${is} bf=${forward} ikf=${gain.x[1]} ise=${ise} ne=${LEAK_EMISSION} br=${br} vaf=${this.early} rc=${rc} rb=${rb} cje=${unbiased(this.input, 0.75, 0.33)} cjc=${unbiased(this.output, 0.75, 0.33)} tf=${tf} tr=${tr})\n"
+  }
+}
+
+// Two transistors in one, with the resistors over their bases and the diode over the whole.
+class DarlingtonSheet : Sheet {
+  var first: BipolarSheet
+  var second: BipolarSheet
+  var firstOhm: f64 = 8000.0
+  var secondOhm: f64 = 120.0
+  constructor(first: BipolarSheet, second: BipolarSheet) {
+    super()
+    this.first = first
+    this.second = second
+  }
+  override fn pins(): List<string> => listed("c b e")
+  override fn text(name: string): string {
+    let diode = if this.second.pnp { "c e" } else { "e c" }
+    return ".subckt ${name} c b e\nq1 c b x m1\nq2 c x e m2\nr1 b x ${this.firstOhm}\nr2 x e ${this.secondOhm}\nd1 ${diode} d\n${this.first.model("m1")}${this.second.model("m2")}.model d d(is=1e-12)\n.ends\n"
+  }
+}
+
+// On-resistance at a gate voltage and a current.
+class OnResistance {
+  var ohm: f64
+  var gate: f64
+  var ampere: f64
+  constructor(ohm: f64, gate: f64, ampere: f64) {
+    this.ohm = ohm
+    this.gate = gate
+    this.ampere = ampere
+  }
+}
+
+// The gate's charge up to a gate voltage: in all, up to the plateau, and on the plateau; measured at a drain voltage and current.
+class GateCharge {
+  var total: f64
+  var source: f64
+  var drain: f64
+  var gate: f64
+  var supply: f64
+  var ampere: f64
+  constructor(total: f64, source: f64, drain: f64, gate: f64, supply: f64, ampere: f64) {
+    this.total = total
+    this.source = source
+    this.drain = drain
+    this.gate = gate
+    this.supply = supply
+    this.ampere = ampere
+  }
+}
+
+class MosfetSheet : Sheet {
+  // For a P-channel type every number is written as for an N-channel one.
+  var pchannel: bool = false
+  var threshold: f64
+  var on: OnResistance
+  // A second point, at a lower gate voltage.
+  var weak: OnResistance? = null
+  // Transconductance at a current.
+  var steep: At
+  // Ciss, Coss and Crss at a drain voltage.
+  var input: f64
+  var output: f64
+  var reverse: f64
+  var measured: f64
+  var charge: GateCharge? = null
+  var body: At
+  var breakdown: f64
+  var recovery: f64 = 0.00000001
+  constructor(threshold: f64, on: OnResistance, steep: At, input: f64, output: f64, reverse: f64, measured: f64, body: At, breakdown: f64) {
+    super()
+    this.threshold = threshold
+    this.on = on
+    this.steep = steep
+    this.input = input
+    this.output = output
+    this.reverse = reverse
+    this.measured = measured
+    this.body = body
+    this.breakdown = breakdown
+  }
+  override fn pins(): List<string> => listed("d g s")
+  override fn text(name: string): string {
+    // The square law from the transconductance; how well it conducts below the knee, and the drain's resistance, from the on-resistance.
+    let kp = this.steep.value * this.steep.value / (2.0 * this.steep.at)
+    let over = this.above(this.on)
+    var channel = 1.0 / kp
+    let weak = this.weak
+    if weak != null { channel = (weak.ohm - this.on.ohm) / (1.0 / this.above(weak) - 1.0 / over) }
+    var rd = this.on.ohm - channel / over
+    if rd < 0.05 * this.on.ohm {
+      rd = 0.05 * this.on.ohm
+      channel = 0.95 * this.on.ohm * over
+    }
+    let triode = 1.0 / (kp * channel)
+
+    // The gate's layer to the drain. After the plateau the gate sees the whole oxide, which tells the most; the charge on the plateau and the
+    // capacitance at the measured voltage tell the rest.
+    let gateSource = this.input - this.reverse
+    var most = 1.5 * this.input
+    var bend = 0.5
+    let q = this.charge
+    if q != null {
+      let plateau = this.threshold + Math.sqrt(2.0 * q.ampere / kp)
+      most = Math.max(2.0 * this.reverse, (q.total - q.source - q.drain) / Math.max(0.5, q.gate - plateau) - gateSource)
+      // No sharper than this: a capacitance that jumps is no layer, and hard to simulate. The charge then comes out a little high.
+      var low = 0.001
+      var high = 3.0
+      for _ in 0..60 {
+        bend = Math.sqrt(low * high)
+        if this.plateau(most, bend, plateau, q.supply, q.ampere * this.on.ohm) > q.drain { low = bend } else { high = bend }
+      }
+    }
+    let least = this.leastFor(most, bend)
+    let is = this.body.at / Math.exp((this.body.value - 0.1) / (1.2 * THERMAL))
+    let vto = if this.pchannel { 0.0 - this.threshold } else { this.threshold }
+    return ".subckt ${name} d g s\nm1 d g s m\n.model m vdmos(${if this.pchannel { "pchan " } else { "" }}vto=${vto} kp=${kp} mtriode=${triode} lambda=0.005 rd=${rd} cgs=${gateSource} cgdmax=${most} cgdmin=${least} a=${bend} cjo=${unbiased(At(this.output - this.reverse, this.measured), 0.7, 0.5)} vj=0.7 m=0.5 is=${is} n=1.2 rb=${0.1 / this.body.at} bv=${this.breakdown} ibv=0.0001 tt=${this.recovery})\n.ends\n"
+  }
+  fn above(r: OnResistance): f64 => r.gate - this.threshold - 0.5 * r.ohm * r.ampere
+  // The least capacitance with which the measured one comes out at its voltage.
+  fn leastFor(most: f64, bend: f64): f64 {
+    let share = (1.5707963267948966 - Math.atan(bend * this.measured)) / (1.0 + 1.5707963267948966)
+    return Math.max(0.05 * this.reverse, (this.reverse - most * share) / (1.0 - share))
+  }
+  // The charge between the drain at the supply and the drain at its lowest, with the gate on its plateau.
+  fn plateau(most: f64, bend: f64, gate: f64, supply: f64, rest: f64): f64 {
+    let layer = GateLayer(this.leastFor(most, bend), most, bend)
+    layer.at(gate - rest)
+    let end = layer.charge
+    layer.at(gate - supply)
+    return end - layer.charge
+  }
+}
+
+// ---- Chips ----
+
+class OpAmpSheet : Sheet {
+  var offset: f64 = 0.0
+  var bias: f64 = 0.0
+  var gain: f64
+  // Gain times bandwidth, in hertz, and volts per second.
+  var bandwidth: f64
+  var slew: f64
+  // How near the output comes to the upper and the lower supply, and its resistance.
+  var high: f64 = 1.5
+  var low: f64 = 1.5
+  var ohm: f64 = 50.0
+  var supply: f64 = 0.001
+  constructor(gain: f64, bandwidth: f64, slew: f64) {
+    super()
+    this.gain = gain
+    this.bandwidth = bandwidth
+    this.slew = slew
+  }
+  override fn pins(): List<string> => listed("p n vcc vee o")
+  override fn text(name: string): string {
+    let c = 0.000000001
+    let gm = TURN * this.bandwidth * c
+    let most = this.slew * c
+    // The clamping diodes carry `most` at the output's limits.
+    let drop = THERMAL * Math.log(most / 1e-12)
+    return ".subckt ${name} p n vcc vee o\nib1 p 0 ${this.bias}\nib2 n 0 ${this.bias}\niq vcc vee ${this.supply}\ng1 0 a value={limit(${gm}*(v(p,n)+${this.offset}), ${0.0 - most}, ${most})}\nc1 a 0 ${c}\nr1 a 0 ${this.gain / gm}\nd1 a h cl\nvh vcc h ${this.high + drop}\nd2 l a cl\nvl l vee ${this.low + drop}\n.model cl d(is=1e-12 n=1)\ne1 b 0 a 0 1\nr2 b o ${this.ohm}\n.ends\n"
+  }
+}
+
+// An op-amp without limits or supply pins, for a first look at a circuit.
+class IdealOpAmp : Sheet {
+  override fn pins(): List<string> => listed("p n o")
+  override fn text(name: string): string => ".subckt ${name} p n o\ng1 0 a p n 0.001\nr1 a 0 1000000000\nc1 a 0 0.00000000001\ne1 b 0 a 0 1\nr2 b o 0.01\n.ends\n"
+}
+
+// With an open collector.
+class ComparatorSheet : Sheet {
+  var gain: f64
+  // The output's voltage at the current it sinks.
+  var low: At
+  var delay: f64
+  var bias: f64 = 0.0
+  var supply: f64 = 0.0004
+  constructor(gain: f64, low: At, delay: f64) {
+    super()
+    this.gain = gain
+    this.low = low
+    this.delay = delay
+  }
+  override fn pins(): List<string> => listed("p n vcc vee o")
+  // The gain of the sheet is that of the output's five volts.
+  override fn text(name: string): string => ".subckt ${name} p n vcc vee o\nib1 p 0 ${0.0 - this.bias}\nib2 n 0 ${0.0 - this.bias}\niq vcc vee ${this.supply}\ne1 a 0 value={0.5+0.5*tanh(${this.gain / 5.0}*v(n,p))}\nr1 a b 1k\nc1 b 0 ${this.delay / 1000.0 / Math.log(2.0)}\ns1 o vee b 0 sw\n.model sw vswitch(ron=${this.low.value / this.low.at} roff=1e9 von=0.6 voff=0.4)\n.ends\n"
+}
+
+// A linear regulator between its output and its reference pin: ground, or the one that sets the voltage.
+class RegulatorSheet : Sheet {
+  var volt: f64
+  var dropout: f64
+  // The fall of the output from no load to a current.
+  var load: At
+  var supply: f64
+  var limit: f64
+  constructor(volt: f64, dropout: f64, load: At, supply: f64, limit: f64) {
+    super()
+    this.volt = volt
+    this.dropout = dropout
+    this.load = load
+    this.supply = supply
+    this.limit = limit
+  }
+  override fn pins(): List<string> => listed("i r o")
+  override fn text(name: string): string => ".subckt ${name} i r o\ne1 a r value={min(${this.volt}, v(i,r)-${this.dropout})}\ng1 i o value={limit(v(a,o)/${this.load.value / this.load.at}, 0, ${this.limit})}\nrz a r 1meg\niq i r ${this.supply}\nc1 o r 1n\n.ends\n"
+}
+
+// A step-down switching regulator with the diode outside: its clock, error amplifier and switch, with the loss the sheet gives.
+class StepDownSheet : Sheet {
+  var reference: f64
+  var hertz: f64
+  var drop: At
+  var supply: f64
+  constructor(reference: f64, hertz: f64, drop: At, supply: f64) {
+    super()
+    this.reference = reference
+    this.hertz = hertz
+    this.drop = drop
+    this.supply = supply
+  }
+  override fn pins(): List<string> => listed("in fb sw gnd")
+  override fn text(name: string): string {
+    let period = 1.0 / this.hertz
+    let rs = Math.max(0.001, (this.drop.value - THERMAL * Math.log(this.drop.at / 1e-12)) / this.drop.at)
+    return ".subckt ${name} in fb sw gnd\nvosc rmp 0 pulse(0 1 0 ${0.97 * period} ${0.01 * period} ${0.01 * period} ${period})\niq in gnd ${this.supply}\ng1 0 c value={limit(0.002*(${this.reference}-v(fb,gnd)), -100u, 100u)}\nr1 c d 10k\nc1 d 0 20n\nr2 c 0 1meg\nd1 c h cl\nvh h 0 0.4\nd2 0 c cl\n.model cl d(is=1e-9)\ne1 on 0 value={0.5+0.5*tanh(40*(v(c)-v(rmp)))}\ns1 in y on 0 sw\nd3 y sw dq\n.model dq d(is=1e-12 n=1 rs=${rs})\n.model sw vswitch(ron=1m roff=1meg von=0.7 voff=0.3)\n.ends\n"
+  }
+}
+
+// One channel of a gate driver.
+class DriverSheet : Sheet {
+  var ohm: f64
+  var peak: f64
+  var up: f64
+  var down: f64
+  // The input's voltage in the middle between low and high.
+  var middle: f64
+  var supply: f64
+  constructor(ohm: f64, peak: f64, up: f64, down: f64, middle: f64, supply: f64) {
+    super()
+    this.ohm = ohm
+    this.peak = peak
+    this.up = up
+    this.down = down
+    this.middle = middle
+    this.supply = supply
+  }
+  override fn pins(): List<string> => listed("in vdd gnd o")
+  // Two delays of a picofarad each; then a pull to one of the supplies, no stronger than the peak current.
+  override fn text(name: string): string => ".subckt ${name} in vdd gnd o\niq vdd gnd ${this.supply}\nrin in gnd 1meg\ne1 a gnd value={0.5+0.5*tanh(20*(v(in,gnd)-${this.middle}))}\nda1 a b dx\nra1 b c ${this.up * 700000000000.0}\nda2 e a dx\nra2 c e ${this.down * 850000000000.0}\nrk a c 1meg\nc1 c gnd 1p\n.model dx d(is=1e-9 n=0.1)\ng1 vdd o value={limit((v(c,gnd)-0.5)/0.2, 0, 1)*limit(v(vdd,o)/${this.ohm}, ${0.0 - this.peak}, ${this.peak})}\ng2 o gnd value={limit((0.5-v(c,gnd))/0.2, 0, 1)*limit(v(o,gnd)/${this.ohm}, ${0.0 - this.peak}, ${this.peak})}\nrl o gnd 100meg\n.ends\n"
+}
+
+class OptocouplerSheet : Sheet {
+  var forward: At
+  // The collector current for each ampere through the LED, and the time to switch on.
+  var ratio: f64
+  var time: f64
+  var across: f64 = 0.000000000001
+  var layer: f64 = 0.00000000005
+  constructor(forward: At, ratio: f64, time: f64) {
+    super()
+    this.forward = forward
+    this.ratio = ratio
+    this.time = time
+  }
+  override fn pins(): List<string> => listed("a k c e")
+  override fn text(name: string): string => ".subckt ${name} a k c e\nd1 a x led\n.model led d(is=${this.forward.at / Math.exp((this.forward.value - this.forward.at * 2.0) / (1.8 * THERMAL))} n=1.8 rs=2 cjo=${this.layer})\nvs x k 0\nh1 y 0 vs 1\nr1 y z 1k\nc1 z 0 ${this.time / 2.2 / 1000.0}\ng1 c e value={${this.ratio}*v(z)*tanh(v(c,e)/0.1)}\nrl c e 2g\nci k e ${this.across}\n.ends\n"
+}
+
+// ---- Parts without a datasheet's subtleties ----
+
+// The 555: a divider, two comparators and a latch, an output with the bipolar type's drop, and the pin that discharges.
+class Timer : Sheet {
+  var drop: f64 = 1.2
+  override fn pins(): List<string> => listed("gnd trig out reset cv thr dis vcc")
+  override fn text(name: string): string => ".subckt ${name} gnd trig out reset cv thr dis vcc\niq vcc gnd 3m\nr1 vcc cv 5k\nr2 cv m 5k\nr3 m gnd 5k\nr4 vcc reset 100k\ne1 w 0 value={if(v(reset,gnd)<0.7, 0, if(v(trig,m)<0, 1, if(v(thr,cv)>0, 0, if(v(q)>0.5, 1, 0))))}\nr5 w q 1k\nc1 q 0 100p\nvd vcc h ${this.drop}\ns1 h out q 0 up\ns2 out gnd q 0 down\ns3 dis gnd q 0 down\n.model up vswitch(ron=5 roff=1e8 von=0.6 voff=0.4)\n.model down vswitch(ron=10 roff=1e8 von=0.4 voff=0.6)\n.ends\n"
+}
+
+// A relay with one change-over contact. It picks up at 70 % of its voltage and lets go at 15 %.
+class Relay : Sheet {
+  var volt: f64
+  var ohm: f64
+  var henry: f64 = 0.1
+  var time: f64 = 0.005
+  constructor(volt: f64, ohm: f64) {
+    super()
+    this.volt = volt
+    this.ohm = ohm
+  }
+  override fn pins(): List<string> => listed("a b com no nc")
+  override fn text(name: string): string {
+    let full = this.volt / this.ohm
+    return ".subckt ${name} a b com no nc\nr1 a x ${this.ohm}\nl1 x y ${this.henry}\nvs y b 0\ne1 w 0 value={if(abs(i(vs))>${0.7 * full}, 1, if(abs(i(vs))<${0.15 * full}, 0, if(v(q)>0.5, 1, 0)))}\nr2 w q 1k\nc1 q 0 ${this.time / 1000.0 / 1.6}\ns1 com no q 0 sno\ns2 com nc q 0 snc\n.model sno vswitch(ron=0.05 roff=1e9 von=0.85 voff=0.75)\n.model snc vswitch(ron=0.05 roff=1e9 von=0.15 voff=0.25)\n.ends\n"
+  }
+}
+
+class Transformer : Sheet {
+  // Turns of the first coil for each one of the second, the first coil's inductance, and both resistances.
+  var ratio: f64
+  var henry: f64 = 1.0
+  var coupling: f64 = 0.999
+  var firstOhm: f64 = 1.0
+  var secondOhm: f64 = 0.1
+  constructor(ratio: f64) {
+    super()
+    this.ratio = ratio
+  }
+  override fn pins(): List<string> => listed("a b c d")
+  override fn text(name: string): string => ".subckt ${name} a b c d\nr1 a x ${this.firstOhm}\nl1 x b ${this.henry}\nr2 c y ${this.secondOhm}\nl2 y d ${this.henry / (this.ratio * this.ratio)}\nk1 l1 l2 ${this.coupling}\n.ends\n"
+}
+
+class Potentiometer : Sheet {
+  var ohm: f64
+  // Where the slider stands: 0 at `a`, 1 at `b`.
+  var position: f64
+  constructor(ohm: f64, position: f64) {
+    super()
+    this.ohm = ohm
+    this.position = position
+  }
+  override fn pins(): List<string> => listed("a w b")
+  override fn text(name: string): string => ".subckt ${name} a w b\nr1 a w ${Math.max(0.001, this.ohm * this.position)}\nr2 w b ${Math.max(0.001, this.ohm * (1.0 - this.position))}\n.ends\n"
+}

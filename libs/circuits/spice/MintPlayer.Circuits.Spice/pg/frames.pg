@@ -1,0 +1,323 @@
+// The uses of sub-circuits in one another, with the nodes and the values of each, and the circuit they are made in.
+
+import "std.collections"
+import "std.strings"
+import { F64Array } from "@mintplayer/circuit-solver/arrays"
+import { Device, Engine } from "@mintplayer/circuit-solver/engine"
+import { Formula, Probe, Reading } from "@mintplayer/circuit-solver/formulas"
+import { Resistor } from "@mintplayer/circuit-solver/passive"
+import { Function, Names, readFormula } from "./expressions"
+import { bare, Library, Line, linesOf, ModelText, Scope, Setting, settingOf } from "./library"
+import { Problem, SpiceError, Trouble } from "./problems"
+import { spiceNumber } from "./values"
+
+// A model's numbers, worked out where the model stands.
+class Model {
+  var name: string
+  var kind: string
+  var texts: List<ModelText>
+  var frame: Frame
+  constructor(name: string, kind: string, texts: List<ModelText>, frame: Frame) {
+    this.name = name
+    this.kind = kind
+    this.texts = texts
+    this.frame = frame
+  }
+  fn has(name: string): bool {
+    for text in this.texts {
+      if text.values.has(name) { return true }
+    }
+    return false
+  }
+  fn get(name: string, otherwise: f64): f64 {
+    // The last word is the model's own; the one it is like comes after it.
+    for text in this.texts {
+      if text.values.has(name) { return this.frame.value(text.values.get(name)!) }
+    }
+    return otherwise
+  }
+}
+
+// A value that is worked out when it is asked for, because parameters may use later ones.
+class Later {
+  var text: string
+  var frame: Frame
+  var busy: bool = false
+  constructor(text: string, frame: Frame) {
+    this.text = text
+    this.frame = frame
+  }
+}
+
+// What a formula reads whose part may come later in the text.
+class Waiting {
+  var probe: Probe
+  var name: string
+  var line: i32
+  var path: string
+  constructor(probe: Probe, name: string, line: i32, path: string) {
+    this.probe = probe
+    this.name = name
+    this.line = line
+    this.path = path
+  }
+}
+
+// One use of a sub-circuit, or the circuit itself: its nodes and the values of its parameters.
+class Frame : Names {
+  var circuit: Netlist
+  var scope: Scope
+  var path: string
+  // The frame of the text around the sub-circuit's definition, and the one it is used in.
+  var outer: Frame?
+  var user: Frame?
+  var depth: i32
+  var ports: Map<string, i32> = Map<string, i32>()
+  var values: Map<string, f64> = Map<string, f64>()
+  var later: Map<string, Later> = Map<string, Later>()
+  // The readings of the formula being read; without one, a formula must be a plain value.
+  var probes: List<Probe>? = null
+  var keys: Map<string, i32> = Map<string, i32>()
+  var line: i32 = 0
+  constructor(circuit: Netlist, scope: Scope, path: string, outer: Frame?, user: Frame?, depth: i32) {
+    super()
+    this.circuit = circuit
+    this.scope = scope
+    this.path = path
+    this.outer = outer
+    this.user = user
+    this.depth = depth
+    for setting in scope.params { this.later.set(setting.name, Later(setting.value, this)) }
+  }
+
+  fn node(name: string): i32 {
+    if this.ports.has(name) { return this.ports.get(name)! }
+    // A name with a $ in front, as PSpice writes it, is one for the whole circuit.
+    return this.circuit.node(if name == "0" || name.startsWith("$g_") { name } else { this.path + name })
+  }
+  // A node inside a part, such as the one behind a series resistance.
+  fn inner(part: string, what: string): i32 => this.circuit.node(this.path + part + "#" + what)
+
+  override fn parameter(name: string): f64? {
+    if this.values.has(name) { return this.values.get(name) }
+    if this.later.has(name) {
+      let later = this.later.get(name)!
+      if later.busy { throw SpiceError(Trouble.Circular, name) }
+      later.busy = true
+      let value = later.frame.value(later.text)
+      later.busy = false
+      this.values.set(name, value)
+      return value
+    }
+    let outer = this.outer
+    return if outer == null { null } else { outer.parameter(name) }
+  }
+  override fn routine(name: string): Function? {
+    if this.scope.functions.has(name) { return this.scope.functions.get(name) }
+    let outer = this.outer
+    return if outer == null { null } else { outer.routine(name) }
+  }
+  override fn probe(kind: string, names: List<string>): Formula {
+    let probes = this.probes
+    if probes == null { throw SpiceError(Trouble.Unreadable, kind + "()") }
+    var key = ""
+    var probe = Probe(0, 0)
+    if kind == "v" {
+      let p = this.node(names[0])
+      let n = if names.count > 1 { this.node(names[1]) } else { 0 }
+      key = "${p} ${n}"
+      probe = Probe(p, n)
+    } else {
+      key = "i " + names[0]
+    }
+    if this.keys.has(key) { return Reading(this.keys.get(key)!) }
+    if kind != "v" { this.circuit.waiting.add(Waiting(probe, this.path + names[0], this.line, this.path)) }
+    this.keys.set(key, probes.count)
+    probes.add(probe)
+    return Reading(probes.count - 1)
+  }
+
+  // A value: a number, or a formula of parameters.
+  fn value(text: string): f64 {
+    let plain = spiceNumber(text)
+    if plain != null { return plain! }
+    let probes = this.probes
+    this.probes = null
+    let formula = readFormula(bare(text), this)
+    this.probes = probes
+    if !formula.steady() { throw SpiceError(Trouble.Unreadable, text) }
+    return formula.now(F64Array(0), 0.0)
+  }
+  // A formula of voltages and currents; `probes` gets what it reads.
+  fn formula(text: string, probes: List<Probe>): Formula {
+    this.reading(probes)
+    return readFormula(bare(text), this)
+  }
+  fn reading(probes: List<Probe>) {
+    this.probes = probes
+    this.keys = Map<string, i32>()
+  }
+
+  fn hasModel(name: string): bool {
+    if this.scope.models.has(name) { return true }
+    let outer = this.outer
+    return if outer == null { false } else { outer.hasModel(name) }
+  }
+  fn model(name: string): Model {
+    if this.scope.models.has(name) {
+      let texts = List<ModelText>()
+      var text = this.scope.models.get(name)!
+      texts.add(text)
+      var kind = text.kind
+      while text.like != "" {
+        if !this.scope.models.has(text.like) { throw SpiceError(Trouble.MissingModel, text.like) }
+        text = this.scope.models.get(text.like)!
+        texts.add(text)
+        if kind == "" { kind = text.kind }
+        if texts.count > 20 { throw SpiceError(Trouble.Circular, name) }
+      }
+      return Model(name, kind, texts, this)
+    }
+    let outer = this.outer
+    if outer == null { throw SpiceError(Trouble.MissingModel, name) }
+    return outer.model(name)
+  }
+  // The frame whose text holds the sub-circuit.
+  fn holder(name: string): Frame? {
+    if this.scope.subs.has(name) { return this }
+    let outer = this.outer
+    return if outer == null { null } else { outer.holder(name) }
+  }
+
+  // The elements of the sub-circuit. What cannot be made is named, and the others go on.
+  fn expand(lines: List<Line>) {
+    let last = List<Line>()
+    // Coupled coils can stand before the coils they couple.
+    for line in lines {
+      if line.whole.startsWith("k") { last.add(line) } else { this.one(line) }
+    }
+    for line in last { this.one(line) }
+  }
+  fn one(line: Line) {
+    if this.circuit.full { return }
+    this.line = line.number
+    try {
+      this.circuit.element(this, line)
+    } catch (e: SpiceError) {
+      this.probes = null
+      if e.kind == Trouble.TooLarge { this.circuit.full = true }
+      this.circuit.problems.add(Problem(e.kind, e.subject, line.number, this.path + (if line.words.count > 0 { line.words[0] } else { "" })))
+    }
+  }
+  fn use(name: string, sub: string, pins: List<i32>, given: List<Setting>) {
+    let holder = this.holder(sub)
+    if holder == null { throw SpiceError(Trouble.MissingSubcircuit, sub) }
+    let scope = holder.scope.subs.get(sub)!
+    if scope.ports.count != pins.count { throw SpiceError(Trouble.Incomplete, sub) }
+    if this.depth >= 40 { throw SpiceError(Trouble.Circular, sub) }
+    this.circuit.uses = this.circuit.uses + 1
+    if this.circuit.uses > MOST_PARTS { throw SpiceError(Trouble.TooLarge, sub) }
+    let frame = Frame(this.circuit, scope, this.path + name + ".", holder, this, this.depth + 1)
+    for i in 0..pins.count { frame.ports.set(scope.ports[i], pins[i]) }
+    for setting in scope.defaults { frame.later.set(setting.name, Later(setting.value, frame)) }
+    for setting in given { frame.later.set(setting.name, Later(setting.value, this)) }
+    frame.expand(scope.lines)
+  }
+}
+
+const MOST_PARTS: i32 = 20000
+
+abstract class Netlist {
+  var library: Library
+  var engine: Engine = Engine(0)
+  var nodes: Map<string, i32> = Map<string, i32>()
+  // By number; 0 is ground.
+  var names: List<string> = List<string>()
+  var parts: Map<string, Device> = Map<string, Device>()
+  var problems: List<Problem> = List<Problem>()
+  var waiting: List<Waiting> = List<Waiting>()
+  var base: Frame? = null
+  // The sub-circuits used so far, and whether it has become too much: then nothing more is made.
+  var uses: i32 = 0
+  var full: bool = false
+  constructor(library: Library) {
+    this.library = library
+    this.nodes.set("0", 0)
+    this.names.add("0")
+    for problem in library.problems { this.problems.add(problem) }
+  }
+
+  // The frame of the circuit itself.
+  fn top(): Frame {
+    let known = this.base
+    if known != null { return known }
+    let made = Frame(this, this.library.top, "", null, null, 0)
+    this.base = made
+    return made
+  }
+
+  // Makes the part that a line asks for.
+  abstract fn element(frame: Frame, line: Line)
+
+  // The number of a node, made when it is new.
+  fn node(name: string): i32 {
+    let key = name.toLowerAscii()
+    if key == "gnd!" { return 0 }
+    if this.nodes.has(key) { return this.nodes.get(key)! }
+    let at = this.names.count
+    this.nodes.set(key, at)
+    this.names.add(key)
+    return at
+  }
+
+  // Adds a part under a name, by which formulas can read its current.
+  fn add(name: string, device: Device) {
+    if this.engine.devices.count >= MOST_PARTS { throw SpiceError(Trouble.TooLarge, "") }
+    device.name = name
+    this.engine.add(device)
+    this.parts.set(name, device)
+  }
+  // A series resistance between a part's pin and the node behind it. Without one, that is the pin itself.
+  fn behind(frame: Frame, name: string, what: string, pin: i32, ohm: f64): i32 {
+    if !(ohm > 0.0) { return pin }
+    let inside = frame.inner(name, what)
+    this.add(frame.path + name + "#" + what, Resistor(pin, inside, ohm))
+    return inside
+  }
+
+  // The elements that stand outside the sub-circuits of the library itself: the text was a whole netlist, without its title.
+  fn whole() { this.top().expand(this.library.top.lines) }
+  // Elements in SPICE's words, as in a netlist without its title.
+  fn elements(text: string) { this.top().expand(linesOf(text.toLowerAscii())) }
+
+  // A sub-circuit of the library between nodes, in the order of its pins.
+  fn place(name: string, sub: string, pins: List<i32>) {
+    let line = Line(0, name.toLowerAscii())
+    try {
+      this.top().use(name.toLowerAscii(), sub.toLowerAscii(), pins, List<Setting>())
+    } catch (e: SpiceError) {
+      this.problems.add(Problem(e.kind, e.subject, line.number, name))
+    }
+  }
+
+  // The engine, set up. Look at `problems` first: a part that is named there is not in it.
+  fn finish(): Engine {
+    for w in this.waiting {
+      if this.parts.has(w.name) && this.parts.get(w.name)!.branches() > 0 {
+        w.probe.part = this.parts.get(w.name)
+      } else {
+        this.problems.add(Problem(Trouble.MissingCurrent, w.name, w.line, w.path))
+      }
+    }
+    this.waiting.clear()
+    this.engine.nodes = this.names.count - 1
+    this.engine.setup()
+    return this.engine
+  }
+
+  // The voltage of a node now.
+  fn voltage(name: string): f64 {
+    let key = name.toLowerAscii()
+    return if this.nodes.has(key) { this.engine.x[this.nodes.get(key)!] } else { 0.0 }
+  }
+}

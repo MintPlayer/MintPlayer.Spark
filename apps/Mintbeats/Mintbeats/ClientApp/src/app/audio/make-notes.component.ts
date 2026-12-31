@@ -1,6 +1,6 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, input, OnInit, output, signal } from '@angular/core';
-import type { Hearing, Networks } from '@mintplayer/music-transcribe';
-import { beatOf, hear, notesOf, RATE, STRICTNESS } from '@mintplayer/music-transcribe';
+import type { Beat, HeardBeats, HeardNote, Hearing, Networks } from '@mintplayer/music-transcribe';
+import { beatOf, hear, hearBeats, notesOf, RATE, steadyBeat, STRICTNESS } from '@mintplayer/music-transcribe';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
@@ -20,6 +20,9 @@ import { RecordingFiles } from './recording-files';
 
 /** A computer keeps half of its cores for everything else. */
 const workers = (): number => Math.min(4, Math.max(1, navigator.hardwareConcurrency >> 1));
+
+/** How much of the work is finding the notes; the rest is finding the beats. */
+const NOTES_SHARE = 0.8;
 
 /** What a page can be told: the names are those of the texts in `app.audio.notes`. */
 type Problem = 'failed' | 'busy' | 'nothing';
@@ -61,6 +64,8 @@ export class MakeNotesComponent implements OnInit {
   /** The second at which a bar begins. */
   protected readonly first = signal(0);
   protected readonly together = signal(true);
+  /** How many beats the bars have, when that is sure. */
+  private inBar: number | undefined;
   private readonly notes = computed(() => {
     const hearing = this.hearing();
     return hearing === null ? [] : notesOf(hearing, STRICTNESS[this.strictness()]);
@@ -82,15 +87,22 @@ export class MakeNotesComponent implements OnInit {
     try {
       const [networks, channels] = await Promise.all([this.networks(signal), this.recordings.load(this.sound().file, RATE)]);
       const mono = channels.length === 1 ? channels[0] : channels[0].map((_, i) => channels.reduce((sum, c) => sum + c[i], 0) / channels.length);
+      const done = { notes: 0, beats: 0 };
+      const count = (what: keyof typeof done, part: number): void => {
+        done[what] = part;
+        this.percent.set(Math.floor((NOTES_SHARE * done.notes + (1 - NOTES_SHARE) * done.beats) * 100));
+      };
+      const beats = this.beats(mono, signal, (part) => count('beats', part));
       const hearing = await hear(mono, {
         networks,
         workers: workers(),
         signal,
         createWorker: () => new Worker(new URL('./pitch.worker', import.meta.url), { type: 'module' }),
-        progress: (part) => this.percent.set(Math.floor(part * 100)),
+        progress: (part) => count('notes', part),
       });
       const notes = notesOf(hearing, STRICTNESS[this.strictness()]);
-      const beat = beatOf(notes) ?? { bpm: this.store.song().tempos[0].bpm, first: notes[0]?.from ?? 0 };
+      const beat = this.beatIn(notes, await beats);
+      this.inBar = beat.inBar;
       this.bpm.set(beat.bpm);
       this.first.set(Math.round(beat.first * 100) / 100);
       if (notes.length === 0) this.problem.set('nothing');
@@ -104,14 +116,34 @@ export class MakeNotesComponent implements OnInit {
     }
   }
 
+  private async load(name: string, signal: AbortSignal): Promise<ArrayBuffer> {
+    const response = await fetch(`/models/${name}`, { signal });
+    if (!response.ok) throw new Error(`The network could not be fetched (${response.status}).`);
+    return response.arrayBuffer();
+  }
+
   private async networks(signal: AbortSignal): Promise<Networks> {
-    const load = async (name: string): Promise<ArrayBuffer> => {
-      const response = await fetch(`/models/${name}`, { signal });
-      if (!response.ok) throw new Error(`The network could not be fetched (${response.status}).`);
-      return response.arrayBuffer();
-    };
-    const [filters, networks] = await Promise.all([load('filters.bin'), load('note-networks.bin')]);
-    return { filters: new Float32Array(filters), networks: new Uint8Array(networks), runtime: new URL('/models/ort-wasm-simd-threaded.wasm', document.baseURI).href };
+    const [filters, networks] = await Promise.all([this.load('filters.bin', signal), this.load('note-networks.bin', signal)]);
+    return { filters: new Float32Array(filters), networks: new Uint8Array(networks), runtime: this.runtime() };
+  }
+
+  private readonly runtime = (): string => new URL('/models/ort-wasm-simd-threaded.wasm', document.baseURI).href;
+
+  /** Where the beats are; null when that fails, because the notes can say it too. */
+  private async beats(sound: Float32Array, signal: AbortSignal, progress: (part: number) => void): Promise<HeardBeats | null> {
+    try {
+      const network = new Uint8Array(await this.load('beat-network.bin', signal));
+      const createWorker = (): Worker => new Worker(new URL('./beat.worker', import.meta.url), { type: 'module' });
+      return await hearBeats({ network, sound, runtime: this.runtime() }, { createWorker, signal, progress });
+    } catch (error) {
+      if (!signal.aborted) console.error('The beats of a recording can\'t be heard:', error);
+      return null;
+    }
+  }
+
+  private beatIn(notes: readonly HeardNote[], beats: HeardBeats | null): Beat {
+    const start = notes[0]?.from ?? 0;
+    return (beats === null ? null : steadyBeat(beats, start)) ?? beatOf(notes) ?? { bpm: this.store.song().tempos[0].bpm, first: start };
   }
 
   protected setStrictness(event: Event): void {
@@ -132,7 +164,7 @@ export class MakeNotesComponent implements OnInit {
     this.working.set(true);
     this.problem.set(null);
     this.refusal.set(null);
-    const choice = { notes: this.notes(), beat: { bpm: this.bpm(), first: this.first() }, bar: this.editor.bar(), together: this.together() };
+    const choice = { notes: this.notes(), beat: { bpm: this.bpm(), first: this.first(), inBar: this.inBar }, bar: this.editor.bar(), together: this.together() };
     const name = fill(this.language.t('app.audio.notes.track'), { name: this.sound().name });
     let refused: string | null = null;
     let track: string | undefined;

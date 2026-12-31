@@ -178,6 +178,7 @@ MintPlayer.Spark/
 │   │   └── MintPlayer.Spark.Testing.PostgreSql/  # PostgreSQL test databases
 │   ├── socket_extensions/
 │   │   └── MintPlayer.Dotnet.SocketExtensions/   # WebSocket read/write helpers
+│   ├── circuits/                                 # Simulates electronic circuits: solver, SPICE reader, part models (NuGet and npm)
 │   └── node_packages/                            # Angular libraries (@mintplayer/ng-spark, auth entries under ng-spark/auth)
 ├── tests/                                        # Test projects (unit, source-generator, client, E2E)
 ├── apps/                                         # Applications: the demos, and CodeCoverage, Mintbeats and others
@@ -278,6 +279,7 @@ MintPlayer.Spark/
 - **[Spark Library API](libs/spark/MintPlayer.Spark/README.md)** - Detailed API reference and usage guide
 - **[Messaging API](libs/messaging/MintPlayer.Spark.Messaging/README.md)** - Message bus API reference
 - **[Cron Jobs](libs/cron/MintPlayer.Spark.Cron/README.md)** - Cron-scheduled background jobs: `ISparkCronJob`, schedule overrides, multi-node locking through the store's atomic values
+- **Circuit simulation** - Three packages without a dependency on Spark, for .NET and as `@mintplayer/circuit-*` on npm: the [solver](libs/circuits/solver/MintPlayer.Circuits/README.md), the [SPICE reader](libs/circuits/spice/MintPlayer.Circuits.Spice/README.md) and the [models of parts](libs/circuits/models/MintPlayer.Circuits.Models/README.md)
 - **[Product Requirements Document](docs/prd/PRD.md)** - Full specification and architecture
 - **[Compiler diagnostics](docs/diagnostics.md)** - Every `SPARK*` diagnostic, what raises it, and its code fix
 - **[Release notes 11.0.0-preview.91](docs/release-notes-preview-91.md)** - The #460 release: breaking changes, new packages, the operator checklist
@@ -504,6 +506,42 @@ A pull request must pass these before merging.
 [`code-coverage-image-check.yml`](.github/workflows/code-coverage-image-check.yml): builds the production CodeCoverage Docker image (no push) when a change could affect it, so a broken Dockerfile fails the PR instead of the production deploy.
 
 [`demo-images-check.yml`](.github/workflows/demo-images-check.yml): builds the DemoApp Docker image (no push) when a change touches DemoApp or its library closure, so the demo Dockerfile cannot silently rot. Its path filter mirrors the Dockerfile's csproj COPY list; update both together.
+
+### Publishing a new package
+
+Packages release by themselves after a merge, from `dotnet-build-master.yml`, without a stored key: npm and nuget.org trust that workflow
+(*trusted publishing*). Both refuse a package name they don't know yet, so a maintainer sets up a **new** package by hand, **before its pull
+request is merged**. Leave the version in the repository at `0.0.0-PLACEHOLDER`; the release job replaces it.
+
+**npm** (each package):
+
+1. Build the package, copy its `dist` folder to a place outside the repository, and set `"version": "0.0.1"` in the copy's `package.json`.
+2. Publish the copy. npm offers a trusted publisher only for a package that exists.
+   ```bash
+   npm login --registry https://registry.npmjs.org
+   npm publish <the copied folder> --access public --registry https://registry.npmjs.org
+   ```
+   npm first shows a version `0.0.0-stage`. That is its own stub while it processes the upload; `0.0.1` follows within minutes.
+3. Open `https://www.npmjs.com/package/<name>/access`, choose **GitHub Actions** under *Trusted Publisher*, and fill in:
+
+   | Field | Value |
+   |---|---|
+   | Organization or user | `MintPlayer` |
+   | Repository | `MintPlayer.Spark` |
+   | Workflow filename | `dotnet-build-master.yml` |
+   | Environment name | *(empty)* |
+   | Allow npm publish | checked |
+   | Allow npm dist-tag | not checked |
+
+4. Choose **Set up connection** and confirm with your security key. Do one package at a time: with two confirmations open at once, neither was saved.
+5. Reload the page. It must show the repository and *Pending validation*. **The first release from CI has to follow within two days**, or the
+   configuration expires, so do this shortly before the merge.
+
+**nuget.org** (only for a package id that no pattern covers yet): add a pattern to the policy *MintPlayer.Spark publish-release* at
+<https://www.nuget.org/account/trustedpublishing>. **Its Edit form does not show the present patterns:** enter all of them again
+with the new one, and compare after a reload. The list, and the rest of the policy, are in [NuGet trusted publishing](docs/nuget_trusted_publishing.md).
+
+The new package also goes into `dotnet-build-master.yml`: an npm package in the build's `--projects` and in the `packages` artifact.
 
 ### Coding Standards
 

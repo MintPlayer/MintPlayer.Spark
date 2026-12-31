@@ -5,7 +5,7 @@ import type { Fraction } from './fraction';
 import { add, compare, earliest, equals, fraction, latest, nearest, subtract, toNumber, ZERO } from './fraction';
 import type { Op } from './ops';
 import type { Pitch } from './pitch';
-import { fromMidi, toMidi, transpose } from './pitch';
+import { fromMidi, lastingAs, toMidi, transpose, withPart } from './pitch';
 import { fretOf, withTab } from './tab';
 import type { Clip, NoteEvent, Song, Track } from './song';
 import { barAt, keyAt } from './song';
@@ -49,7 +49,8 @@ export function rollNotes(song: Song, track: Track): readonly RollNote[] {
       const length = event.played?.length ?? toNumber(subtract(earliest(add(written, event.length), end), written));
       const at = Math.max(0, toNumber(written) + (event.played?.offset ?? 0));
       return event.pitches.map((pitch) => ({
-        clip: clip.id, event: event.id, midi: toMidi(pitch), placement: placement.id, at, length, written, velocity: event.velocity, isPlayed: event.played !== undefined,
+        clip: clip.id, event: event.id, midi: toMidi(pitch), placement: placement.id, at, length: length * (pitch.part ?? 1), written, velocity: event.velocity,
+        isPlayed: event.played !== undefined || pitch.part !== undefined,
       }));
     }),
   );
@@ -214,7 +215,7 @@ export function moveRollNotes(song: Song, track: string, refs: readonly PitchRef
         return up === 0 ? pitches : pitches.map((p) => {
           const higher = transpose(p, up, fifths);
           const stays = tab !== null && p.string !== undefined && fretOf(tab, p.string, toMidi(higher)) !== null;
-          return withTab(higher, { string: stays ? p.string : null, technique: p.technique ?? null });
+          return withTab(lastingAs(higher, p), { string: stays ? p.string : null, technique: p.technique ?? null });
         });
       };
       const { length } = edits.clip(track, clip);
@@ -260,10 +261,14 @@ export function resizeRollNotes(song: Song, track: string, refs: readonly PitchR
       if (taken.length === 0) continue;
       const rejoin = takeOut(edits, track, clip, taken);
       for (const each of taken) {
-        const { pitches, isWhole } = each;
+        const { isWhole } = each;
         const event = sungOnce(each);
+        // The one that lasts longest of what is taken makes the length of the new note.
+        const most = Math.max(...each.pitches.map((p) => p.part ?? 1));
+        const pitches = each.pitches.map((p) => withPart(p, (p.part ?? 1) / most));
         // A note that is played longer than it is written has the length that is heard.
-        const sounds = event.played === undefined ? event.length : nearest(event.played.length, fraction(1, 64));
+        const heard = (event.played?.length ?? toNumber(event.length)) * most;
+        const sounds = event.played === undefined && most === 1 ? event.length : latest(fraction(1, 64), nearest(heard, fraction(1, 64)));
         const wanted = plain(add(sounds, by));
         const length = compare(wanted, least) < 0 ? least : wanted;
         const offset = event.played?.offset ?? 0;
@@ -300,12 +305,12 @@ export const playRollNotes = (song: Song, track: string, refs: readonly PitchRef
     return { ...event, played: { offset: Math.max(early, now.offset + offset), length: Math.max(1 / 256, now.length + longer) } };
   });
 
-/** Plays notes as they are written. */
+/** Plays notes as they are written, a chord with all its keys. */
 export const playAsWritten = (song: Song, track: string, refs: readonly PitchRef[]): readonly Op[] =>
   changeRollNotes(song, track, refs, (event) => {
-    if (event.played === undefined) return event;
+    if (event.played === undefined && event.pitches.every((p) => p.part === undefined)) return event;
     const { played: _played, ...written } = event;
-    return written;
+    return { ...written, pitches: event.pitches.map((p) => withPart(p, 1)) };
   });
 
 /** How hard notes are struck, 1 to 127. A chord is struck as one. */

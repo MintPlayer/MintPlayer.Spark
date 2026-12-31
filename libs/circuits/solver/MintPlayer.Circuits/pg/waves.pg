@@ -1,0 +1,119 @@
+// The course in time of a source: steady, a sine, a pulse, or straight lines between points.
+
+import "std.collections"
+import { Math } from "std.math"
+import { NEVER } from "./engine"
+
+const TURN: f64 = 6.283185307179586
+
+enum Shape {
+  Steady = 0,
+  Sine = 1,
+  Pulse = 2,
+  Lines = 3
+}
+
+class Wave {
+  // The value at rest: the steady value, a sine's middle, a pulse's low level.
+  var base: f64
+  var shape: Shape = Shape.Steady
+  var level: f64 = 0.0
+  var delay: f64 = 0.0
+  var rise: f64 = 0.0
+  var width: f64 = 0.0
+  var fall: f64 = 0.0
+  // 0 = once.
+  var period: f64 = 0.0
+  var frequency: f64 = 0.0
+  // How fast a sine dies out, per second, and where it starts, in degrees.
+  var damping: f64 = 0.0
+  var phase: f64 = 0.0
+  var times: List<f64> = List<f64>()
+  var values: List<f64> = List<f64>()
+  // What it adds in an AC sweep: an amplitude and a phase in degrees.
+  var swing: f64 = 0.0
+  var swingPhase: f64 = 0.0
+  constructor(base: f64) { this.base = base }
+
+  fn steady(value: f64) {
+    this.base = value
+    this.shape = Shape.Steady
+  }
+  fn sine(amplitude: f64, frequency: f64, delay: f64, damping: f64, phase: f64) {
+    this.shape = Shape.Sine
+    this.level = amplitude
+    this.frequency = frequency
+    this.delay = delay
+    this.damping = damping
+    this.phase = phase
+  }
+  // An edge without a duration gets a very short one, because a jump in no time has no answer in between.
+  fn pulse(level: f64, delay: f64, rise: f64, fall: f64, width: f64, period: f64) {
+    let least = if width > 0.0 { Math.min(0.000000001, width * 0.01) } else { 0.000000001 }
+    this.shape = Shape.Pulse
+    this.level = level
+    this.delay = delay
+    this.rise = if rise > 0.0 { rise } else { least }
+    this.fall = if fall > 0.0 { fall } else { least }
+    this.width = width
+    this.period = period
+  }
+  // Points of time and value, in the order of time.
+  fn lines(times: List<f64>, values: List<f64>) {
+    this.shape = Shape.Lines
+    this.times = times
+    this.values = values
+    if values.count > 0 { this.base = values[0] }
+  }
+
+  // The start of the cycle that `t` is in.
+  fn cycle(t: f64): f64 => if this.period > 0.0 && t > this.delay { this.delay + this.period * Math.floor((t - this.delay) / this.period) } else { this.delay }
+
+  fn at(t: f64): f64 {
+    if this.shape == Shape.Sine {
+      let start = this.phase / 360.0
+      if t < this.delay { return this.base + this.level * Math.sin(TURN * start) }
+      let since = t - this.delay
+      let size = if this.damping != 0.0 { this.level * Math.exp(0.0 - this.damping * since) } else { this.level }
+      return this.base + size * Math.sin(TURN * (this.frequency * since + start))
+    }
+    if this.shape == Shape.Pulse {
+      if t <= this.delay { return this.base }
+      let p = t - this.cycle(t)
+      if p < this.rise { return this.base + (this.level - this.base) * p / this.rise }
+      if p < this.rise + this.width { return this.level }
+      let down = p - this.rise - this.width
+      if down < this.fall { return this.level + (this.base - this.level) * down / this.fall }
+      return this.base
+    }
+    if this.shape == Shape.Lines && this.times.count > 0 {
+      if t <= this.times[0] { return this.values[0] }
+      for i in 1..this.times.count {
+        if t < this.times[i] {
+          return this.values[i - 1] + (this.values[i] - this.values[i - 1]) * (t - this.times[i - 1]) / (this.times[i] - this.times[i - 1])
+        }
+      }
+      return this.values[this.times.count - 1]
+    }
+    return this.base
+  }
+
+  // The next bend after a moment. A step that ended on a bend may have missed it by a rounding error.
+  fn corner(after: f64): f64 {
+    let past = after + 0.000000000001 * Math.abs(after) + 0.00000000000000000001
+    if this.shape == Shape.Sine { return if this.delay > past { this.delay } else { NEVER } }
+    if this.shape == Shape.Lines {
+      for time in this.times {
+        if time > past { return time }
+      }
+      return NEVER
+    }
+    if this.shape != Shape.Pulse { return NEVER }
+    if this.delay > past { return this.delay }
+    let start = this.cycle(past)
+    if start + this.rise > past { return start + this.rise }
+    if start + this.rise + this.width > past { return start + this.rise + this.width }
+    if start + this.rise + this.width + this.fall > past { return start + this.rise + this.width + this.fall }
+    return if this.period > 0.0 { start + this.period } else { NEVER }
+  }
+}
