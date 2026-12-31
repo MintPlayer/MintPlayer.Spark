@@ -81,7 +81,7 @@ import type { AnnotationAnswer, AnnotationFacts, AnnotationRequest, InsertValue,
 import type { Opened } from '../view.worker';
 import type { ViewRequest } from '../view.protocol';
 import { pcbCheck, pcbDangling } from './pcb-check';
-import { exportComponent, pcbComponents } from './pcb-library';
+import { exportComponent, exportSimulation, pcbComponents } from './pcb-library';
 import { pcbBoardState, pcbTrayChoice } from './pcb-board';
 import { boardStack } from './pcb-board-setup';
 import { linkFacts } from './document-links';
@@ -189,7 +189,7 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
     }
     if (query.kind === 'pcbComponents') return { kind: 'pcbComponents', ...pcbComponents(host) };
     if (query.kind === 'pcbDangling') return { kind: 'pcbDangling', owner: query.owner, ...(await pcbDangling(host, query.owner)) };
-    if (query.kind === 'pcbExport') return { kind: 'pcbExport', parts: await exportComponent(host, query.libraryId) };
+    if (query.kind === 'pcbExport') return { kind: 'pcbExport', parts: await exportComponent(host, query.libraryId), simulation: exportSimulation(host, query.libraryId) };
     if (query.kind === 'pcbBoard') return { kind: 'pcbBoard', state: await pcbBoardState(host, boardOf(host.view.builder.entities([]).document)) };
     if (query.kind === 'pcbTray') return { kind: 'pcbTray', choice: await pcbTrayChoice(host, boardOf(host.view.builder.entities([]).document), query.part, query.placed) };
     if (query.kind === 'pcbArrange') {

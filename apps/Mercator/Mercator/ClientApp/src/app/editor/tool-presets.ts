@@ -101,6 +101,7 @@ const PLACE = group('draw/pcbSchematic', 'app.toolGroupPcbPlace', [
   'pcbMove',
   'pcbFlip',
   flyout('sendToBoard', 'pcbSend', 'pcbFootprint'),
+  'pcbSimulation',
 ]);
 const BOARD = group('draw/pcbBoard', 'app.toolGroupPcbBoard', [
   'pcbOutline',

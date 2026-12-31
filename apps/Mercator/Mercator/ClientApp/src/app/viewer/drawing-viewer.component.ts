@@ -161,6 +161,7 @@ import {
   PCB_PANEL_DIALOG,
   PCB_TAKE_LAYOUT_DIALOG,
   PCB_FOOTPRINT_DIALOG,
+  PCB_SIMULATION_DIALOG,
   boardFormCommand,
   sendToBoardCommand,
   type BoardFormRequest,
@@ -344,7 +345,7 @@ import type { RepairFacts } from './pcb/pcb-checks-state';
 import { PcbMakerPage } from './pcb/pcb-maker-page';
 import { PcbMakerQuestionComponent } from './pcb/pcb-maker-question.component';
 import { PcbMakersService } from './pcb/pcb-makers.service';
-import type { Board3DFacts, PcbAdvancedAnswer, PcbBoardChecked, PcbBoardState, PcbBoardView, PcbImageFacts, PcbDesignParts, PcbMarker, PcbNetAbout, PcbPickFacts, PcbRulesFacts } from './annotate/annotation.protocol';
+import type { Board3DFacts, PcbAdvancedAnswer, PcbBoardChecked, PcbBoardState, PcbBoardView, PcbImageFacts, PcbDesignParts, PcbMarker, PcbNetAbout, PcbPartModel, PcbPickFacts, PcbRulesFacts } from './annotate/annotation.protocol';
 import { PcbPinDialogComponent } from './pcb/pcb-pin-dialog.component';
 import { PcbBoardSetupDialogComponent } from './pcb/pcb-board-setup-dialog.component';
 import { CurrentLayer } from './pcb/current-layer';
@@ -359,6 +360,7 @@ import { PcbVariantsDialogComponent } from './pcb/pcb-variants-dialog.component'
 import { PcbBoardFormDialogComponent } from './pcb/pcb-board-form-dialog.component';
 import { designMenu, PcbBoardsPage, type PartOnSheet } from './pcb/pcb-boards-page';
 import { PcbFootprintDialogComponent } from './pcb/pcb-footprint-dialog.component';
+import { PcbSimulationDialogComponent } from './pcb/pcb-simulation-dialog.component';
 import { PcbSendDialogComponent } from './pcb/pcb-send-dialog.component';
 import { PcbPanelDialogComponent } from './pcb/pcb-panel-dialog.component';
 import { PcbSplitDialogComponent } from './pcb/pcb-split-dialog.component';
@@ -851,6 +853,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     PcbVariantsDialogComponent,
     PcbBoardFormDialogComponent,
     PcbFootprintDialogComponent,
+    PcbSimulationDialogComponent,
     PcbSendDialogComponent,
     PcbPanelDialogComponent,
     PcbSplitDialogComponent,
@@ -1219,6 +1222,8 @@ export class DrawingViewerComponent implements PartsHost {
   protected readonly propertyBorderless = signal(0);
   /** The corners of the one selected polyline (leftovers PRD D30); null for any other selection. */
   protected readonly propertyCorners = signal<readonly PropertyCorner[] | null>(null);
+  /** Simulation PRD D35: the model of the selected parts of a design. */
+  protected readonly propertyModel = signal<PcbPartModel | null>(null);
   /** What the surveyor noted on the one selected point (docs/mercator_field_notes_PRD.md D51); null for any other selection. */
   protected readonly propertyField = signal<PointFieldOf | null>(null);
   private fieldSeq = 0;
@@ -1411,6 +1416,7 @@ export class DrawingViewerComponent implements PartsHost {
   protected readonly pcbPanelDialog = PCB_PANEL_DIALOG;
   protected readonly pcbTakeLayoutDialog = PCB_TAKE_LAYOUT_DIALOG;
   protected readonly pcbFootprintDialog = PCB_FOOTPRINT_DIALOG;
+  protected readonly pcbSimulationDialog = PCB_SIMULATION_DIALOG;
   protected readonly pcbLengthsDialog = PCB_LENGTHS_DIALOG;
   /** §5.6 B3, B4, B6: the fills, the ratsnest and the cross-probe, drawn over the panes. */
   protected readonly pcbOverlay = new PcbBoardOverlay(() => this.pcbBoards.marks());
@@ -7866,6 +7872,7 @@ export class DrawingViewerComponent implements PartsHost {
           this.propertyBorder.set(message.border);
           this.propertyBorderless.set(message.borderless);
           this.propertyCorners.set(message.corners);
+          this.propertyModel.set(message.simulation);
           void this.showField(message.pointSource);
           this.propertyPointMode.set(message.pointMode);
           this.propertyLayers.set(message.layers);

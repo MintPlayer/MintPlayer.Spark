@@ -1,6 +1,7 @@
 import { SmallSignal } from '@mintplayer/circuit-solver/sweeps';
 import { Circuit } from '@mintplayer/circuit-spice/circuit';
 import { Library } from '@mintplayer/circuit-spice/library';
+import { problemsOf } from '@mintplayer/circuit-spice/offers';
 import { Trouble } from '@mintplayer/circuit-spice/problems';
 import { partValue, spiceNumber } from '@mintplayer/circuit-spice/values';
 import { at, circuitOf, crossing, fixture, run } from '../../testing/course';
@@ -23,6 +24,7 @@ interface Texts {
   readonly numbers: [string, number | null][];
   readonly formulas: [string, number, string][];
   readonly refused: [string, string, string, keyof typeof Trouble, string][];
+  readonly offers: [string, string[]][];
 }
 const texts = fixture<Texts>('texts.json');
 /** Within a tolerance, with both numbers in the message. */
@@ -73,6 +75,14 @@ it.each(texts.formulas)('works out %s', (formula, value, around) => {
   const { circuit, engine } = circuitOf(`${around}\nv1 b 0 2\nr1 b 0 1k\ne1 a 0 value={${formula}}\nr2 a 0 1k`);
   engine.operatingPoint();
   near(circuit.voltage('a'), value, 1e-6, formula);
+});
+
+it.each(texts.offers)('offers what a text has for a part, and tries it: %j', (text, wanted) => {
+  const library = Library.read(text);
+  const trouble = (kind: Trouble): string => Object.entries(Trouble).find(([, value]) => value === kind)![0];
+  expect(
+    library.offers.map((offer) => `${offer.name} ${offer.kind} ${offer.nodes.join(' ')}: ${problemsOf(library, offer).map((p) => `${trouble(p.kind)} ${p.subject}`).join(', ')}`),
+  ).toEqual(wanted);
 });
 
 it.each(texts.refused)('names %s', (_what, library, netlist, trouble, subject) => {

@@ -80,6 +80,8 @@ public class HiddenAttributesStayProtectedTests
         // (followups #903, D28); PcbComponentActions refuses anything but a version hash, and one on a part that is no copy.
         // A drawing's UpstreamVersion is isReadOnly: only Mercator's own create and /meta endpoints write it.
         ("Mercator", "PcbComponent", "UpstreamVersion"),
+        // A part's simulation model, written by the window for it (docs/mercator_simulation_PRD.md D20); PcbSimulationText refuses anything else.
+        ("Mercator", "PcbComponent", "Simulation"),
     ];
 
     [Theory]

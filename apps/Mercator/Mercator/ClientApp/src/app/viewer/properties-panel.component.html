@@ -173,6 +173,15 @@
       {{ 'app.pointSymbol' | t }}
     </button>
   }
+  @if (form.target === 'all' && model(); as part) {
+    <section data-properties-model>
+      <h2 class="field-title">{{ 'app.simModel' | t }}</h2>
+      <app-pcb-model-facts [facts]="part" />
+      <button type="button" [color]="colors.secondary" [disabled]="!editable()" [title]="'app.cmdPcbSimulationTitle' | t" (click)="chooseModel.emit()" data-properties-model-choose>
+        {{ 'app.cmdPcbSimulation' | t }}
+      </button>
+    </section>
+  }
   @if (form.borderless > 0) {
     <!-- A plane's border is its associative boundary entities (#753 D10): one without them has none to set. -->
     <p class="note" data-properties-no-border>{{ 'app.styleNoBorder' | t }} ({{ form.borderless }})</p>

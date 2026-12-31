@@ -4,7 +4,7 @@ import type { SparkService } from '@mintplayer/ng-spark/services';
 import type { DrawingImportService } from '../../import/drawing-import.service';
 import { recordsOfDrawing } from '../../import/drawing-records';
 import type { ComponentSource, Modification } from '@mintplayer/mercator-snap';
-import { gatesOf, packagesOf, type ComponentGate, type ComponentPackage } from '../../pcb/pcb-component-rows';
+import { gatesOf, packagesOf, simulationAttribute, type ComponentGate, type ComponentPackage } from '../../pcb/pcb-component-rows';
 import { partKey } from '../../pcb/pcb-parts';
 import { isNewer, libraryVersion, partTimes, placeChoice } from '../../pcb/place-component';
 import type { AnnotationHost } from '../annotate/annotation-host';
@@ -158,7 +158,7 @@ export class PcbLibrarySync {
   private async save(libraryId: string): Promise<void> {
     const item = await this.library(libraryId);
     if (item === null) return;
-    const { parts } = await this.host.annotation.ask({ kind: 'pcbExport', libraryId });
+    const { parts, simulation } = await this.host.annotation.ask({ kind: 'pcbExport', libraryId });
     const gates = gatesOf(item);
     const footprints = packagesOf(item).filter((pack) => pack.footprint !== null);
     for (const part of parts) {
@@ -168,7 +168,11 @@ export class PcbLibrarySync {
       const { version } = await recordsOfDrawing(key);
       await this.host.imports.import(key, Number(version), new Blob([part.dxf as BlobPart]));
     }
-    const modified = libraryVersion(item, await partTimes());
+    // The simulation model it was given here goes along (simulation PRD D20). The version is then that of the item as it is now.
+    const attribute = simulation === null ? null : simulationAttribute(item, simulation);
+    if (attribute !== null) await this.host.spark.update('pcbcomponent', item.id, { id: item.id, etag: item.etag, name: item.name, objectTypeId: item.objectTypeId, attributes: [attribute] });
+    const saved = attribute === null ? item : ((await this.library(libraryId)) ?? item);
+    const modified = libraryVersion(saved, await partTimes());
     this.host.modify('pcbSaved', [], { kind: 'pcb', op: { op: 'saved', libraryId, modified } });
     this.host.say('pcbLibrarySaved', item.name || libraryId);
   }

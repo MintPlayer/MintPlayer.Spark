@@ -137,7 +137,7 @@ function blockShapes(block: BlockRecord, base: XYZ, roleOf: (entity: Entity) => 
 }
 
 /** A symbol block as a pack symbol: its pins and its graphics (every graphic of a symbol is the schematic's). */
-function packSymbol(block: BlockRecord, name: string): PackSymbol {
+export function packSymbol(block: BlockRecord, name: string): PackSymbol {
   const base = block.begin?.basePoint ?? new XYZ(0, 0, 0);
   const symbol = assign(new PackSymbol(), { name });
   symbol.shapes = blockShapes(block, base, () => PackLayerRole.Schematic);

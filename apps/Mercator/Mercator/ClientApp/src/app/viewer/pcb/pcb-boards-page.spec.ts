@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { PcbRules } from '@mintplayer/mercator-cad';
 import type { Panel } from '@mintplayer/mercator-pcb';
 import type { LayoutTab } from '@mintplayer/mercator-render';
-import { makerOf, PCB_BOARD_DIALOG, PCB_FOOTPRINT_DIALOG, PCB_PANEL_DIALOG, PCB_SEND_DIALOG, PCB_SPLIT_DIALOG, PCB_TAKE_LAYOUT_DIALOG, sizesOf } from '@mintplayer/mercator-snap';
+import { makerOf, PCB_BOARD_DIALOG, PCB_FOOTPRINT_DIALOG, PCB_PANEL_DIALOG, PCB_SEND_DIALOG, PCB_SIMULATION_DIALOG, PCB_SPLIT_DIALOG, PCB_TAKE_LAYOUT_DIALOG, sizesOf } from '@mintplayer/mercator-snap';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AnnotationHost } from '../annotate/annotation-host';
 import type { PcbBoardRow, PcbBoardState, PcbPartPlace } from '../annotate/annotation.protocol';
@@ -155,6 +155,21 @@ describe('PcbBoardsPage', () => {
     expect(answers).toEqual([null, null, null]);
   });
 
+  it('opens the form for a simulation model with what the part has, or says why not', async () => {
+    found = { component: 1 };
+    page.opened({ dialog: PCB_SIMULATION_DIALOG, data: { handles: ['A'] } });
+    await settle();
+    expect([page.simulation(), page.modelText.answer()]).toEqual([found, null]);
+    found = { offers: [] };
+    await page.modelText.put({ component: 1, text: '.model a d', entry: '' });
+    expect(page.modelText.answer()).toEqual(found);
+    expect(asked).toEqual([{ q: 'simulation', handles: ['A'] }, { q: 'simulationText', component: 1, text: '.model a d', entry: '' }]);
+    found = null;
+    page.opened({ dialog: PCB_SIMULATION_DIALOG, data: { handles: ['A'] } });
+    await settle();
+    expect([said, answers, page.simulation()]).toEqual([[['pcbSimulationMixed']], [null], null]);
+  });
+
   it('asks for a new proposal only after the last one came, and then for the newest question', async () => {
     const question = (balance: SplitQuestion['balance']): SplitQuestion => ({ boards: [], balance, fixed: [], kept: null });
     found = { boards: ['old'] };
@@ -236,7 +251,7 @@ describe('PcbBoardsPage', () => {
 describe('the menu of a shape', () => {
   it('has the commands for what it is', () => {
     expect(designMenu(null)).toEqual([]);
-    expect(designMenu({ pick: 'part', open: false })).toEqual(['pcbSend', 'pcbFootprint']);
+    expect(designMenu({ pick: 'part', open: false })).toEqual(['pcbSend', 'pcbFootprint', 'pcbSimulation']);
     expect(designMenu({ pick: 'connector', open: false })).toEqual(['pcbConnections']);
     expect(designMenu({ pick: 'wire', open: false })).toEqual(['pcbBoardSymbol']);
     expect([designMenu({ pick: 'symbol', open: true }), designMenu({ pick: 'symbol', open: false })]).toEqual([['pcbCompleteSymbol'], []]);

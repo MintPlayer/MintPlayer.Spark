@@ -4,6 +4,8 @@ import {
   PartialDocument,
   PcbBoardSymbol,
   PcbLabel,
+  PcbLabelKind,
+  type PcbPowerStyle,
   readDxf,
   referenceKey,
   replaceCommand,
@@ -18,7 +20,7 @@ import {
   type PcbDesign,
   type RecordObject,
 } from '@mintplayer/mercator-cad';
-import { importedDesignToDrawing, readEagleDesign } from '@mintplayer/mercator-pcb';
+import { importedDesignToDrawing, netlist, readEagleDesign } from '@mintplayer/mercator-pcb';
 import { layoutTabsOf } from '@mintplayer/mercator-render';
 import { isPcbDesign, type BoardsChange, type ConnectionChange, type NewBoard, type PcbOp } from '@mintplayer/mercator-snap';
 import { vi } from 'vitest';
@@ -295,12 +297,35 @@ export class OpenDesign {
   }
 
   /** The labels with this name on the sheets renamed, as the Properties window does. */
-  async relabel(from: string, to: string): Promise<void> {
+  relabel(from: string, to: string): Promise<void> {
+    return this.changeLabels(from, (label) => (label.name = to));
+  }
+
+  /** The labels with this name on the sheets made power ports with this glyph. */
+  makePorts(name: string, style: PcbPowerStyle): Promise<void> {
+    return this.changeLabels(name, (label) => Object.assign(label, { kind: PcbLabelKind.Power, style }));
+  }
+
+  /** The power ports on the sheets, each with its net's name, its glyph, and whether that net is ground. */
+  async ports(): Promise<{ name: string; style: PcbPowerStyle; ground: boolean }[]> {
+    const { schematic, index } = await designSchematic(this.host, this.document);
+    const { nets } = netlist(schematic);
+    const items = await Promise.all([...this.host.view.sheetOwners].map((owner) => sheetItems(this.host, owner)));
+    return items.flatMap((sheet) =>
+      [...sheet].flatMap(([handle, { entity }]) => {
+        if (!(entity instanceof PcbLabel) || entity.kind !== PcbLabelKind.Power) return [];
+        const net = nets.find(({ labels }) => labels.some((id) => index.handles.get(id) === handle));
+        return [{ name: entity.name, style: entity.style, ground: net?.ground ?? false }];
+      }),
+    );
+  }
+
+  private async changeLabels(name: string, change: (label: PcbLabel) => void): Promise<void> {
     for (const owner of this.host.view.sheetOwners) {
-      const found = [...(await sheetItems(this.host, owner))].filter(([, { entity }]) => entity instanceof PcbLabel && entity.name === from);
+      const found = [...(await sheetItems(this.host, owner))].filter(([, { entity }]) => entity instanceof PcbLabel && entity.name === name);
       if (found.length === 0) continue;
       const copies = await copiesOf(this.host, found.map(([handle, { cell }]) => ({ handle, cell })));
-      for (const { entity } of copies) (entity as PcbLabel).name = to;
+      for (const { entity } of copies) change(entity as PcbLabel);
       await this.run(owner, replaceCommand('Rename', copies));
     }
   }

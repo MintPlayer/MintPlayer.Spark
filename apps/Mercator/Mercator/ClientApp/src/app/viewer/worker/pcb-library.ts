@@ -1,6 +1,6 @@
 import { Entity, Insert, TextEntity, writeDocumentDxf, type CadDocument } from '@mintplayer/mercator-cad';
 import { partTemplate } from '@mintplayer/mercator-pcb';
-import { attributeToPlaceholder, componentOf, isPcbDesign } from '@mintplayer/mercator-snap';
+import { attributeToPlaceholder, componentOf, isPcbDesign, sourceOf, type SimulationSource } from '@mintplayer/mercator-snap';
 import { newDrawingTemplate } from '../../import/new-drawing-template';
 import type { PcbComponentFacts, PcbPartExport } from '../annotate/annotation.protocol';
 import type { StylesHost } from '../styles/styles-host';
@@ -43,6 +43,13 @@ export function componentBlocks(document: CadDocument): Map<string, number[]> {
     }
   }
   return owners;
+}
+
+/** The simulation model that a component's copy was given, for "Save to library"; null for what Mercator proposes itself. */
+export function exportSimulation(host: StylesHost, libraryId: string): SimulationSource | null {
+  const design = documentOf(host).header.pcb;
+  const simulation = design === null ? undefined : componentOf(design, libraryId)?.simulation;
+  return design === null || !simulation?.chosen ? null : sourceOf(design, simulation);
 }
 
 /**

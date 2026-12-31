@@ -54,6 +54,8 @@ export interface PropertiesAnswer {
    * data from the kept job. Null for any other selection, and for a point without the link.
    */
   readonly pointSource: PointSource | null;
+  /** The simulation model of the selected parts of a design (simulation PRD D35); null for any other selection, and for parts whose models differ. */
+  readonly simulation: PcbPartModel | null;
 }
 
 /** One corner of the Properties window's list. */
@@ -64,7 +66,7 @@ export interface PropertyCorner {
   readonly linked: boolean;
 }
 import type { ImportIntoViewRequest, ImportPlacedResponse } from '../import/import-into.protocol';
-import type { StatedContent, StatedDesign, StatedLink } from './annotate/annotation.protocol';
+import type { PcbPartModel, StatedContent, StatedDesign, StatedLink } from './annotate/annotation.protocol';
 import type { PointReading } from './points/drawing-points';
 import type { ImportPointsViewRequest, ImportPointsViewResponse } from './points/import-points.protocol';
 import type { JobSwitchViewRequest, JobSwitchViewResponse } from './points/job-switch.protocol';

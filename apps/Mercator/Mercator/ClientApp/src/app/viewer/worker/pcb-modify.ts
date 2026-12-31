@@ -45,6 +45,7 @@ import {
   nextDesignator,
   partFieldValues,
   pinBoards,
+  proposedSimulation,
   refreshComponent,
   sheetsOf,
   sizesOf,
@@ -63,6 +64,7 @@ import type { ViewRequest } from '../view.protocol';
 import { numberInsert } from './annotation-modify';
 import { arrangeCommand as arrangeEdit, newFootprint, placeOnBoard } from './pcb-arrange';
 import { circuitOf, designPlan, designSchematic, onBoard, padNetsOf, padNumbers, placedParts, planOf } from './pcb-board';
+import { changeSimulation } from './pcb-simulation';
 import { joinOnSheets } from './pcb-sheet-join';
 import { addViaCommand, otherSideCommand, plateHolesCommand, viaSizesCommand } from './pcb-repairs';
 import {
@@ -169,6 +171,8 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     lastParts.set(view, parts);
     const shape = newPart(design, component, gate.name, op.part ?? (op.first ? undefined : parts.get(component.id)));
     parts.set(component.id, shape.part!.id);
+    // The design keeps the model it proposes now, so a later version of the rule changes no old simulation (simulation PRD D35, D37).
+    component.simulation ??= proposedSimulation(component, document.blockRecords);
     if (op.part === undefined) {
       // Command UI PRD D51: numbered at once, as a part placed on the board is; the gates of one part share its number.
       const others = (await placedParts(host)).flatMap(({ entity }) => entity.pcb?.part ?? []);
@@ -189,6 +193,8 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
         footprint: copy.footprint,
         bottom: onSheet === undefined ? false : copy.bottom,
         parameters: copy.parameters.map((parameter) => Object.assign(new PcbParameter(), { name: parameter.name, value: parameter.value })),
+        // One object of the design is as good as another: it is written, never changed.
+        simulation: onSheet === undefined ? null : copy.simulation,
         pinSwaps: copy.pinSwaps.map((swap) => Object.assign(new PcbPinSwap(), { a: swap.a, b: swap.b })),
       });
       if (settled !== undefined) settled.entity.pcb!.part!.boardFirst = false;
@@ -295,7 +301,7 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
         command = joined(command, made);
       }
       updated.set(component.id, { oldFootprints: component.footprints.map((choice) => choice.block) });
-      refreshComponent(component, source, chosen);
+      refreshComponent(design, component, source, chosen);
     }
     if (updated.size === 0) return nothing('pcbComponentMissing');
     const document = documentOf(view);
@@ -303,6 +309,9 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     // as it was. The design changes in place ahead of its command, as every op here does, so the board's sync in the same command
     // plans against the refreshed components (followups PRD D2, S1).
     document.header.pcb = design;
+    for (const component of design.components) {
+      if (updated.has(component.id)) component.simulation ??= proposedSimulation(component, document.blockRecords);
+    }
     const changed: PlacedCopy[] = [];
     for (const copy of await placedParts(host)) {
       const { entity } = copy;
@@ -326,6 +335,13 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     if (changed.length > 0) command = joined(command, replaceCommand(name, changed));
     said.push(`pcbUpdated:${updated.size}:${changed.length}`);
     return finish(host, request, joined(command, designCommand(name, header, design)), started, said);
+  }
+
+  if (op.op === 'simulation') {
+    const changed = await changeSimulation(host, documentOf(view), design, op);
+    if (changed === null) return nothing('pcbComponentMissing');
+    const command = designCommand(name, header, design);
+    return finish(host, request, changed.length === 0 ? command : joined(replaceCommand(name, changed), command), started, said);
   }
 
   if (op.op === 'saved') {
