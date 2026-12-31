@@ -645,6 +645,18 @@ Branch `feat/mercator-simulation-parts`, from master, in the working copy `C:\Re
   for each pin (gate, pin number, model node). The model texts stand once in the design (D16). The library's `PcbComponent` has the same, for a model the user added.
 - **Found on the way:** a power port made where a supply net is cut between two boards had no glyph of its own, so it was drawn as ground. With D22 it would have joined the supply to ground. Its
   glyph now comes from the port that is cut.
+- **Where the code goes** (two read-only investigations, 2026-12-31; read, not tried):
+  - **Server** (step 4): `PcbComponent.cs`, one Model JSON per row type, `modelHashes.json`, `translations.json` (en, fr and nl by hand), `PcbComponentTests`, the allow-list of `HiddenAttributesStayProtectedTests` for a
+    field that is on no form, and "Download my data", which names its fields by hand (`MercatorAccountHooks.cs:332`). Regenerate with `dotnet run --spark-synchronize-model` in `apps/Mercator/Mercator`.
+  - No migration: a missing `Simulation` reads as null. A new component's form sends an empty object, so an empty kind counts as none.
+  - `PinPads` has no limit on its length, and Spark's `maxLength` does not see nested values: the limits for a model text are checked in `PcbComponentActions.OnBeforeSaveAsync`.
+  - **The design** (step 3): a new stored field also changes `libs/mercator/cad/conformance/records-schema.golden.txt`. How that file is made is not found yet.
+  - **Risk: the design's header is saved whole,** and the components are in it. A maker's text of 200 kB there goes over the line at each change of the header. So the texts get a record of their own, or a
+    measured limit, before step 3 is done.
+  - **Properties** (step 5): a row is `PCB_PART_ROWS` in `properties-pcb.ts` with an attribute in `MercatorShape.json`; a button goes in `properties-panel.component.html`, as `pointSymbol` has it.
+  - **Dialog** (step 6): CHOOSEFOOTPRINT is the example, from the context menu to `pcb-footprint-dialog.component.ts`. The drawn symbol is `app-part-preview`, whose `marked` lights a pin; `packSymbol` in
+    `pcb-kicad.ts` turns a placed part's block into what it takes. The change goes as the op `parameters` does (`pcb-modify.ts:499`), which changes every gate of a part in one undo step.
+  - Mercator has no translations golden; `text-keys.spec.ts` fails on a key without a language.
 
 Steps:
 
