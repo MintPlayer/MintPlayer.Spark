@@ -1,6 +1,6 @@
 # Mercator: simulating a circuit with instruments on the schematic — PRD and plan
 
-**Status (2026-12-30):** investigated, and the main questions answered by the owner (§5). Nothing is built. The decisions marked "owner" are the owner's; the others are
+**Status (2026-12-31):** investigated, the main questions answered by the owner (§5), and P1 under way on `feat/circuit-engine` (§8.1). The decisions marked "owner" are the owner's; the others are
 Claude's proposals, open to the owner's override.
 
 This file is both the PRD and the plan. It builds on `docs/mercator_pcb_PRD.md` ("PCB") and `docs/mercator_multi_board_PRD.md` ("MB"). Both put simulation out of
@@ -9,7 +9,7 @@ scope (PCB §1 and §6, on the owner's word of 2026-12-16; MB §9). The owner's 
 ## 0. Resume here
 
 - **Every question is answered** (grill, 2026-12-30, §5).
-- **NEXT:** P1, the engine, when the owner says so. The spikes of before P1 are run (§6.1): S2, S4, S5, S6 and S9 passed, S1 and S3 passed for what they covered, **S10 missed its target**. S8 needs the
+- **NEXT:** P1, the engine, which the owner started on 2026-12-30: §8.1 says what is done and what comes next. The spikes of before P1 are run (§6.1): S2, S4, S5, S6 and S9 passed, S1 and S3 passed for what they covered, **S10 missed its target**. S8 needs the
   owner's phone.
 - **The order:** P1 the engine, P2 the analogue parts, then P3, the whole simulation in Mercator in **one** pull request (#964, which holds this file and stays a draft until then).
 - **The one result to know:** we can write the engine ourselves. A test solver of 160 lines gave ngspice's answers within 0.1 % on three circuits, took a changed part while
@@ -557,12 +557,12 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
   - [x] S3, the instrument: model and files. [x] S1, from sheet to answer: one design of three. What they did not cover is P3's first step.
   - [ ] S8, the phone.
 - [ ] P1, the engine:
-  - [ ] What S2 left: Gear's method, a sparse way to choose the order, charge inside the parts, power MOSFETs, and a run in .NET.
+  - [x] What S2 left: Gear's method, a sparse way to choose the order, charge inside the parts, and a run in .NET.
   - [ ] What S5, S9 and S10 found (D28): the check on currents, limiting for switches, a start that finds the LM358's resting point, digital events without an analogue step. The TPS54331 as a hard case.
   - [ ] A better rule for a power MOSFET's gate charge.
   - [ ] What a new npm and NuGet package needs for its first publication from this repository.
-  - [ ] The parts of D28, each with its reference circuit; ngspice's answers recorded as test data.
-  - [ ] AC and DC sweep.
+  - [x] The parts of D28, compared with theory and ngspice (§8.1). [ ] Those comparisons as tests, with ngspice's answers recorded as data.
+  - [x] AC and DC sweep.
   - [ ] The value parser (D21) and the SPICE reader; S5.
   - [ ] The generic models (D19).
 - [ ] P2, the analogue parts:
@@ -572,6 +572,39 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
 - [ ] Read and note the terms of Analog Devices, Texas Instruments, onsemi, Infineon, STMicroelectronics, Nexperia, Vishay, Microchip and Diodes Incorporated (D35).
 - [ ] Later, with the owner: the requests to the makers whose terms do not allow it.
 - [ ] P3, the simulation: the seven steps of §7, planned in detail when P2 is done.
+
+### 8.1 P1, as far as it is
+
+Branch `feat/circuit-engine`, from master, in the working copy `C:\Repos\a\MintPlayer.Spark`. It is pushed, and its pull request opened, only when P1 is finished.
+
+- **The solver** (`libs/circuits/solver`, `@mintplayer/circuit-solver` and `MintPlayer.Circuits`) is a Polyglot library since 0.13.3 (Polyglot #129 to #131, #132): another `.pg` package imports its
+  classes by name and gets no copy. It has every analogue part and analysis of D28. Modules: `arrays`, `matrix`, `engine`, `passive`, `waves`, `sources`, `formulas`, `links` (switch, delay line),
+  `semiconductors`, `fets`, `sweeps`. All its JavaScript is 19 kB with gzip.
+- **Choices made on the way:**
+  - The AC sweep asks nothing of a part. Every charge adds its capacitance times the slope of the rule in use, so the equations at two slopes tell the conductances from the capacitances. Only a
+    source and a delay line add something of their own.
+  - A formula is a tree of data. Its value goes up and its slopes come down exactly, in one pass each.
+  - A MOSFET of level 3 follows the published model, which ngspice calls `badmos3`; its default is a corrected version that differs up to 15 % just past saturation. PSpice's models mean the published one.
+  - The diode's IKF and ISR are PSpice's formulas, not ngspice's, for the same reason.
+- **Measured (2026-12-31, TypeScript):**
+
+  | What | Beside | Worst |
+  |---|---|---|
+  | RC, resonance with Q 100, transformer, delay line, switch, formulas' slopes, DC sweep | theory | 0.01 % |
+  | Currents of JFET, MOSFET levels 1 and 3, Zener, transistor with VAR and IKF | ngspice | 0.001 % |
+  | Switching of diode, transistor, JFET, MOSFET, a line that reflects | ngspice | 0.13 % of the span; 0.1 ns |
+  | The ten hard circuits of S2 | before the rewrite | the same answers |
+
+  In .NET it compiles, and the README's example gives the right answer. The shared tests are to prove the rest.
+- **Next, in this order:**
+  1. The SPICE reader (`libs/circuits/spice`), from S5's script, judged on S5's twenty circuits: at least the same 17 right.
+  2. The value parser of D21, in the same package.
+  3. The models (`libs/circuits/models`, D19) with S10's numbers, and a better rule for a power MOSFET's gate charge.
+  4. S10's 58 V case and the LM358's resting point, on the new engine.
+  5. The tests in both languages on shared data, the registration in the workspace and the publishing. Then push and open the pull request.
+- **Beside it:** the other six Polyglot projects of the repository are still on 0.12.0. Moving them is a pull request of its own.
+- **The flowchart editor of D34 is released:** `@mintplayer/ng-bootstrap/flowchart` in 22.45.0 (its #187). By its types it has what D34 needs: kinds of our own, marks for the active block and for
+  mistakes, view-only, undo, loops, rules for connections, and a document that is plain JSON. It has not been tried in Mercator.
 
 ## 9. Out of scope
 
@@ -607,3 +640,4 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
   part of the product. Its proposals of the same day (our own WebAssembly build, a separate ammeter, a pull request per milestone) are replaced.
 - **2026-12-30, the spikes:** S5, S10, S9, S3, S1 and S6 run and recorded (§6.1). Models from datasheets missed their target, and power MOSFETs are why. Their test found that the engine of S2 could call a
   wrong resting point settled; its ten hard circuits agreed with ngspice, so they had not shown it. The owner asked for the datasheet's link beside a model's origin (D35).
+- **2026-12-31:** P1 under way (§8.1). Polyglot can now build libraries on each other, so the three packages of D29 need no copies.
