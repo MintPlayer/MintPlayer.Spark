@@ -1,0 +1,52 @@
+// What can be wrong with a model's text. An app says it in its own words and language, so there is no sentence here.
+
+enum Trouble {
+  // The text is encrypted; only its maker's simulator can read it.
+  Encrypted = 0,
+  // A command this reader does not know, such as .include. It is never carried out.
+  Command = 1,
+  // An element of a kind the engine does not have.
+  Element = 2,
+  // A model of a kind or level the engine does not have, such as BSIM.
+  ModelKind = 3,
+  // A name that nothing in the text explains.
+  MissingModel = 4,
+  MissingSubcircuit = 5,
+  MissingParameter = 6,
+  MissingFunction = 7,
+  // The current through a part that has none of its own to read, or that is not there.
+  MissingCurrent = 8,
+  // A value or a formula that cannot be read.
+  Unreadable = 9,
+  // An element with too few nodes or values, or a sub-circuit used with another number of pins.
+  Incomplete = 10,
+  // A parameter or a sub-circuit that needs itself.
+  Circular = 11,
+  // More than this reader takes on.
+  TooLarge = 12
+}
+
+class Problem {
+  var kind: Trouble
+  // The command, element, name or text it is about.
+  var subject: string
+  // The line in the text, from 1; 0 = unknown. Then the path of the element, such as "u1.q3".
+  var line: i32
+  var path: string
+  constructor(kind: Trouble, subject: string, line: i32, path: string) {
+    this.kind = kind
+    this.subject = subject
+    this.line = line
+    this.path = path
+  }
+}
+
+class SpiceError : Error {
+  var kind: Trouble
+  var subject: string
+  constructor(kind: Trouble, subject: string) {
+    super(subject)
+    this.kind = kind
+    this.subject = subject
+  }
+}

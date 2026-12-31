@@ -14,6 +14,13 @@ const GMIN: f64 = 0.000000000001
 const NEVER: f64 = 1000000000.0
 
 // How a charge's rate follows from its values.
+// How a circuit was started: from its resting point, found at once or by switching its supplies on, or from nothing because it has none.
+enum Start {
+  Rested = 0,
+  SwitchedOn = 1,
+  PoweredOn = 2
+}
+
 enum Rule {
   Euler = 0,
   Trapezoidal = 1,
@@ -101,6 +108,8 @@ abstract class Device {
   abstract fn setup(e: Engine)
   abstract fn load(e: Engine)
   open fn rest(e: Engine) {}
+  // A search starts again from nothing: the voltages of the last round no longer count.
+  open fn forget() {}
   open fn accept(e: Engine) {}
   open fn allowed(e: Engine): f64 => NEVER
   // The next moment at which it jumps.
@@ -138,6 +147,10 @@ class Engine {
   // The operating point: charges stand still.
   var still: bool = false
   var limited: bool = false
+  // On the way to a resting point: how exact the way is does not count, and the sources keep their first value.
+  var settling: bool = false
+  // The seconds in which the sources rise from nothing, 0 when they do not.
+  var rising: f64 = 0.0
   var gmin: f64 = GMIN
   var shunt: f64 = 0.0
   var sources: f64 = 1.0
@@ -223,7 +236,10 @@ class Engine {
     return false
   }
 
-  fn zero() { for i in 0..this.size { this.x[i] = 0.0 } }
+  fn zero() {
+    for i in 0..this.size { this.x[i] = 0.0 }
+    for d in this.devices { d.forget() }
+  }
 
   // The operating point: Newton as it is, then with less and less conductance to ground, then with rising sources.
   fn operatingPoint(): bool {
@@ -258,30 +274,40 @@ class Engine {
     return ok
   }
 
-  // The operating point by switching the supplies on in time, for a circuit in which Newton finds none: the sources rise in a thousandth of a
-  // second, and then the circuit gets the time to come to rest (spike S5, the LM358).
+  // The operating point by switching the supplies on in time, for a circuit in which Newton finds none (spike S5, the LM358). Only the place
+  // where it comes to rest counts, not the way there: every step is a backward Euler one, as long as Newton lets it be.
   fn switchOn(): bool {
     let largest = this.largestStep
-    let end = 0.02
     this.zero()
     this.shunt = 0.0
     this.t = 0.0
     this.sources = 0.0
     this.failed = false
+    this.still = true
+    this.load()
+    this.still = false
     for d in this.devices { d.rest(this) }
+    this.largestStep = 100.0
+    this.rising = 0.001
+    this.h = 0.000000001
+    this.settling = true
     this.begin()
-    this.largestStep = 0.00001
+    this.wantedStep = 0.000000001
     var ok = true
     var tries = 0
-    while ok && this.t < end && tries < 20000 {
-      this.sources = Math.min(1.0, (this.t + this.wantedStep) / 0.001)
-      ok = this.step(end)
+    while ok && this.t < 1000.0 && tries < 5000 {
+      // The sources rise in a thousandth of a second, in steps that are not too large for the search either.
+      if this.sources < 1.0 { this.wantedStep = Math.min(this.wantedStep, 0.00002) }
+      ok = this.step(1000.0)
       tries = tries + 1
     }
-    ok = ok && this.t >= end
+    ok = ok && this.t >= 1000.0
+    this.settling = false
+    this.rising = 0.0
     this.largestStep = largest
     this.sources = 1.0
     this.t = 0.0
+    this.failed = false
     if ok {
       // From so near, Newton usually finds the exact answer; where the circuit rests without one, this is it.
       let near = F64Array(this.size)
@@ -291,9 +317,37 @@ class Engine {
       this.load()
       this.still = false
       for d in this.devices { d.rest(this) }
+      this.h = 0.000000001
       this.begin()
     }
     return ok
+  }
+
+  // Power on: everything starts at nothing, the sources rise within `seconds`, and time runs from there. For a circuit that never rests, such as an
+  // oscillator or a switching regulator with its clock.
+  fn powerOn(seconds: f64) {
+    this.zero()
+    this.shunt = 0.0
+    this.t = 0.0
+    this.failed = false
+    this.sources = 0.0
+    this.rising = seconds
+    this.still = true
+    this.load()
+    this.still = false
+    for d in this.devices { d.rest(this) }
+    this.h = 0.000000001
+    this.begin()
+  }
+
+  // Starts in the first way that works, and says which.
+  fn start(): Start {
+    this.rising = 0.0
+    this.sources = 1.0
+    if this.operatingPoint() { return Start.Rested }
+    if this.switchOn() { return Start.SwitchedOn }
+    this.powerOn(0.000001)
+    return Start.PoweredOn
   }
 
   // From here without looking for an operating point: the charges are the ones the parts were given.
@@ -313,8 +367,11 @@ class Engine {
     this.sinceJump = 0
     this.wantedStep = Math.min(this.largestStep, Math.max(this.h, this.largestStep * 0.01)) * 0.01
     this.corner = NEVER
-    for d in this.devices { this.corner = Math.min(this.corner, d.corner(this.t)) }
+    if !this.settling { for d in this.devices { this.corner = Math.min(this.corner, d.corner(this.t)) } }
   }
+
+  // The time for a source: it stands still on the way to a resting point.
+  fn now(): f64 => if this.settling { 0.0 } else { this.t }
 
   // What one more unit of charge adds to its rate.
   fn slopeFor(h: f64): f64 {
@@ -348,6 +405,7 @@ class Engine {
       }
       this.h = h
       this.t = if lands { this.corner } else { from + h }
+      if this.rising > 0.0 { this.sources = Math.min(1.0, this.t / this.rising) }
       this.slope = this.slopeFor(h)
       let ratio = if this.sinceJump > 1 { h / this.h1 } else { 0.0 }
       for i in 0..this.size { this.x[i] = this.x1[i] + (this.x1[i] - this.x2[i]) * ratio }
@@ -355,7 +413,7 @@ class Engine {
       var allowed = this.largestStep
       if ok {
         // The charges of the answer itself, not of the last round before it.
-        if this.sinceJump > 1 {
+        if this.sinceJump > 1 && !this.settling {
           for i in 0..this.devices.count { allowed = Math.min(allowed, this.devices[i].allowed(this)) }
         } else {
           allowed = h * 2.0
@@ -376,7 +434,7 @@ class Engine {
         this.steps = this.steps + 1
         this.sinceJump = this.sinceJump + 1
         this.calm = if this.ringing { 20 } else if this.calm > 0 { this.calm - 1 } else { 0 }
-        if this.sinceJump > 1 { this.rule = if this.gearOnly || this.calm > 0 { Rule.Gear } else { Rule.Trapezoidal } }
+        if this.sinceJump > 1 && !this.settling { this.rule = if this.gearOnly || this.calm > 0 { Rule.Gear } else { Rule.Trapezoidal } }
         this.wantedStep = Math.min(allowed, h * 2.0)
         if lands { this.jump() }
         return true

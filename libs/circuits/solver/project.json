@@ -26,11 +26,29 @@
         "{projectRoot}/src/generated"
       ]
     },
+    "pack": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/polyglot-generate.mjs libs/circuits/solver/MintPlayer.Circuits --pack"
+      },
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/libs/circuits/solver/MintPlayer.Circuits/pg/**/*",
+        "{workspaceRoot}/libs/circuits/solver/MintPlayer.Circuits/pgconfig.json",
+        "{workspaceRoot}/libs/circuits/solver/MintPlayer.Circuits/MintPlayer.Circuits.csproj",
+        "{workspaceRoot}/tools/polyglot-generate.mjs",
+        "{projectRoot}/package.json"
+      ],
+      "outputs": [
+        "{projectRoot}/polyglot"
+      ]
+    },
     "build": {
       "executor": "nx:run-commands",
       "dependsOn": [
         "generate",
-        "^generate"
+        "pack",
+        "^build"
       ],
       "options": {
         "command": "tsc -p tsconfig.lib.json",

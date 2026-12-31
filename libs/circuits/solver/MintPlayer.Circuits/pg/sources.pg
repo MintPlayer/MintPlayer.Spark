@@ -43,7 +43,7 @@ class Source : Device {
     v[this.bi] = v[this.bi] - 1.0
     v[this.ia] = v[this.ia] + 1.0
     v[this.ib] = v[this.ib] - 1.0
-    e.matrix.rhs[this.branch] = e.matrix.rhs[this.branch] + this.wave.at(e.t) * e.sources
+    e.matrix.rhs[this.branch] = e.matrix.rhs[this.branch] + this.wave.at(e.now()) * e.sources
   }
   override fn swing(e: Engine, omega: f64, m: ComplexMatrix) {
     let angle = this.wave.swingPhase * TURN / 360.0
@@ -65,7 +65,7 @@ class CurrentSource : Device {
   override fn corner(after: f64): f64 => this.wave.corner(after)
   override fn setup(e: Engine) {}
   override fn load(e: Engine) {
-    let i = this.wave.at(e.t) * e.sources
+    let i = this.wave.at(e.now()) * e.sources
     let r = e.matrix.rhs
     r[this.a] = r[this.a] - i
     r[this.b] = r[this.b] + i

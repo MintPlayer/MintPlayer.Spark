@@ -135,6 +135,10 @@ abstract class Nonlinear : Device {
       r[this.to[k]] = r[this.to[k]] - i
     }
   }
+  override fn forget() {
+    for j in 0..this.last.count { this.last[j] = 0.0 }
+    for k in 0..this.was.count { this.was[k] = 0.0 }
+  }
   override fn rest(e: Engine) { for k in 0..this.stores.count { this.stores[k].rest(this.q0[k]) } }
   override fn accept(e: Engine) { for store in this.stores { store.accept(e) } }
   override fn allowed(e: Engine): f64 {

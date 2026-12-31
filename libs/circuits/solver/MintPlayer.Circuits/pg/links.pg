@@ -23,6 +23,8 @@ class Switch : Device {
   var off: f64
   var closed: f64
   var opened: f64
+  // When given, the current through this part works the switch, and `closed` and `opened` are amperes.
+  var by: Device? = null
   var last: f64 = 0.0
   var was: f64 = 0.0
   var wasByU: f64 = 0.0
@@ -43,6 +45,11 @@ class Switch : Device {
   }
   override fn setup(e: Engine) {
     let m = e.matrix
+    let by = this.by
+    if by != null {
+      this.p = by.branch
+      this.n = 0
+    }
     this.cells.add(m.cell(this.a, this.a))
     this.cells.add(m.cell(this.a, this.b))
     this.cells.add(m.cell(this.b, this.a))
@@ -52,10 +59,15 @@ class Switch : Device {
     this.cells.add(m.cell(this.b, this.p))
     this.cells.add(m.cell(this.b, this.n))
   }
+  override fn forget() {
+    this.last = this.opened
+    this.was = 0.0
+    this.lastU = 0.0
+  }
   override fn load(e: Engine) {
     let wanted = e.x[this.p] - e.x[this.n]
     let c = limitBand(wanted, this.last, Math.min(this.opened, this.closed), Math.max(this.opened, this.closed))
-    if Math.abs(c - wanted) > 0.000001 { e.limited = true }
+    if Math.abs(c - wanted) > 0.000001 * Math.abs(this.closed - this.opened) { e.limited = true }
     let wide = this.closed - this.opened
     let s = (c - 0.5 * (this.closed + this.opened)) / wide
     // The logarithm of the conductance goes from the one to the other without a bend at either end.

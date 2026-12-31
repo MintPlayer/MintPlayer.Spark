@@ -18,6 +18,7 @@ libs/music/guitarpro/src/generated/** text eol=lf
 libs/music/note-hearing/src/generated/** text eol=lf
 # Its twin of the circuit engine (libs/circuits/solver/MintPlayer.Circuits/pg).
 libs/circuits/solver/src/generated/** text eol=lf
+libs/circuits/spice/src/generated/** text eol=lf
 # The PCB packs' fetch script and its pins run in the Linux image's packs stage, where a CR breaks sh's `read` and `set`.
 libs/mercator/pcb/Mercator.Pcb.Packs/fetch.sh text eol=lf
 libs/mercator/pcb/Mercator.Pcb.Packs/pins.txt text eol=lf

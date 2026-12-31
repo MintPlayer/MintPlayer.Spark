@@ -12,6 +12,8 @@ abstract class Formula {
   var v: f64 = 0.0
   // Its value, from the readings `c` at the time `t`.
   abstract fn now(c: F64Array, t: f64): f64
+  // Is it the same whatever the readings and the time?
+  open fn steady(): bool => false
   // Adds `k` times its slope to each reading's place in `g`. Asked after `now`.
   open fn back(g: F64Array, k: f64) {}
 }
@@ -22,6 +24,7 @@ class Constant : Formula {
     this.v = value
   }
   override fn now(c: F64Array, t: f64): f64 => this.v
+  override fn steady(): bool => true
 }
 
 // The time in seconds.
@@ -387,7 +390,7 @@ class FormulaSource : Device {
       this.now[i] = e.x[this.plus[i]] - e.x[this.minus[i]]
       this.slopes[i] = 0.0
     }
-    var value = this.formula.now(this.now, e.t)
+    var value = this.formula.now(this.now, e.now())
     if Math.abs(value) < CEILING {
       this.formula.back(this.slopes, 1.0)
     } else {

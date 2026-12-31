@@ -1,0 +1,76 @@
+{
+  "name": "@mintplayer/circuit-spice",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/circuits/spice/src",
+  "projectType": "library",
+  "tags": [
+    "scope:circuits"
+  ],
+  "implicitDependencies": [
+    "MintPlayer.Circuits.Spice"
+  ],
+  "targets": {
+    "generate": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/polyglot-generate.mjs libs/circuits/spice/MintPlayer.Circuits.Spice"
+      },
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/libs/circuits/spice/MintPlayer.Circuits.Spice/pg/**/*",
+        "{workspaceRoot}/libs/circuits/spice/MintPlayer.Circuits.Spice/pgconfig.json",
+        "{workspaceRoot}/libs/circuits/spice/MintPlayer.Circuits.Spice/MintPlayer.Circuits.Spice.csproj",
+        "{workspaceRoot}/tools/polyglot-generate.mjs",
+        {
+          "dependentTasksOutputFiles": "**/*",
+          "transitive": true
+        }
+      ],
+      "outputs": [
+        "{projectRoot}/src/generated"
+      ],
+      "dependsOn": [
+        "^pack"
+      ]
+    },
+    "pack": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/polyglot-generate.mjs libs/circuits/spice/MintPlayer.Circuits.Spice --pack"
+      },
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/libs/circuits/spice/MintPlayer.Circuits.Spice/pg/**/*",
+        "{workspaceRoot}/libs/circuits/spice/MintPlayer.Circuits.Spice/pgconfig.json",
+        "{workspaceRoot}/libs/circuits/spice/MintPlayer.Circuits.Spice/MintPlayer.Circuits.Spice.csproj",
+        "{workspaceRoot}/tools/polyglot-generate.mjs",
+        "{projectRoot}/package.json",
+        {
+          "dependentTasksOutputFiles": "**/*",
+          "transitive": true
+        }
+      ],
+      "outputs": [
+        "{projectRoot}/polyglot"
+      ],
+      "dependsOn": [
+        "^pack"
+      ]
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "dependsOn": [
+        "generate",
+        "pack",
+        "^build"
+      ],
+      "options": {
+        "command": "tsc -p tsconfig.lib.json",
+        "cwd": "libs/circuits/spice"
+      },
+      "outputs": [
+        "{projectRoot}/dist"
+      ]
+    }
+  }
+}

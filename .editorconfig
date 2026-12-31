@@ -43,3 +43,6 @@ end_of_line = lf
 
 [libs/circuits/solver/src/generated/**]
 end_of_line = lf
+
+[libs/circuits/spice/src/generated/**]
+end_of_line = lf

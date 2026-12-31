@@ -18,11 +18,13 @@ fn limitJunction(wanted: f64, last: f64, critical: f64, vt: f64): f64 {
 
 fn criticalVoltage(saturation: f64, vt: f64): f64 => vt * Math.log(vt / (1.4142135623730951 * saturation))
 
-// The charge of a junction's depletion layer, straight on above half its built-in voltage, and its capacitance.
+// The charge of a junction's depletion layer and its capacitance, which rises along a straight line above a share of its built-in voltage.
 class Depletion {
   var farad: f64
   var built: f64
   var grading: f64
+  // That share (FC).
+  var forward: f64 = 0.5
   var charge: f64 = 0.0
   var slope: f64 = 0.0
   constructor(farad: f64, built: f64, grading: f64) {
@@ -32,19 +34,20 @@ class Depletion {
   }
   fn at(u: f64) {
     if this.farad == 0.0 { return }
-    let half = 0.5 * this.built
+    let edge = this.forward * this.built
     let m = this.grading
-    if u < half {
+    if u < edge {
       let left = 1.0 - u / this.built
       let bend = Math.pow(left, 0.0 - m)
       this.charge = this.farad * this.built * (1.0 - left * bend) / (1.0 - m)
       this.slope = this.farad * bend
     } else {
-      let bend = Math.pow(0.5, 0.0 - m)
-      let start = this.farad * this.built * (1.0 - 0.5 * bend) / (1.0 - m)
-      let rise = this.farad * bend * m / (0.5 * this.built)
-      this.slope = this.farad * bend + rise * (u - half)
-      this.charge = start + this.farad * bend * (u - half) + 0.5 * rise * (u - half) * (u - half)
+      let left = 1.0 - this.forward
+      let bend = Math.pow(left, 0.0 - m)
+      let start = this.farad * this.built * (1.0 - left * bend) / (1.0 - m)
+      let rise = this.farad * bend * m / (left * this.built)
+      this.slope = this.farad * bend + rise * (u - edge)
+      this.charge = start + this.farad * bend * (u - edge) + 0.5 * rise * (u - edge) * (u - edge)
     }
   }
 }
@@ -180,6 +183,11 @@ class Diode : Device {
     let r = e.matrix.rhs
     r[this.a] = r[this.a] + g * u - i
     r[this.k] = r[this.k] - g * u + i
+  }
+  override fn forget() {
+    this.last = 0.0
+    this.lastCurrent = 0.0
+    this.lastSlope = 0.0
   }
   override fn rest(e: Engine) { this.charge.store.rest(this.transit * this.lastCurrent + this.layer.charge) }
   override fn accept(e: Engine) { this.charge.store.accept(e) }
@@ -348,6 +356,12 @@ class Bipolar : Device {
     rhs[this.b] = rhs[this.b] + ib
     rhs[this.em] = rhs[this.em] - ic - ib
   }
+  override fn forget() {
+    this.lastBe = 0.0
+    this.lastBc = 0.0
+    this.wasColl = 0.0
+    this.wasBase = 0.0
+  }
   override fn rest(e: Engine) {
     this.emitterCharge.store.rest(this.restBe)
     this.collectorCharge.store.rest(this.restBc)
@@ -468,6 +482,11 @@ class Mosfet : Device {
   }
   // The voltage over the gate's layer at the drain. Where the gate is above the drain, the layer is gone and the charge rises straight on.
   fn overDrain(): f64 => this.lastGs - this.lastDs
+  override fn forget() {
+    this.lastGs = 0.0
+    this.lastDs = 0.0
+    this.was = 0.0
+  }
   override fn rest(e: Engine) {
     this.sourceCharge.store.rest(this.gateSource * this.lastGs)
     this.drainCharge.store.rest(this.drainLayer.charge)
