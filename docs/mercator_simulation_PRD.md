@@ -659,7 +659,7 @@ Branch `feat/circuit-engine`, from master, in the working copy `C:\Repos\a\MintP
 - **The registries were set up on 2026-12-31.** The three npm packages were published by hand as `0.0.1`, and each has a trusted publisher; nuget.org's policy has `MintPlayer.Circuits*`. npm wants the
   first publish from CI before 2027-01-02 12:45 UTC, or the three publishers have to be set up again. The steps are in the README of #966, under "Publishing a new package".
 - **Released on 2026-12-31** by the two release lines, from CI: the three npm packages as 1.0.0, the three NuGet packages as 11.0.0. All six were seen on their registries, so the date above is met.
-- **Beside it:** the other six Polyglot projects of the repository are still on 0.12.0. Moving them is a pull request of its own.
+- **Beside it:** the other six Polyglot projects of the repository moved from 0.12.0 to 0.13.3 in a pull request of their own. Their TypeScript came out the same, byte for byte.
 - **The flowchart editor of D34 is released:** `@mintplayer/ng-bootstrap/flowchart` in 22.45.0 (its #187). By its types it has what D34 needs: kinds of our own, marks for the active block and for
   mistakes, view-only, undo, loops, rules for connections, and a document that is plain JSON. It has not been tried in Mercator.
 
