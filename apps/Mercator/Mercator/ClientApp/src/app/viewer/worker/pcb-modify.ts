@@ -11,6 +11,7 @@ import {
   newEntitiesCommand,
   ownersOf,
   PcbExclusion,
+  PcbInstrument,
   PcbLayerRole,
   PcbParameter,
   PcbPartInfo,
@@ -56,6 +57,7 @@ import {
   type PlacedGate,
   type StyleLookup,
 } from '@mintplayer/mercator-snap';
+import { changeInstrument, instrumentNames } from './pcb-instrument-edits';
 import { currentBlocks } from '../styles/block-records';
 import { type PlacedCopy } from '../styles/placed-copies';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
@@ -69,6 +71,7 @@ import { joinOnSheets } from './pcb-sheet-join';
 import { addViaCommand, otherSideCommand, plateHolesCommand, viaSizesCommand } from './pcb-repairs';
 import {
   applyRules,
+  copiesOf,
   flipCommand as flipEdit,
   movePartsCommand as movePartsEdit,
   holeCommand as holeEdit,
@@ -242,6 +245,12 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     const added = newEntitiesCommand(name, [insert]);
     host.placeNew(hex(space.handle), document, [insert], added.operations);
     return finish(host, request, joined(added, designCommand(name, header, design)), started, said);
+  }
+
+  if (op.op === 'instrument') {
+    const names = new Set((await instrumentNames(host)).values());
+    const changed = (await copiesOf(host, request.entities)).filter(({ entity }) => entity instanceof PcbInstrument && changeInstrument(entity, op, names));
+    return changed.length === 0 ? nothing() : finish(host, request, replaceCommand(name, changed), started, said);
   }
 
   if (op.op === 'annotate') {

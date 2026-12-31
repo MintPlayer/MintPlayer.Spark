@@ -10,12 +10,14 @@ import {
   type Entity,
   type MeterFunction,
 } from '@mintplayer/mercator-cad';
+import { nextDesignator } from '@mintplayer/mercator-snap';
 import { netlist } from '@mintplayer/mercator-pcb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { designSchematic, netFacts, pcbBoardState } from './pcb-board';
 import { pcbCheck, pcbDangling } from './pcb-check';
 import { CHAIN, LADDER, LEADED, NAMED, OpenDesign, wireOf } from './pcb-design-test-kit';
 import { pcbBom, pcbFab } from './pcb-fab';
+import { instrumentNames } from './pcb-instrument-edits';
 import { pcbKicadProject } from './pcb-kicad';
 import { isWire } from './pcb-sheet';
 
@@ -111,6 +113,55 @@ describe('a design with instruments', () => {
     const names = terminals.map((id) => nets.find(({ junctions }) => junctions.includes(id))!.name);
     expect(new Set(names).size).toBe(2);
     expect(names).toContain('B');
+  });
+
+  const names = async (open: OpenDesign): Promise<string[]> => [...(await instrumentNames(open.host)).values()].sort();
+  const nameless = (kind: PcbInstrumentKind, x: number, y: number): PcbInstrument => Object.assign(instrument(kind, x, y), { designator: '' });
+
+  it('gets the next free name of its kind, and a copy one of its own', async () => {
+    const open = new OpenDesign(CHAIN);
+    await open.put([nameless(PcbInstrumentKind.Multimeter, 200, 100), nameless(PcbInstrumentKind.Multimeter, 220, 100), nameless(PcbInstrumentKind.Supply, 240, 100)]);
+    expect(await names(open)).toEqual(['VS1', 'XMM1', 'XMM2']);
+    // A copy comes with the name of what it was copied from; one that was cut finds its name free.
+    await open.put([Object.assign(nameless(PcbInstrumentKind.Multimeter, 200, 140), { designator: 'XMM1' }), Object.assign(nameless(PcbInstrumentKind.Probe, 220, 140), { designator: 'IN' })]);
+    expect(await names(open)).toEqual(['IN', 'VS1', 'XMM1', 'XMM2', 'XMM3']);
+    expect(nextDesignator('XMM', new Set(await names(open)))).toBe('XMM4');
+    await open.undo();
+    expect(await names(open)).toEqual(['VS1', 'XMM1', 'XMM2']);
+  });
+
+  it('takes another name and other settings in one step, and nothing its kind has not', async () => {
+    const open = new OpenDesign(CHAIN);
+    await open.put([nameless(PcbInstrumentKind.Multimeter, 200, 100), nameless(PcbInstrumentKind.Multimeter, 220, 100)]);
+    const [first] = [...(await instrumentNames(open.host))].filter(([, name]) => name === 'XMM1').map(([handle]) => handle);
+    const settings = async (): Promise<string[]> => {
+      const all = fromRecords(await open.records()).blockRecords.entries().flatMap(({ entities }) => entities.filter(isInstrument));
+      return all.flatMap(({ designator, settings: own }) => own.map(({ name, value }) => `${designator} ${name}=${value}`)).sort();
+    };
+    await open.change({ op: 'instrument', designator: 'XMM2', settings: [{ name: 'function', value: 'ohm' }, { name: 'volt', value: '5V' }] }, '', [first]);
+    // XMM2 is another one's, and a multimeter has no voltage to set.
+    expect([await names(open), await settings()]).toEqual([['XMM1', 'XMM2'], ['XMM1 function=ohm']]);
+    await open.change({ op: 'instrument', designator: 'LOAD' }, '', [first]);
+    expect(await names(open)).toEqual(['LOAD', 'XMM2']);
+    await open.undo();
+    await open.undo();
+    expect([await names(open), await settings()]).toEqual([['XMM1', 'XMM2'], []]);
+  });
+
+  it('keeps its wires when an oscilloscope gets two more channels', async () => {
+    const open = new OpenDesign(CHAIN);
+    const scope = nameless(PcbInstrumentKind.Oscilloscope, 200, 100);
+    const at = (name: string) => instrumentTerminals(scope).find((terminal) => terminal.name === name)!.at;
+    await open.put([scope, wireOf(at('A'), [at('A')[0], 60]), wireOf(at('G'), [at('G')[0], 60])]);
+    const [handle] = (await instrumentNames(open.host)).keys();
+    await open.change({ op: 'instrument', settings: [{ name: 'channels', value: '4' }] }, '', [handle]);
+    setInstrumentSetting(scope, 'channels', '4');
+    const starts: string[] = [];
+    await open.onSheets(isWire, (wire) => {
+      const { startPoint } = wire as unknown as { startPoint: XYZ };
+      starts.push(`${startPoint.x},${startPoint.y}`);
+    });
+    expect(starts).toEqual(expect.arrayContaining([at('A').join(','), at('G').join(',')]));
   });
 
   it('is kept with its settings', async () => {

@@ -389,6 +389,13 @@ export interface PcbSimulationOp {
   readonly model: SimulationSource | null;
 }
 
+/** Simulation PRD D4, D8: another name or other settings for the instruments the change names. */
+export interface PcbInstrumentOp {
+  readonly op: 'instrument';
+  readonly designator?: string;
+  readonly settings?: readonly { readonly name: string; readonly value: string }[];
+}
+
 export interface PcbPlaceOp {
   readonly op: 'place';
   readonly libraryId: string;
@@ -470,6 +477,7 @@ export type BoardsChange =
 export type PcbOp =
   | { readonly op: 'component'; readonly source: ComponentSource }
   | PcbPlaceOp
+  | PcbInstrumentOp
   | { readonly op: 'annotate'; readonly all: boolean }
   | { readonly op: 'exclude'; readonly key: string; readonly reason: string | null; readonly ofBoard: boolean }
   /** C9: the copies made the library's version again, their placed gates on the new blocks: one undoable step for them all. */

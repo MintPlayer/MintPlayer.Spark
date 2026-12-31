@@ -3463,6 +3463,21 @@
       "fr": "Marquer où les fils choisis peuvent mener à une autre carte (BOARDSYMBOL)",
       "nl": "Aanduiden waar de gekozen draden naar een andere print mogen gaan (BOARDSYMBOL)"
     },
+    "cmdPcbBode": {
+      "en": "Bode plotter",
+      "fr": "Traceur de Bode",
+      "nl": "Bodeplotter"
+    },
+    "cmdPcbBodeTitle": {
+      "en": "Place an instrument that plots gain and phase over the frequency",
+      "fr": "Placer un appareil qui trace le gain et la phase selon la fréquence",
+      "nl": "Een instrument plaatsen dat versterking en fase tegen de frequentie uitzet"
+    },
+    "cmdPcbBodeWords": {
+      "en": "frequency response, gain, phase, filter, simulate",
+      "fr": "réponse en fréquence, gain, phase, filtre, simuler",
+      "nl": "frequentierespons, versterking, fase, filter, simuleren"
+    },
     "cmdPcbBody3d": {
       "en": "3D body",
       "fr": "Corps 3D",
@@ -3497,6 +3512,21 @@
       "en": "Draw a bus: a thick wire whose label names its members, such as D[0..7] (BUS)",
       "fr": "Dessiner un bus : un fil épais dont l’étiquette nomme les membres, comme D[0..7] (BUS)",
       "nl": "Een bus tekenen: een dikke draad waarvan het label de leden noemt, zoals D[0..7] (BUS)"
+    },
+    "cmdPcbClock": {
+      "en": "Clock",
+      "fr": "Horloge",
+      "nl": "Klok"
+    },
+    "cmdPcbClockTitle": {
+      "en": "Place a digital clock signal",
+      "fr": "Placer un signal d'horloge numérique",
+      "nl": "Een digitaal kloksignaal plaatsen"
+    },
+    "cmdPcbClockWords": {
+      "en": "digital, square, pulse, simulate",
+      "fr": "numérique, carré, impulsion, simuler",
+      "nl": "digitaal, blokgolf, puls, simuleren"
     },
     "cmdPcbCompleteSymbol": {
       "en": "Complete the symbol",
@@ -3633,6 +3663,21 @@
       "fr": "Permuter deux portes du même type, d'un composant ou de deux (GATESWAP)",
       "nl": "Twee poorten van dezelfde soort wisselen, van één onderdeel of van twee (GATESWAP)"
     },
+    "cmdPcbGenerator": {
+      "en": "Function generator",
+      "fr": "Générateur de fonctions",
+      "nl": "Functiegenerator"
+    },
+    "cmdPcbGeneratorTitle": {
+      "en": "Place a source of a sine, square or triangle wave",
+      "fr": "Placer une source de signal sinusoïdal, carré ou triangulaire",
+      "nl": "Een bron van een sinus, blokgolf of driehoek plaatsen"
+    },
+    "cmdPcbGeneratorWords": {
+      "en": "sine, square, triangle, signal, simulate",
+      "fr": "sinus, carré, triangle, signal, simuler",
+      "nl": "sinus, blokgolf, driehoek, signaal, simuleren"
+    },
     "cmdPcbGlobalLabel": {
       "en": "Global label",
       "fr": "Étiquette globale",
@@ -3748,6 +3793,21 @@
       "fr": "Afficher chaque net groupé et chaque paire avec sa longueur, sa cible et son écart (LENGTHS)",
       "nl": "Elk gegroepeerd net en elk paar tonen met zijn lengte, zijn doel en hoe ver het ernaast zit (LENGTHS)"
     },
+    "cmdPcbLogicAnalyser": {
+      "en": "Logic analyzer",
+      "fr": "Analyseur logique",
+      "nl": "Logic analyzer"
+    },
+    "cmdPcbLogicAnalyserTitle": {
+      "en": "Place an instrument that shows eight digital lines over time",
+      "fr": "Placer un appareil qui montre huit lignes numériques dans le temps",
+      "nl": "Een instrument plaatsen dat acht digitale lijnen in de tijd toont"
+    },
+    "cmdPcbLogicAnalyserWords": {
+      "en": "digital, timing, bus, simulate",
+      "fr": "numérique, chronogramme, bus, simuler",
+      "nl": "digitaal, timing, bus, simuleren"
+    },
     "cmdPcbMaker": {
       "en": "Board maker",
       "fr": "Fabricant de circuits imprimés",
@@ -3767,6 +3827,21 @@
       "en": "move component, rearrange components, arrange parts, drag footprint, shift",
       "fr": "déplacer une empreinte, réorganiser les composants, glisser",
       "nl": "component verplaatsen, onderdelen herschikken, footprint verslepen, verschuiven"
+    },
+    "cmdPcbMultimeter": {
+      "en": "Multimeter",
+      "fr": "Multimètre",
+      "nl": "Multimeter"
+    },
+    "cmdPcbMultimeterTitle": {
+      "en": "Place a meter for voltage, current or resistance in the simulation",
+      "fr": "Placer un appareil pour mesurer tension, courant ou résistance dans la simulation",
+      "nl": "Een meter voor spanning, stroom of weerstand in de simulatie plaatsen"
+    },
+    "cmdPcbMultimeterWords": {
+      "en": "voltmeter, ammeter, ohmmeter, measure, simulate",
+      "fr": "voltmètre, ampèremètre, ohmmètre, mesurer, simuler",
+      "nl": "voltmeter, ampèremeter, ohmmeter, meten, simuleren"
     },
     "cmdPcbNewBoard": {
       "en": "New board",
@@ -3797,6 +3872,21 @@
       "en": "Mark a pin that is left open on purpose, so the electrical check does not report it",
       "fr": "Marquer une broche laissée ouverte exprès, pour que la vérification électrique ne la signale pas",
       "nl": "Een pin markeren die bewust open blijft, zodat de elektrische controle hem niet meldt"
+    },
+    "cmdPcbOscilloscope": {
+      "en": "Oscilloscope",
+      "fr": "Oscilloscope",
+      "nl": "Oscilloscoop"
+    },
+    "cmdPcbOscilloscopeTitle": {
+      "en": "Place an oscilloscope with two or four channels",
+      "fr": "Placer un oscilloscope à deux ou quatre voies",
+      "nl": "Een oscilloscoop met twee of vier kanalen plaatsen"
+    },
+    "cmdPcbOscilloscopeWords": {
+      "en": "scope, waveform, trace, simulate",
+      "fr": "forme d'onde, courbe, simuler",
+      "nl": "scope, golfvorm, simuleren"
     },
     "cmdPcbOutline": {
       "en": "Board outline",
@@ -3943,6 +4033,21 @@
       "fr": "masse, gnd, vcc, 5v, 3v3, alimentation, terre",
       "nl": "massa, aarde, gnd, vcc, 5v, 3v3, voeding"
     },
+    "cmdPcbProbe": {
+      "en": "Voltage probe",
+      "fr": "Sonde de tension",
+      "nl": "Spanningsmeetpunt"
+    },
+    "cmdPcbProbeTitle": {
+      "en": "Place a point that shows its voltage against ground in the simulation",
+      "fr": "Placer un point qui montre sa tension par rapport à la masse dans la simulation",
+      "nl": "Een punt plaatsen dat in de simulatie zijn spanning ten opzichte van massa toont"
+    },
+    "cmdPcbProbeWords": {
+      "en": "test point, measure, simulate",
+      "fr": "point de test, mesurer, simuler",
+      "nl": "testpunt, meten, simuleren"
+    },
     "cmdPcbRepair": {
       "en": "Repair",
       "fr": "Réparer",
@@ -4048,6 +4153,21 @@
       "fr": "spice, simuler, modèle, multisim",
       "nl": "spice, simuleren, model, multisim"
     },
+    "cmdPcbSource": {
+      "en": "AC source",
+      "fr": "Source alternative",
+      "nl": "Wisselspanningsbron"
+    },
+    "cmdPcbSourceTitle": {
+      "en": "Place an alternating voltage, drawn as a part of the circuit",
+      "fr": "Placer une tension alternative, dessinée comme un composant du circuit",
+      "nl": "Een wisselspanning plaatsen, getekend als een deel van de schakeling"
+    },
+    "cmdPcbSourceWords": {
+      "en": "mains, transformer, pulse, sine, simulate",
+      "fr": "secteur, transformateur, impulsion, sinus, simuler",
+      "nl": "net, transformator, puls, sinus, simuleren"
+    },
     "cmdPcbSplit": {
       "en": "Suggest a split",
       "fr": "Proposer une répartition",
@@ -4077,6 +4197,21 @@
       "en": "number of layers, 4 layers, thickness",
       "fr": "nombre de couches, 4 couches, épaisseur",
       "nl": "aantal lagen, 4 lagen, dikte"
+    },
+    "cmdPcbSupply": {
+      "en": "Voltage source",
+      "fr": "Source de tension",
+      "nl": "Spanningsbron"
+    },
+    "cmdPcbSupplyTitle": {
+      "en": "Place a steady voltage for the simulation; it does not go to the board",
+      "fr": "Placer une tension continue pour la simulation ; elle ne va pas sur la carte",
+      "nl": "Een vaste spanning voor de simulatie plaatsen; ze gaat niet naar de printplaat"
+    },
+    "cmdPcbSupplyWords": {
+      "en": "battery, power supply, dc, simulate",
+      "fr": "batterie, alimentation, continu, simuler",
+      "nl": "batterij, voeding, gelijkspanning, simuleren"
     },
     "cmdPcbTakeLayout": {
       "en": "Take over a layout",
@@ -4173,6 +4308,21 @@
       "fr": "trou traversant, changer de couche, trou métallisé, autre côté",
       "nl": "doorverbinding, andere laag, gemetalliseerd gat, andere kant"
     },
+    "cmdPcbWattmeter": {
+      "en": "Wattmeter",
+      "fr": "Wattmètre",
+      "nl": "Wattmeter"
+    },
+    "cmdPcbWattmeterTitle": {
+      "en": "Place a meter for power, with its current side in series",
+      "fr": "Placer un appareil pour mesurer la puissance, son côté courant en série",
+      "nl": "Een vermogensmeter plaatsen, met de stroomkant in serie"
+    },
+    "cmdPcbWattmeterWords": {
+      "en": "power, watt, simulate",
+      "fr": "puissance, watt, simuler",
+      "nl": "vermogen, watt, simuleren"
+    },
     "cmdPcbWire": {
       "en": "Wire",
       "fr": "Fil",
@@ -4187,6 +4337,21 @@
       "en": "connect pins, connection, draw a connection",
       "fr": "relier des broches, connexion",
       "nl": "pinnen verbinden, verbinding"
+    },
+    "cmdPcbWordGenerator": {
+      "en": "Word generator",
+      "fr": "Générateur de mots",
+      "nl": "Woordgenerator"
+    },
+    "cmdPcbWordGeneratorTitle": {
+      "en": "Place a source of eight digital lines that follow a list of words",
+      "fr": "Placer une source de huit lignes numériques qui suivent une liste de mots",
+      "nl": "Een bron van acht digitale lijnen plaatsen die een lijst woorden volgen"
+    },
+    "cmdPcbWordGeneratorWords": {
+      "en": "digital, pattern, bus, simulate",
+      "fr": "numérique, motif, bus, simuler",
+      "nl": "digitaal, patroon, bus, simuleren"
     },
     "cmdPcbZone": {
       "en": "Copper pour",
@@ -24000,6 +24165,11 @@
       "fr": "Diamètre de perçage",
       "nl": "Boordiameter"
     },
+    "promptPcbInstrumentAt": {
+      "en": "Place the instrument [Enter to finish]",
+      "fr": "Placer l'instrument [Entrée pour terminer]",
+      "nl": "Plaats het instrument [Enter om te stoppen]"
+    },
     "promptPcbJunctionAt": {
       "en": "Place the junction [Enter to finish]",
       "fr": "Placer la jonction [Entrée pour terminer]",
@@ -29095,6 +29265,11 @@
       "fr": "Placer",
       "nl": "Plaatsen"
     },
+    "toolGroupPcbSimulation": {
+      "en": "Simulate",
+      "fr": "Simuler",
+      "nl": "Simuleren"
+    },
     "toolGroupPictures": {
       "en": "Pictures and PDFs",
       "fr": "Images et PDF",
@@ -32019,6 +32194,27 @@
             "en": "Rows",
             "fr": "Lignes",
             "nl": "Rijen"
+          }
+        },
+        "InstrumentMirrored": {
+          "label": {
+            "en": "Mirrored",
+            "fr": "Symétrique",
+            "nl": "Gespiegeld"
+          }
+        },
+        "InstrumentName": {
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
+          }
+        },
+        "InstrumentRotation": {
+          "label": {
+            "en": "Rotation",
+            "fr": "Rotation",
+            "nl": "Rotatie"
           }
         },
         "JunctionDiameter": {

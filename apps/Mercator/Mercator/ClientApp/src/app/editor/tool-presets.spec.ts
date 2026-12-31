@@ -20,7 +20,9 @@ const SHIPPED_GROUPS =
   'insert/blocks insert/pictures insert/references survey/main survey/constructions survey/parcels modify/transform modify/edges modify/cleanup modify/combine ' +
   'organise/main properties/main ucs/main ' +
   // Command UI PRD D61.
-  'draw/pcbCopper draw/pcbCheck';
+  'draw/pcbCopper draw/pcbCheck ' +
+  // Simulation PRD D7.
+  'draw/pcbSimulation';
 const SHIPPED_WINDOWS = 'select navigate measure draw annotate sheets insert survey organise properties ucs modify';
 /** The flyouts, each with the group it stands in and its buttons, the default first (command UI PRD D9, D61). */
 const FLYOUTS: Readonly<Record<string, string>> = {

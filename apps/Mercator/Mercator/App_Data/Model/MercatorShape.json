@@ -2232,6 +2232,42 @@
         "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
+      },
+      {
+        "id": "f5d1b727-25ae-4ba6-8f2d-ff66a3080dcf",
+        "name": "InstrumentName",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 184,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
+      },
+      {
+        "id": "35099659-bc9b-4ad0-9af7-1587ade924fc",
+        "name": "InstrumentRotation",
+        "dataType": "decimal",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 185,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
+      },
+      {
+        "id": "e6be914f-4330-467e-a741-1dc5c2c49acf",
+        "name": "InstrumentMirrored",
+        "dataType": "boolean",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 186,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       }
     ]
   },
