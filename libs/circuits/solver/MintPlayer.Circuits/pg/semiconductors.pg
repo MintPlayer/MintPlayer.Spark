@@ -19,7 +19,7 @@ fn limitJunction(wanted: f64, last: f64, critical: f64, vt: f64): f64 {
 fn criticalVoltage(saturation: f64, vt: f64): f64 => vt * Math.log(vt / (1.4142135623730951 * saturation))
 
 // The charge of a junction's depletion layer and its capacitance, which rises along a straight line above a share of its built-in voltage.
-class Depletion {
+open class Depletion {
   var farad: f64
   var built: f64
   var grading: f64
@@ -32,7 +32,7 @@ class Depletion {
     this.built = built
     this.grading = grading
   }
-  fn at(u: f64) {
+  open fn at(u: f64) {
     if this.farad == 0.0 { return }
     let edge = this.forward * this.built
     let m = this.grading
@@ -374,6 +374,34 @@ class Bipolar : Device {
 }
 
 // A MOSFET of level 1 (Shichman-Hodges), its body at its source. polarity: 1 N, -1 P.
+// The layer between the gate and the drain of a power MOSFET, by the voltage of the gate above the drain. Below it the capacitance falls from the
+// oxide's to its least one along an arc tangent, above it the capacitance stops at the oxide's: the shape of LTspice's VDMOS model.
+class GateLayer : Depletion {
+  var least: f64
+  var most: f64
+  // How sharp the change is, per volt.
+  var bend: f64
+  constructor(least: f64, most: f64, bend: f64) {
+    super(most, 0.7, 0.5)
+    this.least = least
+    this.most = most
+    this.bend = bend
+  }
+  override fn at(u: f64) {
+    let span = (this.most - this.least) / (1.0 + 1.5707963267948966)
+    let middle = this.most - span
+    let x = this.bend * u
+    if u < 0.0 {
+      let angle = Math.atan(x)
+      this.slope = middle + span * angle
+      this.charge = middle * u + span * (u * angle - 0.5 * Math.log(1.0 + x * x) / this.bend)
+    } else {
+      this.slope = middle + span * Math.tanh(x)
+      this.charge = middle * u + span * (x + Math.log(0.5 * (1.0 + Math.exp(-2.0 * x)))) / this.bend
+    }
+  }
+}
+
 class Mosfet : Device {
   var d: i32
   var g: i32
@@ -387,6 +415,8 @@ class Mosfet : Device {
   var was: f64 = 0.0
   var wasByGs: f64 = 0.0
   var wasByDs: f64 = 0.0
+  // How much better it conducts below its knee than the square law says.
+  var triode: f64 = 1.0
   // The gate's charge to the source, steady, and to the drain, which falls with the voltage as in a power MOSFET.
   var gateSource: f64 = 0.0
   var drainLayer: Depletion = Depletion(0.0, 0.7, 0.5)
@@ -439,10 +469,11 @@ class Mosfet : Device {
     var gd = 0.0
     if over > 0.0 {
       let long = 1.0 + this.lambda * vds
-      if vds < over {
-        i = this.beta * (over - vds * 0.5) * vds * long
-        gm = this.beta * vds * long
-        gd = this.beta * (over - vds) * long + this.beta * (over - vds * 0.5) * vds * this.lambda
+      let x = this.triode * vds
+      if x < over {
+        i = this.beta * (over - x * 0.5) * x * long
+        gm = this.beta * x * long
+        gd = this.beta * (over - x) * long * this.triode + this.beta * (over - x * 0.5) * x * this.lambda
       } else {
         i = 0.5 * this.beta * over * over * long
         gm = this.beta * over * long

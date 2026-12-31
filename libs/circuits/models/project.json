@@ -1,0 +1,76 @@
+{
+  "name": "@mintplayer/circuit-models",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/circuits/models/src",
+  "projectType": "library",
+  "tags": [
+    "scope:circuits"
+  ],
+  "implicitDependencies": [
+    "MintPlayer.Circuits.Models"
+  ],
+  "targets": {
+    "generate": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/polyglot-generate.mjs libs/circuits/models/MintPlayer.Circuits.Models"
+      },
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/libs/circuits/models/MintPlayer.Circuits.Models/pg/**/*",
+        "{workspaceRoot}/libs/circuits/models/MintPlayer.Circuits.Models/pgconfig.json",
+        "{workspaceRoot}/libs/circuits/models/MintPlayer.Circuits.Models/MintPlayer.Circuits.Models.csproj",
+        "{workspaceRoot}/tools/polyglot-generate.mjs",
+        {
+          "dependentTasksOutputFiles": "**/*",
+          "transitive": true
+        }
+      ],
+      "outputs": [
+        "{projectRoot}/src/generated"
+      ],
+      "dependsOn": [
+        "^pack"
+      ]
+    },
+    "pack": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/polyglot-generate.mjs libs/circuits/models/MintPlayer.Circuits.Models --pack"
+      },
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/libs/circuits/models/MintPlayer.Circuits.Models/pg/**/*",
+        "{workspaceRoot}/libs/circuits/models/MintPlayer.Circuits.Models/pgconfig.json",
+        "{workspaceRoot}/libs/circuits/models/MintPlayer.Circuits.Models/MintPlayer.Circuits.Models.csproj",
+        "{workspaceRoot}/tools/polyglot-generate.mjs",
+        "{projectRoot}/package.json",
+        {
+          "dependentTasksOutputFiles": "**/*",
+          "transitive": true
+        }
+      ],
+      "outputs": [
+        "{projectRoot}/polyglot"
+      ],
+      "dependsOn": [
+        "^pack"
+      ]
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "dependsOn": [
+        "generate",
+        "pack",
+        "^build"
+      ],
+      "options": {
+        "command": "tsc -p tsconfig.lib.json",
+        "cwd": "libs/circuits/models"
+      },
+      "outputs": [
+        "{projectRoot}/dist"
+      ]
+    }
+  }
+}

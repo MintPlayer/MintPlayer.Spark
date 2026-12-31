@@ -1,0 +1,35 @@
+{
+  "targets": [
+    "csharp",
+    "typescript"
+  ],
+  "sourceRoot": "pg",
+  "library": {
+    "name": "@mintplayer/circuit-models",
+    "packages": {
+      "csharp": "MintPlayer.Circuits.Models",
+      "typescript": "@mintplayer/circuit-models"
+    }
+  },
+  "targetOptions": {
+    "csharp": {
+      "namespace": "MintPlayer.Circuits.Models",
+      "access": "public"
+    },
+    "typescript": {
+      "importExtension": "js"
+    }
+  },
+  "include": [
+    {
+      "pattern": "pg/**/*.pg",
+      "target": "typescript",
+      "output": "../src/generated/%(RecursiveDir)%(Filename)",
+      "owned": true
+    }
+  ],
+  "libraries": [
+    "../../solver",
+    "../../spice"
+  ]
+}

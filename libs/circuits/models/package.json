@@ -1,0 +1,39 @@
+{
+  "name": "@mintplayer/circuit-models",
+  "version": "0.0.0-PLACEHOLDER",
+  "description": "Models of electronic parts for @mintplayer/circuit-solver: our own, made from the numbers in the datasheets, and generic ones. Not the makers' SPICE models.",
+  "keywords": [
+    "circuit",
+    "simulation",
+    "spice",
+    "model",
+    "datasheet",
+    "polyglot",
+    "mintplayer"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MintPlayer/MintPlayer.Spark",
+    "directory": "libs/circuits/models"
+  },
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "dist",
+    "polyglot"
+  ],
+  "exports": {
+    "./*": {
+      "types": "./dist/*.d.ts",
+      "default": "./dist/*.js"
+    }
+  },
+  "peerDependencies": {
+    "@mintplayer/circuit-solver": "^1.0.0",
+    "@mintplayer/circuit-spice": "^1.0.0"
+  }
+}

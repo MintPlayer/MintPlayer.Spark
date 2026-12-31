@@ -180,6 +180,7 @@
   <Folder Name="/libs/circuits/">
     <Project Path="libs/circuits/solver/MintPlayer.Circuits/MintPlayer.Circuits.csproj" />
     <Project Path="libs/circuits/spice/MintPlayer.Circuits.Spice/MintPlayer.Circuits.Spice.csproj" />
+    <Project Path="libs/circuits/models/MintPlayer.Circuits.Models/MintPlayer.Circuits.Models.csproj" />
   </Folder>
   <Folder Name="/libs/node_packages/">
     <Project Path="libs/node_packages/ng-spark/ng-spark.esproj">

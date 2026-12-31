@@ -8,7 +8,7 @@ import { BodyMosfet, Channel, Jfet } from "@mintplayer/circuit-solver/fets"
 import { Binary, Constant, Fn2, Formula, FormulaSource, Probe, Reading } from "@mintplayer/circuit-solver/formulas"
 import { DelayLine, Switch } from "@mintplayer/circuit-solver/links"
 import { Capacitor, Inductor, Resistor } from "@mintplayer/circuit-solver/passive"
-import { Bipolar, Depletion, Diode } from "@mintplayer/circuit-solver/semiconductors"
+import { Bipolar, Depletion, Diode, GateLayer, Mosfet } from "@mintplayer/circuit-solver/semiconductors"
 import { CurrentSource, Source } from "@mintplayer/circuit-solver/sources"
 import { Wave } from "@mintplayer/circuit-solver/waves"
 import { Frame, Model } from "./frames"
@@ -385,7 +385,43 @@ const CHARGE: f64 = 1.602176634e-19
 const SILICON: f64 = 1.0359e-10
 const OXIDE: f64 = 3.4531e-11
 
+// LTspice's power MOSFET: three pins, or a fourth one for the body that means nothing.
+fn power(f: Frame, name: string, line: Line, m: Model) {
+  let many = number(f, line, "m", 1.0)
+  let polarity = if m.has("pchan") { -1.0 } else { 1.0 }
+  let d0 = pin(f, line, 1)
+  let s0 = pin(f, line, 3)
+  let d = f.circuit.behind(f, name, "d", d0, m.get("rd", 0.0) / many)
+  let g = f.circuit.behind(f, name, "g", pin(f, line, 2), m.get("rg", 0.0) / many)
+  let s = f.circuit.behind(f, name, "s", s0, m.get("rs", 0.0) / many)
+  let t = Mosfet(d, g, s, polarity, polarity * m.get("vto", 0.0), m.get("kp", 1.0) * many, m.get("lambda", 0.0))
+  t.triode = m.get("mtriode", 1.0)
+  t.gateSource = m.get("cgs", 0.0) * many
+  t.drainLayer = GateLayer(m.get("cgdmin", 0.0) * many, m.get("cgdmax", 0.0) * many, Math.max(m.get("a", 1.0), 0.000001))
+  f.circuit.add(f.path + name, t)
+  if m.get("rds", 0.0) > 0.0 { f.circuit.add(f.path + name + "#ds", Resistor(d0, s0, m.get("rds", 0.0) / many)) }
+  // The diode between source and drain, with a resistance of its own.
+  let n = m.get("n", 1.0)
+  let inside = f.circuit.behind(f, name, "b", s0, m.get("rb", 0.0) / many)
+  let is = m.get("is", 1e-14) * many
+  let body = if polarity > 0.0 { Diode(inside, d0, is, n, m.get("bv", 0.0)) } else { Diode(d0, inside, is, n, m.get("bv", 0.0)) }
+  body.breakdownCurrent = m.get("ibv", 1e-10) * many
+  body.breakdownVt = m.get("nbv", 1.0) * THERMAL
+  body.transit = m.get("tt", 0.0)
+  body.layer = layer(m.get("cjo", 0.0) * many, m.get("vj", 1.0), m.get("m", 0.5), m.get("fc", 0.5))
+  f.circuit.add(f.path + name + "#body", body)
+}
+
 fn mosfet(f: Frame, name: string, line: Line) {
+  for i in 4..Math.min(6, line.words.count) {
+    if f.hasModel(line.words[i]) {
+      let p = f.model(line.words[i])
+      if p.kind == "vdmos" {
+        power(f, name, line, p)
+        return
+      }
+    }
+  }
   let m = f.model(word(line, 5))
   if m.kind != "nmos" && m.kind != "pmos" { throw SpiceError(Trouble.ModelKind, m.kind) }
   let level = m.get("level", 1.0)

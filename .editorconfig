@@ -46,3 +46,6 @@ end_of_line = lf
 
 [libs/circuits/spice/src/generated/**]
 end_of_line = lf
+
+[libs/circuits/models/src/generated/**]
+end_of_line = lf

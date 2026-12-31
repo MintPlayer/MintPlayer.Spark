@@ -1,0 +1,208 @@
+// The parts this package has a model for. Every one is our own model: with the numbers of a part's datasheet, or with the usual ones of its family.
+// None is a maker's SPICE model, and an app says so beside the part.
+
+import "std.collections"
+import "std.strings"
+import { At, BipolarSheet, ComparatorSheet, DarlingtonSheet, DiodeSheet, DriverSheet, GateCharge, IdealOpAmp, MosfetSheet, OnResistance, OpAmpSheet, OptocouplerSheet, Potentiometer, RegulatorSheet, Relay, Saturation, Sheet, StepDownSheet, Timer, Transformer, ZenerSheet } from "./sheets"
+
+enum Family {
+  Diode = 0,
+  Zener = 1,
+  Led = 2,
+  Bipolar = 3,
+  Darlington = 4,
+  Mosfet = 5,
+  OpAmp = 6,
+  Comparator = 7,
+  Regulator = 8,
+  StepDown = 9,
+  Driver = 10,
+  Optocoupler = 11,
+  Timer = 12,
+  Relay = 13,
+  Transformer = 14,
+  Potentiometer = 15
+}
+
+// A figure of the datasheet that the model was asked for and does not give within 10 %, or not within the sheet's limits.
+enum Figure {
+  SwitchingTimes = 0
+}
+
+class Part {
+  var name: string
+  var family: Family
+  // The datasheet that the numbers come from; "" for the family's usual ones.
+  var maker: string = ""
+  var link: string = ""
+  var sheet: Sheet
+  var misses: List<Figure> = List<Figure>()
+  constructor(name: string, family: Family, sheet: Sheet) {
+    this.name = name
+    this.family = family
+    this.sheet = sheet
+  }
+  fn from(maker: string, link: string): Part {
+    this.maker = maker
+    this.link = link
+    return this
+  }
+  fn missing(figure: Figure): Part {
+    this.misses.add(figure)
+    return this
+  }
+}
+
+// Only the most is in some sheets. What is usual is about 0.7 of it.
+fn usual(most: f64): f64 => 0.7 * most
+
+// ---- With the numbers of a datasheet ----
+
+fn d1n4148(): Sheet {
+  let d = DiodeSheet(At(0.73, 0.01))
+  d.series = 0.6
+  d.layer = At(0.0000000000025, 0.0)
+  d.breakdown = 100.0
+  d.recovery = 0.000000008
+  return d
+}
+fn d1n4007(): Sheet {
+  let d = DiodeSheet(At(0.97, 1.0))
+  d.series = 0.03
+  d.layer = At(0.000000000015, 4.0)
+  d.breakdown = 1000.0
+  d.breakdownCurrent = 0.00001
+  d.recovery = 0.000002
+  return d
+}
+fn d1n5819(): Sheet {
+  let d = DiodeSheet(At(0.6, 1.0))
+  d.high = At(0.9, 3.1)
+  d.emission = 1.05
+  d.layer = At(0.00000000011, 4.0)
+  d.breakdown = 45.0
+  return d
+}
+fn d1n4733(): Sheet => ZenerSheet(At(5.1, 0.049), 7.0)
+fn q2n3904(): Sheet {
+  // The least gain of the sheet times 1.73, which puts it in the middle of 100 to 300 at 10 mA.
+  let q = BipolarSheet([At(173.0, 0.01), At(69.0, 0.0001), At(121.0, 0.001), At(104.0, 0.05), At(52.0, 0.1)], At(0.72, 0.01), [Saturation(0.21, 0.05, 0.005)], At(300000000.0, 0.01), At(0.000000000004, 5.0), At(0.000000000008, 0.5))
+  q.storage = At(0.00000014, 0.01)
+  q.storageBase = 0.001
+  return q
+}
+fn bc547b(): Sheet => BipolarSheet([At(290.0, 0.002), At(150.0, 0.00001), At(120.0, 0.1)], At(0.66, 0.002), [Saturation(0.09, 0.01, 0.0005), Saturation(0.25, 0.1, 0.005)], At(300000000.0, 0.01), At(0.0000000000035, 10.0), At(0.000000000009, 0.5))
+fn tip120(): Sheet => DarlingtonSheet(
+  BipolarSheet([At(80.0, 0.02), At(80.0, 0.05)], At(0.75, 0.05), [Saturation(0.9, 0.1, 0.005)], At(10000000.0, 0.05), At(0.0000000001, 10.0), At(0.0000000002, 0.5)),
+  BipolarSheet([At(50.0, 0.5), At(50.0, 3.0)], At(0.95, 3.0), [Saturation(0.5, 3.0, 0.15)], At(5000000.0, 1.0), At(0.0000000002, 10.0), At(0.0000000004, 0.5)))
+fn m2n7002(): Sheet {
+  let m = MosfetSheet(2.1, OnResistance(1.2, 10.0, 0.5), At(0.32, 0.2), 0.00000000002, 0.000000000011, 0.000000000004, 25.0, At(0.88, 0.4), 60.0)
+  m.weak = OnResistance(1.7, 5.0, 0.05)
+  return m
+}
+fn irf540(): Sheet {
+  // The sheet gives the least transconductance and the most resistance and charge.
+  let m = MosfetSheet(3.0, OnResistance(0.06, 10.0, 17.0), At(12.0, 17.0), 0.0000000017, 0.00000000056, 0.00000000012, 25.0, At(1.3, 28.0), 100.0)
+  m.charge = GateCharge(usual(0.000000072), usual(0.000000011), usual(0.000000032), 10.0, 80.0, 17.0)
+  m.recovery = 0.00000018
+  return m
+}
+fn lm358(): Sheet {
+  let o = OpAmpSheet(100000.0, 1000000.0, 500000.0)
+  o.offset = 0.002
+  o.bias = 0.000000045
+  o.high = 1.3
+  o.low = 0.005
+  o.ohm = 40.0
+  o.supply = 0.0007
+  return o
+}
+fn tl072(): Sheet {
+  let o = OpAmpSheet(200000.0, 3000000.0, 20000000.0)
+  o.bias = 0.000000000065
+  o.ohm = 100.0
+  o.supply = 0.0014
+  return o
+}
+fn lm393(): Sheet {
+  // The response of 300 ns, less the time in which 5.1 kohm charges the sheet's 15 pF.
+  let c = ComparatorSheet(200000.0, At(1.5, 0.021), 0.000000247)
+  c.bias = 0.0000000035
+  return c
+}
+fn optocoupler4n35(): Sheet {
+  let o = OptocouplerSheet(At(1.3, 0.01), 1.3, 0.000005)
+  o.across = 0.0000000000006
+  return o
+}
+
+// ---- With the usual numbers of a family ----
+
+fn led(volt: f64): Sheet {
+  let d = DiodeSheet(At(volt, 0.02))
+  d.series = 5.0
+  d.emission = 2.5
+  d.layer = At(0.00000000002, 0.0)
+  d.breakdown = 5.0
+  return d
+}
+fn small(pnp: bool): Sheet {
+  let q = BipolarSheet([At(200.0, 0.01), At(150.0, 0.0001), At(100.0, 0.1)], At(0.7, 0.01), [Saturation(0.2, 0.1, 0.01)], At(250000000.0, 0.01), At(0.000000000005, 5.0), At(0.00000000001, 0.5))
+  q.pnp = pnp
+  return q
+}
+fn switching(pchannel: bool): Sheet {
+  let m = MosfetSheet(2.0, OnResistance(0.05, 10.0, 5.0), At(8.0, 5.0), 0.000000001, 0.0000000003, 0.00000000008, 25.0, At(0.9, 5.0), 60.0)
+  m.charge = GateCharge(0.000000022, 0.000000004, 0.000000006, 10.0, 48.0, 5.0)
+  m.recovery = 0.00000005
+  m.pchannel = pchannel
+  return m
+}
+
+// All parts. The names with a datasheet come first; the others start with "generic".
+fn parts(): List<Part> => [
+  Part("1N4148", Family.Diode, d1n4148()).from("Vishay", "https://www.vishay.com/docs/81857/1n4148.pdf"),
+  Part("1N4007", Family.Diode, d1n4007()).from("Vishay", "https://www.vishay.com/docs/88503/1n4001.pdf"),
+  Part("1N5819", Family.Diode, d1n5819()).from("Vishay", "https://www.vishay.com/docs/88525/1n5817.pdf"),
+  Part("1N4733A", Family.Zener, d1n4733()).from("Vishay", "https://www.vishay.com/docs/85816/1n4728a.pdf"),
+  Part("2N3904", Family.Bipolar, q2n3904()).from("onsemi", "https://www.onsemi.com/pdf/datasheet/2n3903-d.pdf"),
+  Part("BC547B", Family.Bipolar, bc547b()).from("onsemi", "https://www.onsemi.com/pdf/datasheet/bc550-d.pdf"),
+  Part("TIP120", Family.Darlington, tip120()).from("onsemi", "https://www.onsemi.com/pdf/datasheet/tip120-d.pdf"),
+  Part("2N7002", Family.Mosfet, m2n7002()).from("onsemi", "https://www.onsemi.com/pdf/datasheet/nds7002a-d.pdf"),
+  Part("IRF540", Family.Mosfet, irf540()).from("Vishay", "https://www.vishay.com/docs/91021/irf540.pdf").missing(Figure.SwitchingTimes),
+  Part("LM358", Family.OpAmp, lm358()).from("Texas Instruments", "https://www.ti.com/lit/ds/symlink/lm2904-n.pdf"),
+  Part("TL072", Family.OpAmp, tl072()).from("Texas Instruments", "https://www.ti.com/lit/ds/symlink/tl071.pdf"),
+  Part("LM393B", Family.Comparator, lm393()).from("Texas Instruments", "https://www.ti.com/lit/ds/symlink/lm393.pdf"),
+  Part("MC7805", Family.Regulator, RegulatorSheet(5.0, 2.0, At(0.0013, 1.5), 0.0032, 2.2)).from("onsemi", "https://www.onsemi.com/pdf/datasheet/mc7800-d.pdf"),
+  Part("LM317", Family.Regulator, RegulatorSheet(1.25, 2.0, At(0.00125, 1.5), 0.00005, 2.2)).from("Texas Instruments", "https://www.ti.com/lit/ds/symlink/lm317.pdf"),
+  Part("LM2596", Family.StepDown, StepDownSheet(1.23, 150000.0, At(1.16, 3.0), 0.005)).from("Texas Instruments", "https://www.ti.com/lit/ds/symlink/lm2596.pdf"),
+  Part("TC4427", Family.Driver, DriverSheet(7.0, 1.5, 0.00000002, 0.00000004, 1.6, 0.002)).from("Microchip", "https://ww1.microchip.com/downloads/en/DeviceDoc/20001422G.pdf").missing(Figure.SwitchingTimes),
+  Part("4N35", Family.Optocoupler, optocoupler4n35()).from("Vishay", "https://www.vishay.com/docs/81181/4n35.pdf"),
+
+  Part("generic diode", Family.Diode, d1n4007()),
+  Part("generic red LED", Family.Led, led(1.9)),
+  Part("generic green LED", Family.Led, led(2.2)),
+  Part("generic blue LED", Family.Led, led(3.1)),
+  Part("generic NPN", Family.Bipolar, small(false)),
+  Part("generic PNP", Family.Bipolar, small(true)),
+  Part("generic N-MOSFET", Family.Mosfet, switching(false)),
+  Part("generic P-MOSFET", Family.Mosfet, switching(true)),
+  Part("generic op-amp", Family.OpAmp, OpAmpSheet(100000.0, 1000000.0, 1000000.0)),
+  Part("generic ideal op-amp", Family.OpAmp, IdealOpAmp()),
+  Part("generic comparator", Family.Comparator, ComparatorSheet(200000.0, At(0.4, 0.004), 0.0000005)),
+  Part("generic 5 V regulator", Family.Regulator, RegulatorSheet(5.0, 2.0, At(0.005, 1.0), 0.004, 1.5)),
+  Part("generic optocoupler", Family.Optocoupler, OptocouplerSheet(At(1.2, 0.01), 1.0, 0.000005)),
+  Part("generic 555", Family.Timer, Timer()),
+  Part("generic 5 V relay", Family.Relay, Relay(5.0, 70.0)),
+  Part("generic 12 V relay", Family.Relay, Relay(12.0, 360.0)),
+  Part("generic transformer", Family.Transformer, Transformer(10.0)),
+  Part("generic potentiometer", Family.Potentiometer, Potentiometer(10000.0, 0.5))
+]
+
+fn find(name: string): Part? {
+  let wanted = name.toLowerAscii()
+  for part in parts() {
+    if part.name.toLowerAscii() == wanted { return part }
+  }
+  return null
+}

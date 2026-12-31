@@ -218,7 +218,11 @@ class Library {
     let kind = if like == "" { words[2] } else if words.count > 3 && settingOf(words[3]) == null { words[3] } else { "" }
     let model = ModelText(words[1], kind)
     model.like = like
-    for setting in settingsOf(words, 3) { model.values.set(setting.name, setting.value) }
+    for i in 3..words.count {
+      let setting = settingOf(words[i])
+      // A word alone is a switch, such as `pchan`.
+      if setting != null { model.values.set(setting.name, setting.value) } else if words[i] != kind { model.values.set(words[i], "1") }
+    }
     scope.models.set(model.name, model)
     return scope
   }
