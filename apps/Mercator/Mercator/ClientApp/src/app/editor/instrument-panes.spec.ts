@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { instrumentOf, instrumentPane, keepInstruments, keptInstruments, openInstruments, withInstruments, type KeptInstrument } from './instrument-panes';
-import { toolSetOf } from './tool-presets';
-import { defaultToolLayout, SIMULATION_PANE, toolPaneOptions, toolWindows, withToolPane, type ToolDock } from './tool-windows';
+import { TOOLS_PANE, toolSetOf } from './tool-presets';
+import { defaultToolLayout, SIMULATION_PANE, toolPaneOptions, toolWindows, withToolPane, withToolPaneShown, type ToolDock } from './tool-windows';
 
 // The instruments' windows of each drawing (docs/mercator_simulation_PRD.md D36).
 
@@ -17,6 +17,19 @@ function dockOf(width = 1600, height = 900): ToolDock {
 }
 
 describe('the windows of the instruments', () => {
+  it('take half of the room below the drawing on a phone, and keep a height that the user made larger', () => {
+    const dock = dockOf(390, 700);
+    const shown = withToolPaneShown(defaultToolLayout(dock), SCOPE, dock);
+    const root = shown.root;
+    if (root?.kind !== 'split') throw new Error('the drawing alone');
+    const share = (sizes: readonly number[] | undefined) => (sizes ? sizes[1] / sizes[0] : null);
+    expect([root.direction, share(root.sizes)]).toEqual(['vertical', 1]);
+    expect(root.children[1]).toMatchObject({ kind: 'stack', activePane: SCOPE });
+    const higher = { ...defaultToolLayout(dock), root: { ...root, children: [root.children[0], { kind: 'stack' as const, panes: [TOOLS_PANE] }], sizes: [1, 3] } };
+    const kept = withToolPaneShown(higher, SCOPE, dock).root;
+    expect(kept?.kind === 'split' ? share(kept.sizes) : null).toBeCloseTo(3);
+  });
+
   it('are known by the handle of their instrument', () => {
     expect(instrumentOf(SCOPE)).toBe('1A');
   });

@@ -10,9 +10,10 @@ scope (PCB §1 and §6, on the owner's word of 2026-12-16; MB §9). The owner's 
 
 - **Every question is answered** (grill, 2026-12-30, §5).
 - **P1, the engine, is merged** (#966, 2026-12-31). §8.1 says what it is; **P2, the analogue parts, is merged too** (#967, 2026-12-31, §8.2).
-- **NOW: P3 (§8.3): all seven steps are written and tried by hand,** and its pull request #964 is what is left. What still needs the owner is S8 (their phone) and the requests to the makers. On this branch, `feat/mercator-simulation`, which was rebased onto master after P2. It is worked on in `C:\Repos\a\MintPlayer.Spark`.
+- **P3, the simulation, is merged and live** (#964, 2026-12-31, §8.3): it runs on mercator.mintplayer.com.
+- **What is open:** the owner's second look on their phone (S8), the makers' answers (D35), and the comparison with Multisim, which the owner wants later (§8, "Later").
 - The spikes of before P1 are run (§6.1): S2, S4, S5, S6 and S9 passed, S1 and S3 passed for what they covered, **S10 missed its target**. S8 needs the owner's phone.
-- **The order:** P1 the engine, P2 the analogue parts, then P3, the whole simulation in Mercator in **one** pull request (#964, which holds this file and stays a draft until then).
+- **The order was:** P1 the engine, P2 the analogue parts, then P3, the whole simulation in Mercator in **one** pull request (#964).
 - **The one result to know:** we can write the engine ourselves. A test solver of 160 lines gave ngspice's answers within 0.1 % on three circuits, took a changed part while
   running, and was faster on small circuits (§2.3, E14 to E16).
 - **What the spikes changed:** the engine must also check that currents have settled (D28), models from datasheets need held-back numbers as their test (D35), and an oscilloscope is drawn as bars, not
@@ -205,6 +206,11 @@ Three pieces with a narrow edge between them:
     own phone layout applies.
   - Which panels are open and where is remembered as the dock's layout is. Deleting an instrument closes its panel.
   - **Its context menu has the same** (owner: "or a context menu item"): "Open panel", with a long press on a touch screen. So does a button in its properties.
+  - **With a finger the page finds both itself** (S8, the owner on their phone, 2026-12-31: "I cannot double-tap, or hold down the oscilloscope symbol to view the signals"). A phone's
+    browser can't be counted on for a `dblclick`, and the menu of a hold opens only with Select armed, in the tab that edits. So two taps on an instrument within 450 ms open its window, and
+    so does a hold while the circuit runs or wherever the menu can't open. The instrument is found by its place, and a press on it is never its wires', however near a finger is to them.
+  - **On a phone an instrument takes half of the room when it opens** (2026-12-31). It is a tab below the drawing, across the screen, and there the windows were as high as a row of tools,
+    which cut the lower part of the oscilloscope's screen off. A height that the user made larger stays.
   - The keymap decides what a double click does, as for a sheet symbol, whose double click opens its sheet (PCB §5.9 A9).
   - A closed panel stops drawing, but its instrument goes on measuring.
   - Nothing is left out on a phone: placing, wiring, operating and reading all work there. S8 measures speed and legibility.
@@ -272,6 +278,10 @@ Three pieces with a narrow edge between them:
       | Vishay | Only with written permission. Its site also forbids downloading by a script | privacy@vishay.com, for questions about its terms |
       | Microchip | Only with written permission (copyright page, seen in a search result) | legal.department@microchip.com, with its form |
       | Diodes Incorporated | Only with written permission; a model's header allows copies for research and design only | legal@diodes.com |
+
+      **The requests** (owner's approval of the text, 2026-12-31): seven emails, from the owner's address, are scheduled in their Outlook for Monday 2027-01-04 at
+      9:00: Texas Instruments, STMicroelectronics, Diodes Incorporated, Infineon, Nexperia, Vishay and Microchip. Microchip's goes without its form, which asks for a postal
+      address, and offers to send it. onsemi's form was submitted on 2026-12-31. Its server accepted it; the page showed no confirmation.
 
       So no maker's model is included yet. Those that Analog Devices made itself may be, by its licence.
   - **For the other parts, our own model** with the values of the datasheet, the datasheet named (as for footprints, PCB D7).
@@ -579,7 +589,7 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
   - [x] S2, our own engine. [x] S4, the families of parts.
   - [x] S5, vendors' models. [x] S10, datasheets (target missed). [x] S9, digital. [x] S6, the oscilloscope.
   - [x] S3, the instrument: model and files. [x] S1, from sheet to answer: one design of three. What they did not cover is P3's first step.
-  - [ ] S8, the phone.
+  - [ ] S8, the phone. The owner tried it on 2026-12-31: an oscilloscope's window could not be opened with a finger (D36, fixed). Speed and legibility are to be looked at again after that.
 - [x] P1, the engine (#966, merged 2026-12-31):
   - [x] What S2 left: Gear's method, a sparse way to choose the order, charge inside the parts, and a run in .NET.
   - [x] What S5 and S10 found (D28): the check on currents, limiting for switches, a start that finds the LM358's resting point, the TPS54331. [x] What S9 found: digital events without an analogue step.
@@ -595,12 +605,13 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
   - [x] The model in the part's properties, the pin map, and adding a vendor's model: tried by hand on a desktop and at 390 px (§8.2, steps 5 to 7).
   - [x] Its pull request: #967, merged 2026-12-31.
 - [x] Read and note the terms (D35, 2026-12-31) of Analog Devices, Texas Instruments, onsemi, Infineon, STMicroelectronics, Nexperia, Vishay, Microchip and Diodes Incorporated (D35).
-- [ ] Later, with the owner: the requests to the makers whose terms do not allow it.
-- [ ] Later, with the owner: **a comparison with Multisim** (the owner's offer, 2026-12-31: a trial, which runs for 7 days, so it is installed only when everything below is ready).
-  - The engine's numbers are already held against theory and ngspice (S7, §8.1). Multisim is for what those can't show: the **instruments'** readings (multimeter on AC, wattmeter, Bode, oscilloscope measurements),
-    digital parts beside analogue ones, and how a run feels to use.
-  - Before the trial starts: about ten circuits as drawings, our own answer to each, a list of what to read off in Multisim, and the model values typed in on both sides, so that the same part is compared.
-  - Its terms are read first: what may be written down of its results in a public repository.
+- [ ] Later, with the owner: the requests to the makers whose terms do not allow it. [x] Seven are scheduled for 2027-01-04, and onsemi's form is submitted (D35). [ ] Their answers.
+- [x] **The instruments' readings beside theory and ngspice** (2026-12-31, [mercator_simulation_comparison.md](mercator_simulation_comparison.md)): twelve circuits, with the
+  multimeter, wattmeter, Bode plotter, oscilloscope and logic analyser. The largest difference is under 0.25 %.
+- [ ] **A comparison with Multisim** (owner, 2026-12-31: "I still want to do the multisim comparison, but later"), with a trial of 7 days.
+  - Its terms, read on 2026-12-31: a trial is "for internal evaluation purposes only", and its results or "other performance data" may not be disclosed without NI's
+    written approval. So Multisim's numbers can't stand in this public repository.
+  - So its numbers stay with the owner, unless NI allows it in writing. The twelve circuits above are ready to be drawn there.
 - [x] P3, the simulation: the seven steps of §7 (§8.3). Its pull request is #964.
   - [x] Moved here from P2: KiCad's `Sim.*` fields in a user's own import (D17).
 
