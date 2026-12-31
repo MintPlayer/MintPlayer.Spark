@@ -1,0 +1,13 @@
+[
+  {"name":"LM358","prefix":"U","description":"Dual operational amplifier","pins":[["A","1","","output"],["A","2","-",""],["A","3","+",""],["B","5","+",""],["B","6","-",""],["B","7","","output"],["C","4","V-",""],["C","8","V+",""]],"nodes":"1 2 3 4 5","want":"5=1 2=2 1=3 4=4 3=8 | 1=5 2=6 5=7 4=4 3=8"},
+  {"name":"LM358","prefix":"U","description":"Dual operational amplifier","pins":[["A","1","","output"],["A","2","-",""],["A","3","+",""],["B","5","+",""],["B","6","-",""],["B","7","","output"],["C","4","V-",""],["C","8","V+",""]],"nodes":"inp inn vcc vee out","want":"out=1 inn=2 inp=3 vee=4 vcc=8 | inp=5 inn=6 out=7 vee=4 vcc=8"},
+  {"name":"LM358","prefix":"U","description":"Dual operational amplifier","pins":[["A","1","","output"],["A","2","-",""],["A","3","+",""],["B","5","+",""],["B","6","-",""],["B","7","","output"],["C","4","V-",""],["C","8","V+",""]],"nodes":"out in- in+ v+ v-","want":"out=1 in-=2 in+=3 v-=4 v+=8 | in+=5 in-=6 out=7 v-=4 v+=8"},
+  {"name":"IRF540","prefix":"Q","description":"N-channel MOSFET","pins":[["A","1","G",""],["A","2","D",""],["A","3","S",""]],"nodes":"d g s","want":"g=1 d=2 s=3"},
+  {"name":"IRF540","prefix":"Q","description":"N-channel MOSFET","pins":[["A","1","G",""],["A","2","D",""],["A","3","S",""]],"nodes":"10 20 30","want":"20=1 10=2 30=3"},
+  {"name":"1N4148","prefix":"D","description":"Diode","pins":[["A","1","K",""],["A","2","A",""]],"nodes":"a k","want":"k=1 a=2"},
+  {"name":"XY99","prefix":"U","description":"A chip","pins":[["A","1","V_{IN}",""],["A","2","GND",""],["A","3","SW",""],["A","4","NC","none"]],"nodes":"gnd sw vin comp","want":"vin=1 gnd=2 sw=3"},
+  {"name":"XY98","prefix":"U","description":"A chip","pins":[["A","2","2",""],["A","1","1",""],["A","3","3",""]],"nodes":"1 2 3","want":"2=2 1=1 3=3"},
+  {"name":"XY97","prefix":"U","description":"A chip","pins":[["A","1","AA",""],["A","2","BB",""]],"nodes":"x y","want":"x=1 y=2"},
+  {"name":"XY96","prefix":"U","description":"A chip","pins":[["A","1","AA",""],["A","2","BB",""]],"nodes":"x y z","want":""},
+  {"name":"XY95","prefix":"IC","description":"A chip","pins":[["G$1","VIN","VIN",""],["G$1","!EN!","!EN!",""],["G$1","GND@1","GND@1",""],["G$1","GND@2","GND@2",""]],"nodes":"vin gnd en","want":"vin=VIN en=!EN! gnd=GND@1 gnd=GND@2"}
+]

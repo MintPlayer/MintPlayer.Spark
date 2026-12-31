@@ -1,6 +1,6 @@
 import type { CommandRun } from './command-session';
 import type { NewBoard } from './pcb-board-plans';
-import type { BoardsChange, LibraryFootprint, TakenLayout } from './pcb-place';
+import type { BoardsChange, LibraryFootprint, PcbSimulationOp, TakenLayout } from './pcb-place';
 
 // The commands of a design with several boards (docs/mercator_multi_board_PRD.md D2, D8, D42, D43, D44): a board, or another way to build the
 // design; parts to another board; a layout taken over; the symbol that says where a signal may lead to another board. What only the worker
@@ -11,6 +11,7 @@ export const PCB_SEND_DIALOG = 'pcbSend';
 export const PCB_BOARD_DIALOG = 'pcbBoardForm';
 export const PCB_TAKE_LAYOUT_DIALOG = 'pcbTakeLayout';
 export const PCB_FOOTPRINT_DIALOG = 'pcbFootprint';
+export const PCB_SIMULATION_DIALOG = 'pcbSimulation';
 
 /** What SENDTOBOARD's form is about: the selected gates or footprints by handle, or parts by id (the tray's). */
 export interface SendRequest {
@@ -42,6 +43,9 @@ export interface FootprintAnswer {
   /** The footprint itself, when it comes from the library and not from the design. */
   readonly library?: LibraryFootprint;
 }
+
+/** What SIMULATIONMODEL's form answers. */
+export type SimulationAnswer = Omit<PcbSimulationOp, 'op'>;
 
 /** SENDTOBOARD (D8): the selected parts, or `parts`, with what belongs to them, to another board. */
 export const sendToBoardCommand =
@@ -87,4 +91,12 @@ export const footprintRun: CommandRun = async (io) => {
   if (handles.length === 0) return;
   const answer = await io.dialog<FootprintAnswer>({ prompt: 'pcbFootprint', dialog: PCB_FOOTPRINT_DIALOG, data: { handles } satisfies SendRequest });
   if (answer !== null) io.modify('pcbFootprint', [], { kind: 'pcb', op: { op: 'boards', change: { do: 'footprint', ...answer } } });
+};
+
+/** SIMULATIONMODEL (simulation PRD D16): what the selected parts are in a simulation. */
+export const simulationRun: CommandRun = async (io) => {
+  const handles = (await io.select({ prompt: 'pcbSimulationSelect' })).map(({ handle }) => handle);
+  if (handles.length === 0) return;
+  const answer = await io.dialog<SimulationAnswer>({ prompt: 'pcbSimulation', dialog: PCB_SIMULATION_DIALOG, data: { handles } satisfies SendRequest });
+  if (answer !== null) io.modify('pcbSimulation', [], { kind: 'pcb', op: { op: 'simulation', ...answer } });
 };

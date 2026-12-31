@@ -21,7 +21,7 @@ import {
 import { autorouteCommand } from './pcb-autoroute';
 import { movePartsCommand } from './pcb-move';
 import { placeAllCommand } from './pcb-arrange';
-import { boardFormCommand, boardSymbolRun, completeSymbolRun, footprintRun, sendToBoardCommand, takeLayoutRun } from './pcb-boards-commands';
+import { boardFormCommand, boardSymbolRun, completeSymbolRun, footprintRun, simulationRun, sendToBoardCommand, takeLayoutRun } from './pcb-boards-commands';
 import { suggestSplitRun } from './pcb-split';
 import { panelRun } from './pcb-panel';
 import { boardSetupCommand, flipCommand, holeCommand, outlineCommand, rulesCommand, zoneCommand } from './pcb-board-commands';
@@ -233,6 +233,7 @@ export const PCB_DESIGN_COMMANDS: readonly DraftingCommand[] = [
   { id: 'pcbNewBoard', group: 'draw', aliases: ['NEWBOARD'], run: boardFormCommand({ form: 'newBoard' }) },
   { id: 'pcbSend', group: 'draw', aliases: ['SENDTOBOARD'], run: sendToBoardCommand() },
   { id: 'pcbFootprint', group: 'draw', aliases: ['CHOOSEFOOTPRINT'], run: footprintRun },
+  { id: 'pcbSimulation', group: 'draw', aliases: ['SIMULATIONMODEL', 'SIMMODEL'], run: simulationRun },
   { id: 'pcbNewImplementation', group: 'draw', aliases: ['IMPLEMENTATION'], run: boardFormCommand({ form: 'newImplementation' }) },
   { id: 'pcbSplit', group: 'draw', aliases: ['SUGGESTSPLIT'], run: suggestSplitRun },
   { id: 'pcbPanel', group: 'draw', aliases: ['PCBPANEL'], run: panelRun },

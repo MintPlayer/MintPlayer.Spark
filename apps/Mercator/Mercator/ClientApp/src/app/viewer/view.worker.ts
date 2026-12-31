@@ -283,6 +283,7 @@ import { caseModify } from './worker/case-modify';
 import { answerPcbOutputs, isPcbOutputQuery } from './worker/pcb-fab';
 import { isAnnotateChange } from './worker/annotations';
 import { pcbModify } from './worker/pcb-modify';
+import { partModel } from './worker/pcb-simulation';
 import { numberCopies } from './worker/part-copies';
 import { pcbFollowersInCommand } from './worker/pcb-followers';
 import { settleOnSheet } from './worker/sheet-grid';
@@ -1856,6 +1857,7 @@ async function answerProperties(view: Opened, request: Extract<ViewRequest, { ty
     pointMode: document.header.pointDisplayMode,
     corners: cornersOf(entities),
     pointSource: pointSourceOfSelection(entities),
+    simulation: document.header.pcb !== null && isPcbDesign(document) ? partModel(document, document.header.pcb, entities) : null,
   });
 }
 

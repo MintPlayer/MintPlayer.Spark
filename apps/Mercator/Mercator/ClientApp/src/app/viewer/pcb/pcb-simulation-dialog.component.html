@@ -1,0 +1,163 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.cmdPcbSimulation' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-pcb-simulation>
+      @if (facts(); as facts) {
+        <p class="note" data-pcb-simulation-parts>{{ names() }}: {{ facts.value }}</p>
+        <div class="fields">
+          <label>
+            {{ 'app.simModel' | t }}
+            <bs-select [title]="'app.simModel' | t" [ngModel]="pick()" (ngModelChange)="choose($event)" data-pcb-simulation-pick>
+              <option [ngValue]="PROPOSED">{{ 'app.simPickProposed' | t }}</option>
+              <option [ngValue]="TEXT">{{ 'app.simPickText' | t }}</option>
+              <option [ngValue]="NOTHING">{{ 'app.simIs_notSimulated' | t }}</option>
+              <optgroup [label]="'app.simPickBasic' | t">
+                @for (one of basics(); track one.key) {
+                  <option [ngValue]="one.key">{{ one.label }}</option>
+                }
+              </optgroup>
+              <optgroup [label]="'app.simPickGeneric' | t">
+                @for (one of generic(); track one.key) {
+                  <option [ngValue]="one.key">{{ one.label }}</option>
+                }
+              </optgroup>
+              <optgroup [label]="'app.simPickDatasheet' | t">
+                @for (one of withSheet(); track one.key) {
+                  <option [ngValue]="one.key">{{ one.label }}</option>
+                }
+              </optgroup>
+            </bs-select>
+          </label>
+        </div>
+
+        @if (pick() === PROPOSED) {
+          <app-pcb-model-facts [facts]="facts.proposed.facts" data-pcb-simulation-proposed />
+        }
+        @if (choice(); as choice) {
+          @if (choice.link !== '') {
+            <p class="note">
+              {{ 'app.simOrigin_datasheet' | t }}
+              <a [href]="choice.link" target="_blank" rel="noopener noreferrer">{{ 'app.simDatasheet' | t }} ({{ choice.maker }})</a>
+            </p>
+          }
+          @if (choice.settings.length > 0) {
+            <div class="fields">
+              @for (name of choice.settings; track name) {
+                <label>
+                  {{ 'app.simSetting_' + name | t }}
+                  @if (name === 'momentary') {
+                    <bs-select [title]="'app.simSetting_momentary' | t" [ngModel]="settings()[name] === '1' ? '1' : ''" (ngModelChange)="set(name, $event)" [attr.data-pcb-simulation-setting]="name">
+                      <option [ngValue]="''">{{ 'app.optionNo' | t }}</option>
+                      <option [ngValue]="'1'">{{ 'app.optionYes' | t }}</option>
+                    </bs-select>
+                  } @else {
+                    <input
+                      type="text"
+                      autocomplete="off"
+                      spellcheck="false"
+                      [placeholder]="name === 'position' ? '0.5' : ('app.simByValue' | t)"
+                      [value]="settings()[name] ?? ''"
+                      (input)="set(name, $any($event.target).value)"
+                      [attr.data-pcb-simulation-setting]="name"
+                    />
+                  }
+                </label>
+              }
+            </div>
+          }
+        }
+
+        @if (pick() === TEXT) {
+          <p class="note">{{ 'app.simTextNote' | t }}</p>
+          <textarea rows="6" spellcheck="false" class="spice" [attr.aria-label]="'app.simPickText' | t" [value]="text()" (input)="typed($any($event.target).value)" data-pcb-simulation-text></textarea>
+          <!-- The browser's own file field speaks the browser's language: a button of ours opens it, as the parts page does. -->
+          <input #file type="file" hidden accept=".lib,.mod,.cir,.sub,.txt,.spi,.sp,.ckt,.inc" (change)="load($event)" data-pcb-simulation-file />
+          <button type="button" [color]="colors.secondary" [title]="'app.simTextFileTitle' | t" (click)="file.click()">{{ 'app.simTextFile' | t }}</button>
+          @if (read(); as read) {
+            @if (text().trim() !== '') {
+              @if (read.offers.length > 1) {
+                <div class="fields">
+                  <label>
+                    {{ 'app.simTextWhich' | t }}
+                    <bs-select [title]="'app.simTextWhich' | t" [ngModel]="read.picked?.name" (ngModelChange)="ask($event)" data-pcb-simulation-entry>
+                      @for (offer of read.offers; track offer.name) {
+                        <option [ngValue]="offer.name">{{ offer.name }} ({{ offer.kind }})</option>
+                      }
+                    </bs-select>
+                  </label>
+                </div>
+              }
+              @for (problem of read.picked?.problems ?? []; track $index) {
+                <bs-alert color="danger" data-pcb-simulation-refused>{{ 'app.simTrouble_' + problem.trouble | t }} {{ problem.subject }}</bs-alert>
+              }
+              @for (problem of read.problems; track $index) {
+                <bs-alert [color]="read.offers.length === 0 ? 'danger' : 'warning'" data-pcb-simulation-problem>{{ 'app.simTrouble_' + problem.trouble | t }} {{ problem.subject }}</bs-alert>
+              }
+              @if (read.offers.length === 0 && read.problems.length === 0) {
+                <bs-alert color="danger" data-pcb-simulation-none>{{ 'app.simTextNone' | t }}</bs-alert>
+              }
+            }
+          }
+        }
+
+        @if (rows().length > 0) {
+          <h3 class="heading">{{ 'app.simPins' | t }}</h3>
+          <p class="note">{{ 'app.simPinsNote' | t }}</p>
+          <div class="map">
+            <div class="symbols">
+              @for (symbol of facts.symbols; track $index) {
+                <app-part-preview class="medium" [preview]="symbol.preview" [marked]="markedOn(symbol.gate)" [label]="names()" data-pcb-simulation-symbol />
+              }
+            </div>
+            <div class="rows">
+              @for (row of rows(); track $index) {
+                @if (startsUnit($index)) {
+                  <p class="unit">{{ 'app.simUnit' | t }} {{ row.unit + 1 }}</p>
+                }
+                <div class="row-line">
+                  <span class="node">{{ nodeLabel(row.node) }}</span>
+                  <bs-select [title]="nodeLabel(row.node)" [ngModel]="row.pin" (ngModelChange)="setPin($index, $event)" (focusin)="mark(row.pin)" [attr.data-pcb-simulation-node]="row.unit + ':' + row.node">
+                    <option [ngValue]="''">{{ 'app.simNoPin' | t }}</option>
+                    @for (pin of facts.pins; track pin.id) {
+                      <option [ngValue]="pin.id">{{ pinLabel(pin) }}</option>
+                    }
+                  </bs-select>
+                  <button type="button" [color]="colors.secondary" [title]="'app.simAddPin' | t" [attr.aria-label]="'app.simAddPin' | t" [disabled]="row.pin === ''" (click)="addPin($index)">+</button>
+                </div>
+              }
+              <label class="units">
+                {{ 'app.simUnits' | t }}
+                <input type="number" min="1" max="50" [value]="units()" (change)="setUnits($any($event.target).value)" data-pcb-simulation-units />
+              </label>
+            </div>
+          </div>
+          @if (unmapped() > 0) {
+            <bs-alert color="warning" data-pcb-simulation-open>{{ 'app.simPinsOpen' | t }}</bs-alert>
+          }
+          @if (unused().length > 0) {
+            <p class="note" data-pcb-simulation-idle>{{ 'app.simIdle' | t }} {{ unused().join(', ') }}</p>
+          }
+        }
+
+        @if (facts.alike > facts.of.length) {
+          <div class="fields">
+            <label>
+              {{ 'app.simFor' | t }}
+              <bs-select [title]="'app.simFor' | t" [ngModel]="all()" (ngModelChange)="all.set($event)" data-pcb-simulation-scope>
+                <option [ngValue]="true">{{ 'app.simForAll' | t }} ({{ facts.alike }})</option>
+                <option [ngValue]="false">{{ 'app.simForThese' | t }} ({{ names() }})</option>
+              </bs-select>
+            </label>
+          </div>
+        }
+      } @else {
+        <p class="note">{{ 'app.pcbBoardSetupReading' | t }}</p>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbDialogCancelTitle' | t" (click)="dismissed.emit()">{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="!ready()" (click)="apply()" data-pcb-simulation-apply>{{ 'app.simApply' | t }}</button>
+  </ng-container>
+</bs-modal>

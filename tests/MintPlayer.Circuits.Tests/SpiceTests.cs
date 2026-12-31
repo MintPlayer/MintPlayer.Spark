@@ -11,7 +11,7 @@ public class SpiceTests
 {
     public sealed record Case(string Name, string From, string Netlist, JsonElement[][]? Rest, double? Until, double? Step, JsonElement[][]? At,
         JsonElement[][]? Cross, JsonElement[][]? Ac, double Within, double Late);
-    public sealed record Texts(JsonElement[][] Values, JsonElement[][] Numbers, JsonElement[][] Formulas, JsonElement[][] Refused);
+    public sealed record Texts(JsonElement[][] Values, JsonElement[][] Numbers, JsonElement[][] Formulas, JsonElement[][] Offers, JsonElement[][] Refused);
 
     private static readonly Case[] Circuits = Course.Fixture<Case[]>("circuits.json");
     private static readonly Texts All = Course.Fixture<Texts>("texts.json");
@@ -101,6 +101,18 @@ public class SpiceTests
             circuit.finish();
             circuit.problems.Any(p => p.kind == Enum.Parse<Trouble>(Text(row[3])) && p.subject == Text(row[4])).Should()
                 .BeTrue($"{row[0]} is named, beside {string.Join("; ", circuit.problems.Select(p => $"{p.kind} {p.subject}"))}");
+        }
+    }
+
+    [Fact]
+    public void What_a_text_has_for_a_part_is_offered_and_tried()
+    {
+        foreach (var row in All.Offers)
+        {
+            var library = Library.read(Text(row[0]));
+            var said = library.offers.Select(offer =>
+                $"{offer.name} {offer.kind} {string.Join(' ', offer.nodes)}: {string.Join(", ", OffersModule.problemsOf(library, offer).Select(p => $"{p.kind} {p.subject}"))}");
+            string.Join('|', said).Should().Be(string.Join('|', row[1].EnumerateArray().Select(e => e.GetString())));
         }
     }
 

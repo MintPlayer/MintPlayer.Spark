@@ -1,0 +1,34 @@
+// A part with one of the models of a text: as a line of a netlist, and tried without anything around it.
+
+import "std.collections"
+import { Circuit } from "./circuit"
+import { Library, Offer } from "./library"
+import { Problem } from "./problems"
+
+// The element with a model between nodes, in the order of `offer.nodes`. The body of a planar MOSFET is on its source.
+fn elementLine(offer: Offer, name: string, nodes: List<string>): string {
+  var all = ""
+  for node in nodes { all = all + " " + node }
+  return match offer.kind {
+    "subckt" => "x${name}${all} ${offer.name}"
+    "d" => "d${name}${all} ${offer.name}"
+    "npn" => "q${name}${all} ${offer.name}"
+    "pnp" => "q${name}${all} ${offer.name}"
+    "njf" => "j${name}${all} ${offer.name}"
+    "pjf" => "j${name}${all} ${offer.name}"
+    "vdmos" => "m${name}${all} ${offer.name}"
+    _ => "m${name}${all} ${nodes[nodes.count - 1]} ${offer.name}"
+  }
+}
+
+// Why the engine can't run a part with this model; empty when it can. What another part of the text has wrong is not in it.
+fn problemsOf(library: Library, offer: Offer): List<Problem> {
+  let circuit = Circuit(library)
+  // Those of the library itself: whatever this model misses by them is named again below.
+  circuit.problems.clear()
+  let nodes = List<string>()
+  for i in 0..offer.nodes.count { nodes.add("n${i}") }
+  circuit.elements(elementLine(offer, "try", nodes))
+  circuit.finish()
+  return circuit.problems
+}

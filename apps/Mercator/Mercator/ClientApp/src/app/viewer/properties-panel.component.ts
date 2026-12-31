@@ -14,6 +14,8 @@ import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { sparkDatatableLabels, SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { cornerHeightText, cornerLength, cornerRows, heightToSend, typedHeight, type CornerRow } from './corner-list';
 import { fieldView, type PointFieldOf } from './points/field-view';
+import type { PcbPartModel } from './annotate/annotation.protocol';
+import { PcbModelFactsComponent } from './pcb/pcb-model-facts.component';
 import type { PropertyCorner } from './view.protocol';
 import { DrawingScaleComponent } from './styles/drawing-scale.component';
 import { mercatorShapeActions, type LayerRefusal, type PatternOption, type ShapeContext } from './shape-object';
@@ -85,6 +87,7 @@ const KIND_ORDER: readonly ShapeKind[] = ['point', 'line', 'plane', 'other'];
     BsTabPageHeaderDirective,
     DrawingScaleComponent,
     NgTemplateOutlet,
+    PcbModelFactsComponent,
     SparkClientObjectFormComponent,
     SparkIconComponent,
     TranslateKeyPipe,
@@ -124,6 +127,9 @@ export class PropertiesPanelComponent {
   readonly edited = output<PanelEdit>();
   /** Styles PRD D28: the Symbol button; the viewer opens the symbol picker for the selected points. */
   readonly pointSymbol = output<void>();
+  /** Simulation PRD D35: what the selected parts of a design are in a simulation; null for any other selection. */
+  readonly model = input<PcbPartModel | null>(null);
+  readonly chooseModel = output<void>();
   /** Styles PRD D29: the drawing's scale, shown with nothing selected, where the panel is the drawing's own. */
   readonly drawingScale = input<number | null>(null);
   readonly scaleEditable = input(false);

@@ -154,6 +154,7 @@ describe('WIRE routes', () => {
       'pcbNewBoard',
       'pcbSend',
       'pcbFootprint',
+      'pcbSimulation',
       'pcbNewImplementation',
       'pcbSplit',
       'pcbPanel',
@@ -196,7 +197,7 @@ describe('the library and the design (§5.5 C9, D5)', () => {
     const copy = addComponentCopy(design, source());
     copy.changedLocally = true;
     const id = copy.id;
-    refreshComponent(copy, source({ modified: '2026-12-09T08:00:00Z', name: 'Dual op-amp v2', gates: [{ name: 'A', block: 'sym-a (2)' }], footprints: [] }));
+    refreshComponent(design, copy, source({ modified: '2026-12-09T08:00:00Z', name: 'Dual op-amp v2', gates: [{ name: 'A', block: 'sym-a (2)' }], footprints: [] }));
     expect([copy.id, copy.name, copy.libraryModified, copy.changedLocally]).toEqual([id, 'Dual op-amp v2', '2026-12-09T08:00:00Z', false]);
     expect(copy.gates.map((g) => g.symbolBlock)).toEqual(['sym-a (2)']);
     expect(copy.footprints).toEqual([]);

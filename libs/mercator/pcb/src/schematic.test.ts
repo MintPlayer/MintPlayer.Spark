@@ -99,6 +99,16 @@ describe('the netlist', () => {
     expect(names(s)).toEqual(['GND']);
   });
 
+  it('a net is ground when a power port with the ground glyph is on it, whatever it is called', () => {
+    const s = new Schematic();
+    label(s, 1, 0, 0, 'EARTH', SheetLabelKind.Power, true);
+    label(s, 2, 0, 0, 'EARTH', SheetLabelKind.Power, false);
+    label(s, 1, 10, 0, 'GND', SheetLabelKind.Power, false);
+    label(s, 1, 20, 0, 'GNDA', SheetLabelKind.Global, true);
+    label(s, 1, 30, 0, 'AGND', SheetLabelKind.Power, true);
+    expect(netlist(s).nets.map((n) => [n.name, n.ground])).toEqual([['AGND', true], ['EARTH', true], ['GND', false], ['GNDA', false]]);
+  });
+
   it('unnamed nets are named after their first pin in natural order, nets without pins by the order of their items', () => {
     const s = new Schematic();
     pin(s, 1, 0, 0, 'R10', '1');

@@ -18,9 +18,9 @@ export function pin(s: Schematic, sheet: number, x: number, y: number, designato
   return p.id;
 }
 
-export function label(s: Schematic, sheet: number, x: number, y: number, name: string, kind = SheetLabelKind.Local): number {
+export function label(s: Schematic, sheet: number, x: number, y: number, name: string, kind = SheetLabelKind.Local, ground = false): number {
   const l = new SheetLabel();
-  Object.assign(l, { id: nextId++, sheet, x, y, name, kind });
+  Object.assign(l, { id: nextId++, sheet, x, y, name, kind, ground });
   s.labels.push(l);
   return l.id;
 }

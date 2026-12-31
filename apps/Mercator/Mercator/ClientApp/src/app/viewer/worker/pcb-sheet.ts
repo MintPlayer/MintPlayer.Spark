@@ -1,4 +1,4 @@
-import { boardSignalEnds, Insert, Line, PcbBoardSymbol, PcbJunction, PcbLabel, PcbLabelKind, PcbNoConnect, PcbPin, PcbSheetSymbol, XYZ, type Entity } from '@mintplayer/mercator-cad';
+import { boardSignalEnds, Insert, Line, PcbBoardSymbol, PcbJunction, PcbLabel, PcbLabelKind, PcbNoConnect, PcbPin, PcbPowerStyle, PcbSheetSymbol, XYZ, type Entity } from '@mintplayer/mercator-cad';
 import {
   Schematic,
   SheetBus,
@@ -150,7 +150,10 @@ export function addSheet(
       schematic.junctions.push(item);
     } else if (entity instanceof PcbLabel) {
       const item = new SheetLabel();
-      Object.assign(item, { id: take(handle), sheet, x: entity.location.x, y: entity.location.y, name: entity.name, kind: LABEL_KINDS[entity.kind] ?? SheetLabelKind.Local });
+      const kind = LABEL_KINDS[entity.kind] ?? SheetLabelKind.Local;
+      // The other kinds have a style too, which means nothing there.
+      const ground = kind === SheetLabelKind.Power && entity.style === PcbPowerStyle.Ground;
+      Object.assign(item, { id: take(handle), sheet, x: entity.location.x, y: entity.location.y, name: entity.name, kind, ground });
       schematic.labels.push(item);
     } else if (entity instanceof PcbNoConnect) {
       const item = new SheetNoConnect();

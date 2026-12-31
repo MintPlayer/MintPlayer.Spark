@@ -1,0 +1,68 @@
+/* The window for a part's simulation model (docs/mercator_simulation_PRD.md D16, D20): the symbol beside the rows of its pins, above them on a phone. */
+.heading {
+  margin: 1rem 0 0.25rem;
+  font-size: 1rem;
+}
+
+.spice {
+  width: 100%;
+  margin-bottom: 0.5rem;
+  font-family: var(--bs-font-monospace);
+  font-size: 0.8125rem;
+}
+
+bs-alert {
+  display: block;
+  margin-top: 0.5rem;
+}
+
+.map {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.symbols {
+  display: flex;
+  flex: 1 1 10rem;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.rows {
+  flex: 2 1 15rem;
+  min-width: 0;
+}
+
+.unit {
+  margin: 0.5rem 0 0.25rem;
+  font-weight: 600;
+}
+
+.row-line {
+  display: grid;
+  grid-template-columns: minmax(5rem, 1fr) minmax(0, 1.5fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.25rem;
+}
+
+.node {
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+}
+
+.units {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+
+  input {
+    width: 5rem;
+  }
+}

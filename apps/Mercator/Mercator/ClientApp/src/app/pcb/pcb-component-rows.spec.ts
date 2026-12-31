@@ -1,6 +1,6 @@
 import type { EntityType, PersistentObject, PersistentObjectAttribute } from '@mintplayer/ng-spark/models';
 import { describe, expect, it } from 'vitest';
-import { gatesOf, packagesOf, padsTyped, pinPadsAttribute, pinPadsOf, PIN_PAD_TYPE, rowTypeResolver, sameMap, withPackage, type PackageRow } from './pcb-component-rows';
+import { gatesOf, packagesOf, padsTyped, pinPadsAttribute, pinPadsOf, PIN_PAD_TYPE, rowTypeResolver, sameMap, simulationAttribute, simulationOfItem, withPackage, type PackageRow } from './pcb-component-rows';
 
 // A PcbComponent's lists as Spark sends them (docs/mercator_pcb_PRD.md §5.4 L7): nested objects, a reference column with its breadcrumb.
 
@@ -79,5 +79,29 @@ describe('a component as the pins panel reads it', () => {
   it('reads the pads typed for a pin: commas, spaces or semicolons, each once', () => {
     expect(padsTyped(' 4, 11 ;17  4 ')).toEqual(['4', '11', '17']);
     expect(padsTyped('')).toEqual([]);
+  });
+});
+
+describe('a component’s simulation model', () => {
+  const model = {
+    kind: 8 as const,
+    part: '',
+    settings: [{ name: 'volt', value: '5' }],
+    pins: [{ unit: 0, node: 'in', gate: 'A', pin: '3' }],
+    text: { name: 'Mine', entry: 'mine', text: '.subckt mine in\n.ends' },
+  };
+  const having = (value: unknown): PersistentObject => ({ ...component, attributes: [...component.attributes, column('Simulation', value)] });
+
+  it('is stored as the server checks it, and read back with the component it is of', () => {
+    const attribute = simulationAttribute(having(null), model)!;
+    expect(attribute.isValueChanged).toBe(true);
+    expect(JSON.parse(attribute.value as string)).toEqual({ ...model, pins: [{ unit: 0, node: 'in', gate: 'A', number: '3' }] });
+    const stored = having(attribute.value);
+    expect(simulationOfItem(stored)).toEqual({ ...model, text: { ...model.text, libraryId: 'pcbcomponents/1' } });
+    expect(simulationAttribute(stored, simulationOfItem(stored)!)).toBeNull();
+  });
+
+  it('is none without the attribute, without a value, and for a text that is no model', () => {
+    expect([component, having(null), having(''), having('{')].map(simulationOfItem)).toEqual([undefined, undefined, undefined, undefined]);
   });
 });
