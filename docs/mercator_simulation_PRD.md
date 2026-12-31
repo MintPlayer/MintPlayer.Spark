@@ -436,7 +436,7 @@ S7 grows with P1, because it becomes its tests.
 - **Polyglot** wrote it without a missing feature. `Float64Array` through an `extern class` works.
 - **To change in P1:**
   - The trapezoidal rule rings after an edge much faster than the step: the generator's 0.4 V too much. Gear's second-order method beside it, chosen where ringing shows.
-  - About one step in five is refused in the switching supplies. A better guess of the next step saves time.
+  - About one step in five is refused in the switching supplies. A better guess of the next step saves time. (Not built: it is about speed alone, and no decision asks for it.)
 - **Not shown yet:** charge inside transistors and diodes (the capacitors stood outside them), MOSFET level 3 and power MOSFETs, vendors' models (S5), and AC analysis. In .NET it was not run.
 
 **S4, which parts get a model by themselves (2026-12-30): the common ones, from few drawings.** Of the 22,937 symbols of KiCad 10.0.9, by library, prefix and pin names:
@@ -493,9 +493,9 @@ S7 grows with P1, because it becomes its tests.
 - **What the reader needed:** sub-circuits with parameters, formulas with `IF`, `LIMIT` and `TABLE`, `POLY`, voltage-controlled switches, a delay line, and charge inside diodes, transistors and MOSFETs (levels 1 and
   3). That charge was one of S2's gaps. No LAPLACE, and no nested definitions, in these twenty.
 - **Speed:** a small part answers in 10 to 70 ms. A whole switching regulator is slow: 3 ms of the LM2596 took 28 s. So live simulation wants our averaged kind, not the maker's model.
-- **Encrypted** versions exist for four of these parts. They were set aside by hand; recognising them (D20) is still to be written.
+- **Encrypted** versions exist for four of these parts. They were set aside by hand; the reader recognises them since P1 (D20).
 - **Terms, from the files' own headers only:** none gives permission to pass it on, and one of onsemi's forbids commercial use or resale without another company's licence. So nothing is included for now
-  (D35). The makers' legal pages are still to be read.
+  (D35). The makers' legal pages were read on 2026-12-31 (D35).
 - **Not covered:** Infineon, Nexperia, Diodes, Microchip, ST and Analog Devices refused a script or did not answer. The LTspice dialect was not met. The reader is JavaScript; in P1 it is written in Polyglot.
 
 **S10, models from datasheets (2026-12-30): useful, but the target is missed.** 17 parts instead of 20 had a readable sheet (no DC-DC module, no P-channel MOSFET, no digital isolator). One rule per kind of
@@ -542,7 +542,7 @@ part makes the model from the tables. Some numbers were held back, and the finis
 - Every net gives what was worked out by hand (4.4999 for 4.5 V, 3.3749 for 3.375 V), and each voltage is traced back to its wires on the sheets. The voltmeter reads the output's 3.3749 V.
 - `designSchematic` needed two things: the instruments' terminals as pins, and which labels are a ground (D22).
 - The value parser read 21 of 21 samples, among them "4k7", "10µF 50V", "1M", and "BC547" as no value.
-- **Not covered:** a sheet inside a sheet, swapped pins, a variant with parts left out. Two of the three designs asked for are still to be done, in P3's first step.
+- **Not covered:** a sheet inside a sheet, swapped pins, a variant with parts left out. P3's first step covers them (§8.3): the netlist solves the first two, and a part that the variant does not have is left out.
 
 **S6, the oscilloscope (2026-12-30): yes, with bars.** Four channels of a million samples at unequal times, new ones coming in, the window going from 1 ms to everything. On the owner's laptop (Iris Xe):
 
@@ -589,7 +589,7 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
   - [x] S2, our own engine. [x] S4, the families of parts.
   - [x] S5, vendors' models. [x] S10, datasheets (target missed). [x] S9, digital. [x] S6, the oscilloscope.
   - [x] S3, the instrument: model and files. [x] S1, from sheet to answer: one design of three. What they did not cover is P3's first step.
-  - [ ] S8, the phone. The owner tried it on 2026-12-31: an oscilloscope's window could not be opened with a finger (D36, fixed). Speed and legibility are to be looked at again after that.
+  - [ ] S8, the phone. The owner tried it on 2026-12-31: an oscilloscope's window could not be opened with a finger. That is fixed (D36) and live since the same day (#969). Speed and legibility are to be looked at again by the owner.
 - [x] P1, the engine (#966, merged 2026-12-31):
   - [x] What S2 left: Gear's method, a sparse way to choose the order, charge inside the parts, and a run in .NET.
   - [x] What S5 and S10 found (D28): the check on currents, limiting for switches, a start that finds the LM358's resting point, the TPS54331. [x] What S9 found: digital events without an analogue step.
@@ -672,7 +672,7 @@ Branch `feat/circuit-engine`, from master, in the working copy `C:\Repos\a\MintP
 - **Released on 2026-12-31** by the two release lines, from CI: the three npm packages as 1.0.0, the three NuGet packages as 11.0.0. All six were seen on their registries, so the date above is met.
 - **Beside it:** the other six Polyglot projects of the repository moved from 0.12.0 to 0.13.3 in a pull request of their own. Their TypeScript came out the same, byte for byte.
 - **The flowchart editor of D34 is released:** `@mintplayer/ng-bootstrap/flowchart` in 22.45.0 (its #187). By its types it has what D34 needs: kinds of our own, marks for the active block and for
-  mistakes, view-only, undo, loops, rules for connections, and a document that is plain JSON. It has not been tried in Mercator.
+  mistakes, view-only, undo, loops, rules for connections, and a document that is plain JSON. P3 uses it in Mercator (§8.3).
 
 ### 8.2 P2, the design and its steps
 
