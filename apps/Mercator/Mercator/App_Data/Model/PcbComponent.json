@@ -175,7 +175,7 @@
         "isReadOnly": false,
         "order": 18,
         "isArray": false,
-        "showedOn": "Query, PersistentObject",
+        "showedOn": "None",
         "rules": []
       },
       {

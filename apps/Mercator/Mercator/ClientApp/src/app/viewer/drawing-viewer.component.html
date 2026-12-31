@@ -1043,6 +1043,8 @@
   (edited)="editProperty($event)"
   (cornerEdited)="editCorner($event)"
   (pointSymbol)="chooseSymbolForPoints()"
+  [model]="propertyModel()"
+  (chooseModel)="runCommand('pcbSimulation')"
 />
 <!-- Styles PRD D25, D27, D28: the symbol picker and the update from library list. -->
 <app-styles-dialogs [page]="stylesPage" />
@@ -1109,6 +1111,15 @@
   [open]="dialog() === pcbFootprintDialog"
   [facts]="pcbBoards.footprints()"
   [implementation]="pcbBoards.implementationInView()"
+  (submitted)="answerDialog($event)"
+  (dismissed)="answerDialog(null)"
+/>
+<app-pcb-simulation-dialog
+  [open]="dialog() === pcbSimulationDialog"
+  [facts]="pcbBoards.simulation()"
+  [read]="pcbBoards.modelText.answer()"
+  [reading]="pcbBoards.modelText.busy()"
+  (asked)="pcbBoards.modelText.put($event)"
   (submitted)="answerDialog($event)"
   (dismissed)="answerDialog(null)"
 />

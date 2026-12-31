@@ -381,6 +381,14 @@ export interface PlaceChoice {
 export type PlaceAnswer = PlaceChoice | { readonly waiting: number };
 
 /** A place on the sheet for one gate: the worker makes the INSERT with its `PcbPart`. */
+/** Simulation PRD D16: another model for these parts, or with `all` for every part of their component; null takes what Mercator proposes. */
+export interface PcbSimulationOp {
+  readonly op: 'simulation';
+  readonly parts: readonly number[];
+  readonly all: boolean;
+  readonly model: SimulationSource | null;
+}
+
 export interface PcbPlaceOp {
   readonly op: 'place';
   readonly libraryId: string;
@@ -513,6 +521,7 @@ export type PcbOp =
   | { readonly op: 'repair'; readonly repair: PcbRepair; readonly handles: readonly string[] }
   // §5.6 B9 (D10): the board's grid (mm) with the unit it was chosen in, and the unit a design's lengths show in.
   | { readonly op: 'units'; readonly grid: number; readonly gridUnit: string; readonly displayUnit: string }
+  | PcbSimulationOp
   // §5.7 F5 (D19): the BOM editor's parameters, each set on every copy of its part (its gates and its footprint); an empty value drops it.
   | { readonly op: 'parameters'; readonly changes: readonly PartParameterChange[] }
   /** Multi-board PRD F1: the outline that lies beside the board's edge becomes a board of its own, `name`, with everything in it; one step. */

@@ -6,8 +6,10 @@ import {
   boardSymbolRun,
   completeSymbolRun,
   footprintRun,
+  simulationRun,
   PCB_BOARD_DIALOG,
   PCB_FOOTPRINT_DIALOG,
+  PCB_SIMULATION_DIALOG,
   PCB_SEND_DIALOG,
   PCB_TAKE_LAYOUT_DIALOG,
   sendToBoardCommand,
@@ -122,6 +124,10 @@ describe('a layout and a footprint', () => {
     const footprint = await run(footprintRun, ['A1'], chosen);
     expect([footprint.forms, footprint.changes]).toEqual([[[PCB_FOOTPRINT_DIALOG, { handles: ['A1'] }]], [['pcbFootprint', [], { op: 'boards', change: { do: 'footprint', ...chosen } }]]]);
     expect((await run(footprintRun, [])).forms).toEqual([]);
+    const model = { parts: [3], all: true, model: null };
+    const simulation = await run(simulationRun, ['A1'], model);
+    expect([simulation.forms, simulation.changes]).toEqual([[[PCB_SIMULATION_DIALOG, { handles: ['A1'] }]], [['pcbSimulation', [], { op: 'simulation', ...model }]]]);
+    expect([(await run(simulationRun, [])).forms, (await run(simulationRun, ['A1'])).changes]).toEqual([[], []]);
     expect((await run(takeLayoutRun, [])).changes).toEqual([]);
   });
 });

@@ -4,22 +4,25 @@ import {
   PCB_FOOTPRINT_DIALOG,
   PCB_PANEL_DIALOG,
   PCB_SEND_DIALOG,
+  PCB_SIMULATION_DIALOG,
   PCB_SPLIT_DIALOG,
   PCB_TAKE_LAYOUT_DIALOG,
   type BoardFormRequest,
   type BoardsChange,
   type CommandRequest,
   type ConnectionChange,
+  type ModelTextFacts,
   type Modification,
   type SendRequest,
 } from '@mintplayer/mercator-snap';
 import type { Panel } from '@mintplayer/mercator-pcb';
 import type { AnnotationHost } from '../annotate/annotation-host';
-import type { PcbBlockFacts, PcbBoardState, PcbFootprintFacts, PcbLayoutFacts, PcbNetAbout, PcbPanelAsk, PcbPanelFacts, PcbPartPlace, PcbPickFacts, PcbSplitAsk, PcbSplitFacts } from '../annotate/annotation.protocol';
+import type { PcbBlockFacts, PcbBoardState, PcbFootprintFacts, PcbLayoutFacts, PcbNetAbout, PcbPanelAsk, PcbPanelFacts, PcbPartPlace, PcbPickFacts, PcbSimulationFacts, PcbSplitAsk, PcbSplitFacts } from '../annotate/annotation.protocol';
 import { withRefs } from './board-refs';
 import { netLines } from './connections';
 import { ON_NO_BOARD, type BoardPlace, type DesignBoards } from './design-boards';
 import { NewestQuestion } from './newest-question';
+import type { ModelTextQuestion } from './pcb-simulation-dialog.component';
 
 // What the page shows and asks of a design's boards (docs/mercator_multi_board_PRD.md D2, D7, D8, D42, D43): the rows of the Board window, the
 // colours on the sheets, and what the forms open with. The worker says what is on which board; this puts names and colours to it.
@@ -95,7 +98,7 @@ const inside = ([x0, y0, x1, y1]: PcbPartPlace['box'], x: number, y: number): bo
 /** The commands for a shape of a design, as its menu offers them (D8, D42, D44). */
 export function designMenu(facts: PcbPickFacts | null): readonly string[] {
   if (facts === null) return [];
-  if (facts.pick === 'part') return ['pcbSend', 'pcbFootprint'];
+  if (facts.pick === 'part') return ['pcbSend', 'pcbFootprint', 'pcbSimulation'];
   if (facts.pick === 'connector') return ['pcbConnections'];
   return facts.pick === 'wire' ? ['pcbBoardSymbol'] : facts.open ? ['pcbCompleteSymbol'] : [];
 }
@@ -107,6 +110,7 @@ export class PcbBoardsPage {
   readonly block = signal<PcbBlockFacts | null>(null);
   readonly layout = signal<PcbLayoutFacts | null>(null);
   readonly footprints = signal<PcbFootprintFacts | null>(null);
+  readonly simulation = signal<PcbSimulationFacts | null>(null);
   readonly about = signal<BoardFormRequest | null>(null);
   /** The proposal for a split (D18), and the panel (D34), as their forms ask for them. */
   readonly split = new NewestQuestion<SplitQuestion, PcbSplitFacts>(
@@ -116,6 +120,12 @@ export class PcbBoardsPage {
   readonly panel = new NewestQuestion<PanelQuestion, PcbPanelFacts>(
     async (question) => (await this.host.annotation.ask({ kind: 'pcbAdvanced', ask: { q: 'panel', ...question } })).answer as PcbPanelFacts | null,
     () => this.refuse('pcbPanelNothing'),
+  );
+
+  /** What a SPICE text has for the part whose model is chosen (simulation PRD D20). Without an answer the design lost the component: the text stays. */
+  readonly modelText = new NewestQuestion<ModelTextQuestion, ModelTextFacts>(
+    async (question) => (await this.host.annotation.ask({ kind: 'pcbAdvanced', ask: { q: 'simulationText', ...question } })).answer as ModelTextFacts | null,
+    () => undefined,
   );
 
   /** Every board, of every implementation. */
@@ -205,6 +215,7 @@ export class PcbBoardsPage {
       else void this.askLayout(null);
     } else if (dialog === PCB_SEND_DIALOG) void this.askBlock(data as SendRequest);
     else if (dialog === PCB_FOOTPRINT_DIALOG) void this.askFootprints(data as SendRequest);
+    else if (dialog === PCB_SIMULATION_DIALOG) void this.askSimulation(data as SendRequest);
     // These forms ask themselves, as they know the boards.
     else if (dialog === PCB_SPLIT_DIALOG) this.split.answer.set(null);
     else if (dialog === PCB_PANEL_DIALOG) this.panel.answer.set(null);
@@ -240,6 +251,14 @@ export class PcbBoardsPage {
     if (facts === null) this.refuse('pcbFootprintMixed');
     else if (facts.footprints.length < 2 && facts.libraryId === '') this.refuse('pcbFootprintOnly');
     else this.footprints.set(facts);
+  }
+
+  private async askSimulation({ handles }: SendRequest): Promise<void> {
+    this.simulation.set(null);
+    this.modelText.answer.set(null);
+    const { answer } = await this.host.annotation.ask({ kind: 'pcbAdvanced', ask: { q: 'simulation', handles } });
+    if (answer === null) this.refuse('pcbSimulationMixed');
+    else this.simulation.set(answer as PcbSimulationFacts);
   }
 
   /** The form has nothing to show: the line says why, and the command ends. */

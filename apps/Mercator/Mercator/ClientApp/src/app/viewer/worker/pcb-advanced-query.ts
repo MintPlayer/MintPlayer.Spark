@@ -11,6 +11,7 @@ import { openSymbols } from './pcb-board-symbols';
 import { layoutFacts } from './pcb-boards-modify';
 import { blockFacts, partsOf } from './pcb-send';
 import { panelFacts } from './pcb-panel';
+import { simulationFacts, simulationText } from './pcb-simulation';
 import { splitFacts } from './pcb-split';
 import { boardStackup, storedStackup, viaHeight } from './pcb-stackup';
 import { CONNECTOR_SOURCE, connectorParts } from './pcb-wiring';
@@ -59,6 +60,10 @@ export async function pcbAdvancedAnswer(host: StylesHost, board: PcbBoard | null
       return pickFacts(host, document, design, ask.handle);
     case 'footprints':
       return board === null ? null : footprintFacts(host, document, design, board, ask.handles);
+    case 'simulation':
+      return simulationFacts(host, document, design, ask.handles);
+    case 'simulationText':
+      return simulationText(document, design, ask);
   }
 }
 

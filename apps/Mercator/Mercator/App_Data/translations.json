@@ -4033,6 +4033,21 @@
       "fr": "logo",
       "nl": "logo"
     },
+    "cmdPcbSimulation": {
+      "en": "Simulation model",
+      "fr": "Modèle de simulation",
+      "nl": "Simulatiemodel"
+    },
+    "cmdPcbSimulationTitle": {
+      "en": "Choose what the selected parts are in a simulation (SIMULATIONMODEL)",
+      "fr": "Choisir ce que sont les composants sélectionnés dans une simulation (SIMULATIONMODEL)",
+      "nl": "Kies wat de geselecteerde onderdelen in een simulatie zijn (SIMULATIONMODEL)"
+    },
+    "cmdPcbSimulationWords": {
+      "en": "spice, simulate, model, multisim",
+      "fr": "spice, simuler, modèle, multisim",
+      "nl": "spice, simuleren, model, multisim"
+    },
     "cmdPcbSplit": {
       "en": "Suggest a split",
       "fr": "Proposer une répartition",
@@ -13189,6 +13204,11 @@
       "en": "That is no image of this drawing, or its file cannot be read.",
       "fr": "Ce n'est pas une image de ce dessin, ou son fichier est illisible.",
       "nl": "Dat is geen afbeelding van deze tekening, of het bestand kan niet gelezen worden."
+    },
+    "messagePcbSimulationMixed": {
+      "en": "Select parts of one component that have a symbol on a sheet",
+      "fr": "Sélectionnez des composants d'un même modèle dont le symbole est sur une feuille",
+      "nl": "Selecteer onderdelen van één component met een symbool op een blad"
     },
     "messagePcbSizeAtLeast": {
       "en": "The board's maker needs at least {0} mm here.",
@@ -24335,6 +24355,16 @@
       "fr": "Face de sérigraphie",
       "nl": "Zijde van de zeefdruk"
     },
+    "promptPcbSimulation": {
+      "en": "Simulation model",
+      "fr": "Modèle de simulation",
+      "nl": "Simulatiemodel"
+    },
+    "promptPcbSimulationSelect": {
+      "en": "Select the parts to give a simulation model",
+      "fr": "Sélectionnez les composants qui reçoivent un modèle de simulation",
+      "nl": "Selecteer de onderdelen die een simulatiemodel krijgen"
+    },
     "promptPcbSplit": {
       "en": "Suggest a split",
       "fr": "Proposer une répartition",
@@ -27049,6 +27079,631 @@
       "en": "Side by side",
       "fr": "Côte à côte",
       "nl": "Naast elkaar"
+    },
+    "simAddPin": {
+      "en": "Another pin here as well",
+      "fr": "Une autre broche ici aussi",
+      "nl": "Hier nog een pin bij"
+    },
+    "simApply": {
+      "en": "Apply",
+      "fr": "Appliquer",
+      "nl": "Toepassen"
+    },
+    "simByValue": {
+      "en": "the value beside the part",
+      "fr": "la valeur à côté du composant",
+      "nl": "de waarde naast het onderdeel"
+    },
+    "simDatasheet": {
+      "en": "Datasheet",
+      "fr": "Fiche technique",
+      "nl": "Datasheet"
+    },
+    "simFor": {
+      "en": "For",
+      "fr": "Pour",
+      "nl": "Voor"
+    },
+    "simForAll": {
+      "en": "Every part of this component",
+      "fr": "Tous les composants de ce modèle",
+      "nl": "Elk onderdeel van deze component"
+    },
+    "simForThese": {
+      "en": "Only the selected parts",
+      "fr": "Seulement les composants sélectionnés",
+      "nl": "Alleen de geselecteerde onderdelen"
+    },
+    "simIdle": {
+      "en": "These pins do nothing in a simulation:",
+      "fr": "Ces broches ne font rien dans une simulation :",
+      "nl": "Deze pinnen doen niets in een simulatie:"
+    },
+    "simIs_notSimulated": {
+      "en": "Not part of a simulation",
+      "fr": "N'est pas simulé",
+      "nl": "Doet niet mee in een simulatie"
+    },
+    "simIs_unknown": {
+      "en": "No model yet",
+      "fr": "Pas encore de modèle",
+      "nl": "Nog geen model"
+    },
+    "simIs_value": {
+      "en": "By its value",
+      "fr": "Selon sa valeur",
+      "nl": "Volgens zijn waarde"
+    },
+    "simKind_battery": {
+      "en": "Battery",
+      "fr": "Pile",
+      "nl": "Batterij"
+    },
+    "simKind_capacitor": {
+      "en": "Capacitor",
+      "fr": "Condensateur",
+      "nl": "Condensator"
+    },
+    "simKind_inductor": {
+      "en": "Inductor",
+      "fr": "Inductance",
+      "nl": "Spoel"
+    },
+    "simKind_resistor": {
+      "en": "Resistor",
+      "fr": "Résistance",
+      "nl": "Weerstand"
+    },
+    "simKind_switch": {
+      "en": "Switch",
+      "fr": "Interrupteur",
+      "nl": "Schakelaar"
+    },
+    "simKind_switchOver": {
+      "en": "Change-over switch",
+      "fr": "Inverseur",
+      "nl": "Wisselschakelaar"
+    },
+    "simModel": {
+      "en": "Simulation model",
+      "fr": "Modèle de simulation",
+      "nl": "Simulatiemodel"
+    },
+    "simModel_12VRelay": {
+      "en": "12 V relay",
+      "fr": "Relais 12 V",
+      "nl": "12V-relais"
+    },
+    "simModel_555": {
+      "en": "555 timer",
+      "fr": "Temporisateur 555",
+      "nl": "555-timer"
+    },
+    "simModel_5VRegulator": {
+      "en": "5 V regulator",
+      "fr": "Régulateur 5 V",
+      "nl": "5V-regelaar"
+    },
+    "simModel_5VRelay": {
+      "en": "5 V relay",
+      "fr": "Relais 5 V",
+      "nl": "5V-relais"
+    },
+    "simModel_NMOSFET": {
+      "en": "N-channel MOSFET",
+      "fr": "MOSFET canal N",
+      "nl": "N-kanaal MOSFET"
+    },
+    "simModel_NPN": {
+      "en": "NPN transistor",
+      "fr": "Transistor NPN",
+      "nl": "NPN-transistor"
+    },
+    "simModel_PMOSFET": {
+      "en": "P-channel MOSFET",
+      "fr": "MOSFET canal P",
+      "nl": "P-kanaal MOSFET"
+    },
+    "simModel_PNP": {
+      "en": "PNP transistor",
+      "fr": "Transistor PNP",
+      "nl": "PNP-transistor"
+    },
+    "simModel_SchottkyDiode": {
+      "en": "Schottky diode",
+      "fr": "Diode Schottky",
+      "nl": "Schottkydiode"
+    },
+    "simModel_ZenerDiode": {
+      "en": "Zener diode",
+      "fr": "Diode Zener",
+      "nl": "Zenerdiode"
+    },
+    "simModel_blueLED": {
+      "en": "Blue LED",
+      "fr": "LED bleue",
+      "nl": "Blauwe led"
+    },
+    "simModel_comparator": {
+      "en": "Comparator",
+      "fr": "Comparateur",
+      "nl": "Comparator"
+    },
+    "simModel_diode": {
+      "en": "Diode",
+      "fr": "Diode",
+      "nl": "Diode"
+    },
+    "simModel_greenLED": {
+      "en": "Green LED",
+      "fr": "LED verte",
+      "nl": "Groene led"
+    },
+    "simModel_idealOpAmp": {
+      "en": "Ideal op-amp",
+      "fr": "Ampli op idéal",
+      "nl": "Ideale opamp"
+    },
+    "simModel_opAmp": {
+      "en": "Op-amp",
+      "fr": "Ampli op",
+      "nl": "Opamp"
+    },
+    "simModel_optocoupler": {
+      "en": "Optocoupler",
+      "fr": "Optocoupleur",
+      "nl": "Optocoupler"
+    },
+    "simModel_potentiometer": {
+      "en": "Potentiometer",
+      "fr": "Potentiomètre",
+      "nl": "Potentiometer"
+    },
+    "simModel_redLED": {
+      "en": "Red LED",
+      "fr": "LED rouge",
+      "nl": "Rode led"
+    },
+    "simModel_regulator": {
+      "en": "Regulator",
+      "fr": "Régulateur",
+      "nl": "Spanningsregelaar"
+    },
+    "simModel_relay": {
+      "en": "Relay",
+      "fr": "Relais",
+      "nl": "Relais"
+    },
+    "simModel_transformer": {
+      "en": "Transformer",
+      "fr": "Transformateur",
+      "nl": "Transformator"
+    },
+    "simNeeds_ohm": {
+      "en": "It needs a resistance: give the part a value such as 10k",
+      "fr": "Il faut une résistance : donnez au composant une valeur comme 10k",
+      "nl": "Er is een weerstand nodig: geef het onderdeel een waarde zoals 10k"
+    },
+    "simNeeds_value": {
+      "en": "It needs a value that can be read, such as 4k7, 100n or 9V",
+      "fr": "Il faut une valeur lisible, comme 4k7, 100n ou 9V",
+      "nl": "Er is een leesbare waarde nodig, zoals 4k7, 100n of 9V"
+    },
+    "simNeeds_volt": {
+      "en": "It needs a voltage: give the part a value such as 5V1, or choose the model and fill it in",
+      "fr": "Il faut une tension : donnez au composant une valeur comme 5V1, ou choisissez le modèle et remplissez-la",
+      "nl": "Er is een spanning nodig: geef het onderdeel een waarde zoals 5V1, of kies het model en vul die in"
+    },
+    "simNoPin": {
+      "en": "No pin",
+      "fr": "Aucune broche",
+      "nl": "Geen pin"
+    },
+    "simNode_anode": {
+      "en": "Anode (+)",
+      "fr": "Anode (+)",
+      "nl": "Anode (+)"
+    },
+    "simNode_base": {
+      "en": "Base",
+      "fr": "Base",
+      "nl": "Basis"
+    },
+    "simNode_cathode": {
+      "en": "Cathode (−)",
+      "fr": "Cathode (−)",
+      "nl": "Kathode (−)"
+    },
+    "simNode_coil1": {
+      "en": "Coil, end 1",
+      "fr": "Bobine, extrémité 1",
+      "nl": "Spoel, einde 1"
+    },
+    "simNode_coil2": {
+      "en": "Coil, end 2",
+      "fr": "Bobine, extrémité 2",
+      "nl": "Spoel, einde 2"
+    },
+    "simNode_collector": {
+      "en": "Collector",
+      "fr": "Collecteur",
+      "nl": "Collector"
+    },
+    "simNode_common": {
+      "en": "Common contact",
+      "fr": "Contact commun",
+      "nl": "Gemeenschappelijk contact"
+    },
+    "simNode_contact1": {
+      "en": "Contact 1",
+      "fr": "Contact 1",
+      "nl": "Contact 1"
+    },
+    "simNode_contact2": {
+      "en": "Contact 2",
+      "fr": "Contact 2",
+      "nl": "Contact 2"
+    },
+    "simNode_control": {
+      "en": "Control voltage",
+      "fr": "Tension de contrôle",
+      "nl": "Stuurspanning"
+    },
+    "simNode_discharge": {
+      "en": "Discharge",
+      "fr": "Décharge",
+      "nl": "Ontlading"
+    },
+    "simNode_drain": {
+      "en": "Drain",
+      "fr": "Drain",
+      "nl": "Drain"
+    },
+    "simNode_emitter": {
+      "en": "Emitter",
+      "fr": "Émetteur",
+      "nl": "Emitter"
+    },
+    "simNode_end1": {
+      "en": "End 1",
+      "fr": "Extrémité 1",
+      "nl": "Einde 1"
+    },
+    "simNode_end2": {
+      "en": "End 2",
+      "fr": "Extrémité 2",
+      "nl": "Einde 2"
+    },
+    "simNode_feedback": {
+      "en": "Feedback",
+      "fr": "Rétroaction",
+      "nl": "Terugkoppeling"
+    },
+    "simNode_gate": {
+      "en": "Gate",
+      "fr": "Grille",
+      "nl": "Gate"
+    },
+    "simNode_ground": {
+      "en": "Ground",
+      "fr": "Masse",
+      "nl": "Massa"
+    },
+    "simNode_inMinus": {
+      "en": "Input −",
+      "fr": "Entrée −",
+      "nl": "Ingang −"
+    },
+    "simNode_inPlus": {
+      "en": "Input +",
+      "fr": "Entrée +",
+      "nl": "Ingang +"
+    },
+    "simNode_input": {
+      "en": "Input",
+      "fr": "Entrée",
+      "nl": "Ingang"
+    },
+    "simNode_minus": {
+      "en": "Minus",
+      "fr": "Moins",
+      "nl": "Min"
+    },
+    "simNode_normallyClosed": {
+      "en": "Normally closed contact",
+      "fr": "Contact normalement fermé",
+      "nl": "Contact dat in rust dicht is"
+    },
+    "simNode_normallyOpen": {
+      "en": "Normally open contact",
+      "fr": "Contact normalement ouvert",
+      "nl": "Contact dat in rust open is"
+    },
+    "simNode_output": {
+      "en": "Output",
+      "fr": "Sortie",
+      "nl": "Uitgang"
+    },
+    "simNode_plus": {
+      "en": "Plus",
+      "fr": "Plus",
+      "nl": "Plus"
+    },
+    "simNode_primary1": {
+      "en": "Primary, end 1",
+      "fr": "Primaire, extrémité 1",
+      "nl": "Primaire, einde 1"
+    },
+    "simNode_primary2": {
+      "en": "Primary, end 2",
+      "fr": "Primaire, extrémité 2",
+      "nl": "Primaire, einde 2"
+    },
+    "simNode_reference": {
+      "en": "Ground or adjust",
+      "fr": "Masse ou réglage",
+      "nl": "Massa of regeling"
+    },
+    "simNode_reset": {
+      "en": "Reset",
+      "fr": "Remise à zéro",
+      "nl": "Reset"
+    },
+    "simNode_secondary1": {
+      "en": "Secondary, end 1",
+      "fr": "Secondaire, extrémité 1",
+      "nl": "Secundaire, einde 1"
+    },
+    "simNode_secondary2": {
+      "en": "Secondary, end 2",
+      "fr": "Secondaire, extrémité 2",
+      "nl": "Secundaire, einde 2"
+    },
+    "simNode_source": {
+      "en": "Source",
+      "fr": "Source",
+      "nl": "Source"
+    },
+    "simNode_supplyMinus": {
+      "en": "Supply −",
+      "fr": "Alimentation −",
+      "nl": "Voeding −"
+    },
+    "simNode_supplyPlus": {
+      "en": "Supply +",
+      "fr": "Alimentation +",
+      "nl": "Voeding +"
+    },
+    "simNode_switched": {
+      "en": "Switched output",
+      "fr": "Sortie commutée",
+      "nl": "Geschakelde uitgang"
+    },
+    "simNode_threshold": {
+      "en": "Threshold",
+      "fr": "Seuil",
+      "nl": "Drempel"
+    },
+    "simNode_trigger": {
+      "en": "Trigger",
+      "fr": "Déclenchement",
+      "nl": "Trigger"
+    },
+    "simNode_wiper": {
+      "en": "Wiper",
+      "fr": "Curseur",
+      "nl": "Loper"
+    },
+    "simOrigin_datasheet": {
+      "en": "Parameters from the datasheet, not the maker's SPICE model",
+      "fr": "Paramètres de la fiche technique, pas le modèle SPICE du fabricant",
+      "nl": "Parameters uit de datasheet, niet het SPICE-model van de fabrikant"
+    },
+    "simOrigin_generic": {
+      "en": "Generic: the usual numbers of this kind of part",
+      "fr": "Générique : les valeurs habituelles de ce type de composant",
+      "nl": "Algemeen: de gebruikelijke getallen van dit soort onderdeel"
+    },
+    "simOrigin_notSimulated": {
+      "en": "It has no electrical behaviour of its own",
+      "fr": "Il n'a pas de comportement électrique propre",
+      "nl": "Het heeft geen eigen elektrisch gedrag"
+    },
+    "simOrigin_text": {
+      "en": "A SPICE model that you added",
+      "fr": "Un modèle SPICE que vous avez ajouté",
+      "nl": "Een SPICE-model dat je zelf toevoegde"
+    },
+    "simOrigin_unknown": {
+      "en": "Choose a model, or the part is left out of a simulation",
+      "fr": "Choisissez un modèle, sinon le composant ne participe pas à une simulation",
+      "nl": "Kies een model, anders doet het onderdeel niet mee in een simulatie"
+    },
+    "simOrigin_value": {
+      "en": "The value beside the part counts",
+      "fr": "La valeur à côté du composant compte",
+      "nl": "De waarde naast het onderdeel telt"
+    },
+    "simPickBasic": {
+      "en": "Simple parts",
+      "fr": "Composants simples",
+      "nl": "Eenvoudige onderdelen"
+    },
+    "simPickDatasheet": {
+      "en": "With the numbers of a datasheet",
+      "fr": "Avec les valeurs d'une fiche technique",
+      "nl": "Met de getallen van een datasheet"
+    },
+    "simPickGeneric": {
+      "en": "Generic models",
+      "fr": "Modèles génériques",
+      "nl": "Algemene modellen"
+    },
+    "simPickProposed": {
+      "en": "What Mercator proposes",
+      "fr": "Ce que Mercator propose",
+      "nl": "Wat Mercator voorstelt"
+    },
+    "simPickText": {
+      "en": "The maker's SPICE model",
+      "fr": "Le modèle SPICE du fabricant",
+      "nl": "Het SPICE-model van de fabrikant"
+    },
+    "simPins": {
+      "en": "Pins",
+      "fr": "Broches",
+      "nl": "Pinnen"
+    },
+    "simPinsNote": {
+      "en": "Check which pin is which: a wrong one gives a wrong simulation. The pin you are at is marked on the symbol.",
+      "fr": "Vérifiez chaque broche : une erreur fausse la simulation. La broche choisie est marquée sur le symbole.",
+      "nl": "Kijk na welke pin welke is: een verkeerde geeft een verkeerde simulatie. De pin waar je bent, is gemarkeerd op het symbool."
+    },
+    "simPinsOpen": {
+      "en": "Some connections of the model have no pin.",
+      "fr": "Certaines connexions du modèle n'ont pas de broche.",
+      "nl": "Sommige aansluitingen van het model hebben geen pin."
+    },
+    "simSetting_farad": {
+      "en": "Capacitance (F)",
+      "fr": "Capacité (F)",
+      "nl": "Capaciteit (F)"
+    },
+    "simSetting_henry": {
+      "en": "Inductance (H)",
+      "fr": "Inductance (H)",
+      "nl": "Inductie (H)"
+    },
+    "simSetting_momentary": {
+      "en": "Springs back",
+      "fr": "Revient seul",
+      "nl": "Springt terug"
+    },
+    "simSetting_ohm": {
+      "en": "Resistance (Ω)",
+      "fr": "Résistance (Ω)",
+      "nl": "Weerstand (Ω)"
+    },
+    "simSetting_position": {
+      "en": "Position of the wiper, 0 to 1",
+      "fr": "Position du curseur, de 0 à 1",
+      "nl": "Stand van de loper, 0 tot 1"
+    },
+    "simSetting_volt": {
+      "en": "Voltage (V)",
+      "fr": "Tension (V)",
+      "nl": "Spanning (V)"
+    },
+    "simSlow": {
+      "en": "Its switching times differ from the datasheet",
+      "fr": "Ses temps de commutation diffèrent de la fiche technique",
+      "nl": "De schakeltijden wijken af van de datasheet"
+    },
+    "simTextFile": {
+      "en": "Open a file",
+      "fr": "Ouvrir un fichier",
+      "nl": "Bestand openen"
+    },
+    "simTextFileTitle": {
+      "en": "Open the file with the SPICE model",
+      "fr": "Ouvrir le fichier avec le modèle SPICE",
+      "nl": "Het bestand met het SPICE-model openen"
+    },
+    "simTextNone": {
+      "en": "There is no model for a part in this text. It starts with .subckt or .model",
+      "fr": "Ce texte ne contient pas de modèle de composant. Il commence par .subckt ou .model",
+      "nl": "In deze tekst staat geen model van een onderdeel. Het begint met .subckt of .model"
+    },
+    "simTextNote": {
+      "en": "Paste the maker's model, or open its file. It stays with your design, and only you and those you share the design with can read it.",
+      "fr": "Collez le modèle du fabricant, ou ouvrez son fichier. Il reste avec votre projet ; seuls vous et ceux avec qui vous partagez le projet peuvent le lire.",
+      "nl": "Plak het model van de fabrikant, of open het bestand. Het blijft bij je ontwerp; alleen jij en wie je het ontwerp deelt kunnen het lezen."
+    },
+    "simTextWhich": {
+      "en": "Model in the text",
+      "fr": "Modèle dans le texte",
+      "nl": "Model in de tekst"
+    },
+    "simTrouble_Circular": {
+      "en": "This needs itself:",
+      "fr": "Ceci dépend de soi-même :",
+      "nl": "Dit heeft zichzelf nodig:"
+    },
+    "simTrouble_Command": {
+      "en": "This command is left out:",
+      "fr": "Cette commande est ignorée :",
+      "nl": "Deze opdracht wordt overgeslagen:"
+    },
+    "simTrouble_Element": {
+      "en": "Mercator does not have this kind of element:",
+      "fr": "Mercator n'a pas ce type d'élément :",
+      "nl": "Mercator heeft dit soort element niet:"
+    },
+    "simTrouble_Encrypted": {
+      "en": "This text is encrypted: only the maker's own simulator can read it.",
+      "fr": "Ce texte est chiffré : seul le simulateur du fabricant peut le lire.",
+      "nl": "Deze tekst is versleuteld: alleen de simulator van de fabrikant kan ze lezen."
+    },
+    "simTrouble_Incomplete": {
+      "en": "Something is missing here:",
+      "fr": "Il manque quelque chose ici :",
+      "nl": "Hier ontbreekt iets:"
+    },
+    "simTrouble_MissingCurrent": {
+      "en": "The text reads the current of a part that has none to read:",
+      "fr": "Le texte lit le courant d'un composant qui n'en donne pas :",
+      "nl": "De tekst leest de stroom van een onderdeel dat er geen geeft:"
+    },
+    "simTrouble_MissingFunction": {
+      "en": "Mercator does not know this function:",
+      "fr": "Mercator ne connaît pas cette fonction :",
+      "nl": "Mercator kent deze functie niet:"
+    },
+    "simTrouble_MissingModel": {
+      "en": "The text uses a model that is not in it:",
+      "fr": "Le texte utilise un modèle qui n'y est pas :",
+      "nl": "De tekst gebruikt een model dat er niet in staat:"
+    },
+    "simTrouble_MissingParameter": {
+      "en": "The text uses a parameter that is not in it:",
+      "fr": "Le texte utilise un paramètre qui n'y est pas :",
+      "nl": "De tekst gebruikt een parameter die er niet in staat:"
+    },
+    "simTrouble_MissingSubcircuit": {
+      "en": "The text uses a sub-circuit that is not in it:",
+      "fr": "Le texte utilise un sous-circuit qui n'y est pas :",
+      "nl": "De tekst gebruikt een deelschakeling die er niet in staat:"
+    },
+    "simTrouble_ModelKind": {
+      "en": "Mercator can not simulate this kind of model:",
+      "fr": "Mercator ne peut pas simuler ce type de modèle :",
+      "nl": "Mercator kan dit soort model niet simuleren:"
+    },
+    "simTrouble_TooLarge": {
+      "en": "This is more than Mercator can simulate:",
+      "fr": "Mercator ne peut pas simuler autant :",
+      "nl": "Dit is meer dan Mercator kan simuleren:"
+    },
+    "simTrouble_TooLong": {
+      "en": "The text is too long. Paste only this part's own model.",
+      "fr": "Le texte est trop long. Collez seulement le modèle de ce composant.",
+      "nl": "De tekst is te lang. Plak alleen het model van dit onderdeel."
+    },
+    "simTrouble_Unreadable": {
+      "en": "This can not be read:",
+      "fr": "Ceci est illisible :",
+      "nl": "Dit is niet te lezen:"
+    },
+    "simUnit": {
+      "en": "Unit",
+      "fr": "Unité",
+      "nl": "Deel"
+    },
+    "simUnits": {
+      "en": "Times in this part",
+      "fr": "Fois dans ce composant",
+      "nl": "Aantal keer in dit onderdeel"
     },
     "sizeModeFixed": {
       "en": "Size: fixed on screen",
@@ -32364,7 +33019,14 @@
         },
         "Simulation": {
           "description": {
-            "en": "What the part is in a simulation: its model, and which pin is which node. Empty: the design proposes a model itself."
+            "en": "What the part is in a simulation: its model, and which pin is which node. Empty: the design proposes a model itself.",
+            "fr": "Ce qu'est le composant dans une simulation : son modèle, et quelle broche est quel nœud. Vide : le projet propose lui-même un modèle.",
+            "nl": "Wat het onderdeel in een simulatie is: zijn model, en welke pin welk knooppunt is. Leeg: het ontwerp stelt zelf een model voor."
+          },
+          "label": {
+            "en": "Simulation model",
+            "fr": "Modèle de simulation",
+            "nl": "Simulatiemodel"
           }
         },
         "Source": {

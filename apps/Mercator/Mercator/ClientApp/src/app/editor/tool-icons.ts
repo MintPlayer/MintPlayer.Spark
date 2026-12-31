@@ -491,6 +491,8 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   pcbNewBoard: icon(path('M1 4H7V12H1Z') + ref('M9 4H15V12H9Z') + path('M12 6V10M10 8H14')),
   pcbSend: icon(path('M1 3H6V13H1Z') + ref('M10 3H15V13H10Z') + path('M3.5 8H12M9.5 5.5L12 8L9.5 10.5')),
   pcbFootprint: icon(path('M5 3H11V13H5Z') + ref('M2 5H4M2 8H4M2 11H4') + dot(13, 5) + dot(13, 8) + dot(13, 11)),
+  // Simulation PRD D16: a part, a box with two pins, and the wave it answers with.
+  pcbSimulation: icon(ref('M3 3H13V13H3ZM1 8H3M13 8H15') + path('M4.5 8C5.5 4 7 4 8 8C9 12 10.5 12 11.5 8')),
   pcbNewImplementation: icon(path('M2 2H9V7H2Z') + ref('M2 9H5V14H2ZM6 9H9V14H6Z') + path('M13 5V11M10.5 8H15.5')),
   // Multi-board PRD D18: one design cut into two boards, with parts on each.
   pcbSplit: icon(path('M1 3H6.5V13H1ZM9.5 3H15V13H9.5Z') + ref('M8 1V15') + dot(3.75, 6) + dot(3.75, 10) + dot(12.25, 6) + dot(12.25, 10)),

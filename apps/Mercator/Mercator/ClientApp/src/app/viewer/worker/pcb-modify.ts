@@ -64,6 +64,7 @@ import type { ViewRequest } from '../view.protocol';
 import { numberInsert } from './annotation-modify';
 import { arrangeCommand as arrangeEdit, newFootprint, placeOnBoard } from './pcb-arrange';
 import { circuitOf, designPlan, designSchematic, onBoard, padNetsOf, padNumbers, placedParts, planOf } from './pcb-board';
+import { changeSimulation } from './pcb-simulation';
 import { joinOnSheets } from './pcb-sheet-join';
 import { addViaCommand, otherSideCommand, plateHolesCommand, viaSizesCommand } from './pcb-repairs';
 import {
@@ -192,6 +193,8 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
         footprint: copy.footprint,
         bottom: onSheet === undefined ? false : copy.bottom,
         parameters: copy.parameters.map((parameter) => Object.assign(new PcbParameter(), { name: parameter.name, value: parameter.value })),
+        // One object of the design is as good as another: it is written, never changed.
+        simulation: onSheet === undefined ? null : copy.simulation,
         pinSwaps: copy.pinSwaps.map((swap) => Object.assign(new PcbPinSwap(), { a: swap.a, b: swap.b })),
       });
       if (settled !== undefined) settled.entity.pcb!.part!.boardFirst = false;
@@ -332,6 +335,13 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     if (changed.length > 0) command = joined(command, replaceCommand(name, changed));
     said.push(`pcbUpdated:${updated.size}:${changed.length}`);
     return finish(host, request, joined(command, designCommand(name, header, design)), started, said);
+  }
+
+  if (op.op === 'simulation') {
+    const changed = await changeSimulation(host, documentOf(view), design, op);
+    if (changed === null) return nothing('pcbComponentMissing');
+    const command = designCommand(name, header, design);
+    return finish(host, request, changed.length === 0 ? command : joined(replaceCommand(name, changed), command), started, said);
   }
 
   if (op.op === 'saved') {

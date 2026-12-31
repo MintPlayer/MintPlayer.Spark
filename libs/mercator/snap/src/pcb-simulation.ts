@@ -51,10 +51,12 @@ export function componentPins(component: PcbComponent, blocks: Blocks): Componen
 
 const parameter = (name: string, value: string): PcbParameter => Object.assign(new PcbParameter(), { name, value });
 
+/** The pins of a component as the rule reads them. */
+export const partPins = (component: PcbComponent, blocks: Blocks): PartPin[] => pinsOf(component, blocks).map(([gate, pin]) => new PartPin(gate, pin.number, pin.name, pinKind(pin.pinType)));
+
 /** The model that a component gets when nobody chose one (D37). Its kind is Unknown when the rule can't tell. */
 export function proposedSimulation(component: PcbComponent, blocks: Blocks): PcbSimulation {
-  const pins = pinsOf(component, blocks).map(([gate, pin]) => new PartPin(gate, pin.number, pin.name, pinKind(pin.pinType)));
-  const said = propose(component.name, component.prefix, component.description, pins);
+  const said = propose(component.name, component.prefix, component.description, partPins(component, blocks));
   return Object.assign(new PcbSimulation(), {
     // The numbers are the same ones (pcb.pg).
     kind: said.kind as number as PcbModelKind,
