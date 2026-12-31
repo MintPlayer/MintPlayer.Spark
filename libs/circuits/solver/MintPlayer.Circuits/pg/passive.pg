@@ -1,0 +1,143 @@
+// Resistor, capacitor and coil.
+
+import "std.collections"
+import { Math } from "std.math"
+import { Device, Engine, GMIN, Storage } from "./engine"
+
+class Resistor : Device {
+  var a: i32
+  var b: i32
+  var ohm: f64
+  var aa: i32 = 0
+  var bb: i32 = 0
+  var ab: i32 = 0
+  var ba: i32 = 0
+  constructor(a: i32, b: i32, ohm: f64) {
+    super()
+    this.a = a
+    this.b = b
+    this.ohm = ohm
+  }
+  override fn setup(e: Engine) {
+    this.aa = e.matrix.cell(this.a, this.a)
+    this.bb = e.matrix.cell(this.b, this.b)
+    this.ab = e.matrix.cell(this.a, this.b)
+    this.ba = e.matrix.cell(this.b, this.a)
+  }
+  override fn load(e: Engine) {
+    let g = 1.0 / this.ohm
+    let v = e.matrix.values
+    v[this.aa] = v[this.aa] + g
+    v[this.bb] = v[this.bb] + g
+    v[this.ab] = v[this.ab] - g
+    v[this.ba] = v[this.ba] - g
+  }
+}
+
+class Capacitor : Device {
+  var a: i32
+  var b: i32
+  var farad: f64
+  var initial: f64
+  var store: Storage = Storage()
+  var aa: i32 = 0
+  var bb: i32 = 0
+  var ab: i32 = 0
+  var ba: i32 = 0
+  constructor(a: i32, b: i32, farad: f64, initial: f64) {
+    super()
+    this.a = a
+    this.b = b
+    this.farad = farad
+    this.initial = initial
+  }
+  override fn setup(e: Engine) {
+    this.aa = e.matrix.cell(this.a, this.a)
+    this.bb = e.matrix.cell(this.b, this.b)
+    this.ab = e.matrix.cell(this.a, this.b)
+    this.ba = e.matrix.cell(this.b, this.a)
+    this.store.rest(this.farad * this.initial)
+  }
+  override fn load(e: Engine) {
+    var g = GMIN
+    var i = 0.0
+    if !e.still {
+      let u = e.x[this.a] - e.x[this.b]
+      this.store.put(e, this.farad * u)
+      g = e.slope * this.farad
+      i = this.store.rate - g * u
+    }
+    let v = e.matrix.values
+    v[this.aa] = v[this.aa] + g
+    v[this.bb] = v[this.bb] + g
+    v[this.ab] = v[this.ab] - g
+    v[this.ba] = v[this.ba] - g
+    let r = e.matrix.rhs
+    r[this.a] = r[this.a] - i
+    r[this.b] = r[this.b] + i
+  }
+  override fn rest(e: Engine) { this.store.rest(this.farad * (e.x[this.a] - e.x[this.b])) }
+  override fn accept(e: Engine) { this.store.accept(e) }
+  override fn allowed(e: Engine): f64 => this.store.allowed(e, 0.000000000001)
+}
+
+// A coil; `with` makes it share its field with another one (a transformer).
+class Inductor : Device {
+  var a: i32
+  var b: i32
+  var henry: f64
+  var others: List<Inductor> = List<Inductor>()
+  var mutual: List<f64> = List<f64>()
+  var mutualCell: List<i32> = List<i32>()
+  var store: Storage = Storage()
+  var ai: i32 = 0
+  var bi: i32 = 0
+  var ia: i32 = 0
+  var ib: i32 = 0
+  var ii: i32 = 0
+  constructor(a: i32, b: i32, henry: f64) {
+    super()
+    this.a = a
+    this.b = b
+    this.henry = henry
+  }
+  fn with(other: Inductor, coupling: f64) {
+    let m = coupling * Math.sqrt(this.henry * other.henry)
+    this.others.add(other)
+    this.mutual.add(m)
+    other.others.add(this)
+    other.mutual.add(m)
+  }
+  override fn branches(): i32 => 1
+  override fn setup(e: Engine) {
+    this.ai = e.matrix.cell(this.a, this.branch)
+    this.bi = e.matrix.cell(this.b, this.branch)
+    this.ia = e.matrix.cell(this.branch, this.a)
+    this.ib = e.matrix.cell(this.branch, this.b)
+    this.ii = e.matrix.cell(this.branch, this.branch)
+    this.mutualCell.clear()
+    for other in this.others { this.mutualCell.add(e.matrix.cell(this.branch, other.branch)) }
+  }
+  fn flux(e: Engine): f64 {
+    var sum = this.henry * e.x[this.branch]
+    for k in 0..this.others.count { sum = sum + this.mutual[k] * e.x[this.others[k].branch] }
+    return sum
+  }
+  override fn load(e: Engine) {
+    let v = e.matrix.values
+    v[this.ai] = v[this.ai] + 1.0
+    v[this.bi] = v[this.bi] - 1.0
+    v[this.ia] = v[this.ia] + 1.0
+    v[this.ib] = v[this.ib] - 1.0
+    if e.still { return }
+    let flux = this.flux(e)
+    this.store.put(e, flux)
+    v[this.ii] = v[this.ii] - e.slope * this.henry
+    for k in 0..this.others.count { v[this.mutualCell[k]] = v[this.mutualCell[k]] - e.slope * this.mutual[k] }
+    let r = e.matrix.rhs
+    r[this.branch] = r[this.branch] + this.store.rate - e.slope * flux
+  }
+  override fn rest(e: Engine) { this.store.rest(this.flux(e)) }
+  override fn accept(e: Engine) { this.store.accept(e) }
+  override fn allowed(e: Engine): f64 => this.store.allowed(e, 0.000001)
+}

@@ -1,0 +1,460 @@
+// The equations of a circuit and their solution in time: modified nodal analysis, Newton's method, and steps that follow the error.
+//
+// Variable 0 is ground: its value stays 0, and whatever is stamped in its row or column goes to a cell nobody reads.
+
+import "std.collections"
+import { Math } from "std.math"
+import { F64Array, I32Array } from "./arrays"
+import { ComplexMatrix, SparseMatrix } from "./matrix"
+
+// The thermal voltage at 27 degrees, and the conductance laid over every junction so that no node is cut off.
+const THERMAL: f64 = 0.025864925786328
+const GMIN: f64 = 0.000000000001
+
+const NEVER: f64 = 1000000000.0
+
+// How a charge's rate follows from its values.
+// How a circuit was started: from its resting point, found at once or by switching its supplies on, or from nothing because it has none.
+enum Start {
+  Rested = 0,
+  SwitchedOn = 1,
+  PoweredOn = 2
+}
+
+enum Rule {
+  Euler = 0,
+  Trapezoidal = 1,
+  Gear = 2
+}
+
+// A charge or a flux and its rate, with the values of the last three accepted steps.
+class Storage {
+  var q: f64 = 0.0
+  var rate: f64 = 0.0
+  var q1: f64 = 0.0
+  var q2: f64 = 0.0
+  var q3: f64 = 0.0
+  var rate1: f64 = 0.0
+  var rate2: f64 = 0.0
+  // How many steps in a row the rate went up and down by turns.
+  var turns: i32 = 0
+
+  // Sets the charge of this try and works out its rate.
+  fn put(e: Engine, q: f64) {
+    this.q = q
+    if e.rule == Rule.Euler {
+      this.rate = (q - this.q1) / e.h
+    } else if e.rule == Rule.Trapezoidal {
+      this.rate = 2.0 * (q - this.q1) / e.h - this.rate1
+    } else {
+      let r = e.h / e.h1
+      this.rate = (q * (1.0 + 2.0 * r) / (1.0 + r) - this.q1 * (1.0 + r) + this.q2 * r * r / (1.0 + r)) / e.h
+    }
+  }
+  fn rest(q: f64) {
+    this.q = q
+    this.q1 = q
+    this.q2 = q
+    this.q3 = q
+    this.rate = 0.0
+    this.rate1 = 0.0
+    this.rate2 = 0.0
+    this.turns = 0
+  }
+  fn accept(e: Engine) {
+    let now = this.rate - this.rate1
+    let before = this.rate1 - this.rate2
+    if now * before < 0.0 && Math.abs(now) > 0.1 * Math.abs(this.rate) && Math.abs(now) > e.currentFloor {
+      this.turns = this.turns + 1
+      // The trapezoidal rule rings after an edge much faster than the step; Gear's rule does not.
+      if this.turns >= 3 { e.ringing = true }
+    } else {
+      this.turns = 0
+    }
+    this.q3 = this.q2
+    this.q2 = this.q1
+    this.q1 = this.q
+    this.rate2 = this.rate1
+    this.rate1 = this.rate
+  }
+  // The step the error of this charge allows (SPICE's truncation error estimate).
+  fn allowed(e: Engine, tolerance: f64): f64 {
+    let d1 = (this.q - this.q1) / e.h
+    let d2 = (this.q1 - this.q2) / e.h1
+    let d3 = (this.q2 - this.q3) / e.h2
+    let s1 = (d1 - d2) / (e.h + e.h1)
+    let s2 = (d2 - d3) / (e.h1 + e.h2)
+    let third = Math.abs((s1 - s2) / (e.h + e.h1 + e.h2))
+    let byRate = tolerance + e.relative * Math.max(Math.abs(this.rate), Math.abs(this.rate1))
+    let byCharge = e.relative * Math.max(Math.max(Math.abs(this.q), Math.abs(this.q1)), 0.00000000000001) / e.h
+    let allowance = 7.0 * Math.max(byRate, byCharge)
+    if e.rule == Rule.Euler {
+      let second = Math.abs(s1)
+      return allowance / Math.max(tolerance, second)
+    }
+    // The share of the third difference each rule leaves as its error.
+    let share = if e.rule == Rule.Gear { 1.0 } else { 0.5 }
+    return Math.sqrt(allowance / Math.max(tolerance, third * share))
+  }
+}
+
+abstract class Device {
+  // The name the messages give it.
+  var name: string = ""
+  // The variable of its first branch current, when it has one. Known before any part is set up, so another part can read it.
+  var branch: i32 = 0
+  open fn branches(): i32 => 0
+  // Asks the matrix for its cells.
+  abstract fn setup(e: Engine)
+  abstract fn load(e: Engine)
+  open fn rest(e: Engine) {}
+  // A search starts again from the voltages the engine has now: those of the last round no longer count.
+  open fn recall(e: Engine) {}
+  open fn accept(e: Engine) {}
+  open fn allowed(e: Engine): f64 => NEVER
+  // The next moment at which it jumps.
+  open fn corner(after: f64): f64 => NEVER
+  // What it adds at a frequency (in radians a second) beside its conductances and capacitances: a source its swing, a line its delay.
+  open fn swing(e: Engine, omega: f64, m: ComplexMatrix) {}
+}
+
+class Engine {
+  // Variables beside ground: the nodes 1..nodes, then the branches.
+  var nodes: i32
+  var devices: List<Device> = List<Device>()
+  var matrix: SparseMatrix = SparseMatrix(1)
+  var x: F64Array = F64Array(1)
+  var next: F64Array = F64Array(1)
+  var x1: F64Array = F64Array(1)
+  var x2: F64Array = F64Array(1)
+  var diagonal: I32Array = I32Array(0)
+  var size: i32 = 1
+  // The cells that parts write; the matrix adds more of its own.
+  var stamped: i32 = 0
+  var t: f64 = 0.0
+  var h: f64 = 0.000000001
+  var h1: f64 = 0.000000001
+  var h2: f64 = 0.000000001
+  var wantedStep: f64 = 0.0
+  var largestStep: f64 = 0.00001
+  var slope: f64 = 0.0
+  // Backward Euler for the first step and after a jump; the trapezoidal rule otherwise, and Gear's while something rings.
+  var rule: Rule = Rule.Euler
+  var ringing: bool = false
+  var calm: i32 = 0
+  // Always Gear's rule instead of the trapezoidal one.
+  var gearOnly: bool = false
+  // The operating point: charges stand still.
+  var still: bool = false
+  var limited: bool = false
+  // On the way to a resting point: how exact the way is does not count, and the sources keep their first value.
+  var settling: bool = false
+  // The seconds in which the sources rise from nothing, 0 when they do not.
+  var rising: f64 = 0.0
+  var gmin: f64 = GMIN
+  var shunt: f64 = 0.0
+  var sources: f64 = 1.0
+  var relative: f64 = 0.001
+  // Currents smaller than this do not count.
+  var currentFloor: f64 = 0.000000001
+  // The last part whose current had not settled, for the message.
+  var unsettled: string = ""
+  var sinceJump: i32 = 0
+  var corner: f64 = NEVER
+  // What it cost.
+  var rounds: i32 = 0
+  var steps: i32 = 0
+  var refused: i32 = 0
+  var failed: bool = false
+
+  constructor(nodes: i32) { this.nodes = nodes }
+
+  fn add(device: Device) { this.devices.add(device) }
+
+  fn setup() {
+    var size = this.nodes + 1
+    for d in this.devices { size = size + d.branches() }
+    this.size = size
+    this.matrix = SparseMatrix(size)
+    this.x = F64Array(size)
+    this.next = F64Array(size)
+    this.x1 = F64Array(size)
+    this.x2 = F64Array(size)
+    this.diagonal = I32Array(this.nodes + 1)
+    for n in 1..this.nodes + 1 { this.diagonal[n] = this.matrix.cell(n, n) }
+    var branch = this.nodes + 1
+    for d in this.devices {
+      d.branch = branch
+      branch = branch + d.branches()
+    }
+    for d in this.devices { d.setup(this) }
+    this.stamped = this.matrix.cellRow.count
+    this.matrix.allocate()
+  }
+
+  fn load() {
+    this.limited = false
+    this.matrix.clear()
+    let count = this.devices.count
+    for i in 0..count { this.devices[i].load(this) }
+    if this.shunt > 0.0 {
+      let v = this.matrix.values
+      for n in 1..this.nodes + 1 { v[this.diagonal[n]] = v[this.diagonal[n]] + this.shunt }
+    }
+    this.matrix.rhs[0] = 0.0
+  }
+
+  // Newton's method at the time and step now set. Leaves the answer in x.
+  fn newton(most: i32): bool {
+    for round in 0..most {
+      this.rounds = this.rounds + 1
+      this.load()
+      // A current is known no better than rounding leaves it beside the largest one in the equations. In a very short step that one is a large
+      // capacitor's, and it can be ten million ampere.
+      var largest = 0.0
+      for i in 1..this.nodes + 1 { largest = Math.max(largest, Math.abs(this.matrix.rhs[i])) }
+      let rounding = 0.000000000001 + 0.000000000000004 * largest
+      var solved = this.matrix.ready && this.matrix.solve(this.next)
+      if !solved {
+        this.load()
+        if !this.matrix.analyse() { return false }
+        this.matrix.allocate()
+        this.load()
+        solved = this.matrix.solve(this.next)
+        if !solved { return false }
+      }
+      let x = this.x
+      let next = this.next
+      var settled = !this.limited && round > 0
+      for i in 1..this.size {
+        let was = x[i]
+        let now = next[i]
+        if !(Math.abs(now) < 1000000000000.0) { return false }
+        if settled {
+          let least = if i <= this.nodes { 0.000001 } else { rounding }
+          if Math.abs(now - was) > this.relative * Math.max(Math.abs(now), Math.abs(was)) + least { settled = false }
+        }
+        x[i] = now
+      }
+      if settled { return true }
+    }
+    return false
+  }
+
+  fn zero() {
+    for i in 0..this.size { this.x[i] = 0.0 }
+    for d in this.devices { d.recall(this) }
+  }
+
+  // The operating point: Newton as it is, then with less and less conductance to ground, then with rising sources.
+  fn operatingPoint(): bool {
+    this.still = true
+    var ok = this.newton(100)
+    if !ok {
+      this.zero()
+      this.shunt = 0.01
+      ok = true
+      while ok && this.shunt > 0.0000000000001 {
+        ok = this.newton(100)
+        this.shunt = this.shunt / 10.0
+      }
+      this.shunt = 0.0
+      ok = ok && this.newton(100)
+    }
+    if !ok {
+      this.zero()
+      this.shunt = 0.0
+      ok = true
+      for k in 1..51 {
+        this.sources = (f64)k / 50.0
+        ok = ok && this.newton(100)
+      }
+      this.sources = 1.0
+    }
+    this.still = false
+    if ok {
+      for d in this.devices { d.rest(this) }
+      this.begin()
+    }
+    return ok
+  }
+
+  // The operating point by switching the supplies on in time, for a circuit in which Newton finds none (spike S5, the LM358). Only the place
+  // where it comes to rest counts, not the way there: every step is a backward Euler one, as long as Newton lets it be.
+  fn switchOn(): bool {
+    let largest = this.largestStep
+    this.zero()
+    this.shunt = 0.0
+    this.t = 0.0
+    this.sources = 0.0
+    this.failed = false
+    this.still = true
+    this.load()
+    this.still = false
+    for d in this.devices { d.rest(this) }
+    this.largestStep = 100.0
+    this.rising = 0.001
+    this.h = 0.000000001
+    this.settling = true
+    this.begin()
+    this.wantedStep = 0.000000001
+    var ok = true
+    var tries = 0
+    while ok && this.t < 1000.0 && tries < 5000 {
+      // The sources rise in a thousandth of a second, in steps that are not too large for the search either.
+      if this.sources < 1.0 { this.wantedStep = Math.min(this.wantedStep, 0.00002) }
+      ok = this.step(1000.0)
+      tries = tries + 1
+    }
+    ok = ok && this.t >= 1000.0
+    this.settling = false
+    this.rising = 0.0
+    this.largestStep = largest
+    this.sources = 1.0
+    this.t = 0.0
+    this.failed = false
+    if ok {
+      // From so near, Newton usually finds the exact answer; where the circuit rests without one, this is it.
+      let near = F64Array(this.size)
+      for i in 0..this.size { near[i] = this.x[i] }
+      this.still = true
+      if !this.newton(100) { for i in 0..this.size { this.x[i] = near[i] } }
+      this.load()
+      this.still = false
+      for d in this.devices { d.rest(this) }
+      this.h = 0.000000001
+      this.begin()
+    }
+    return ok
+  }
+
+  // Power on: everything starts at nothing, the sources rise within `seconds`, and time runs from there. For a circuit that never rests, such as an
+  // oscillator or a switching regulator with its clock.
+  fn powerOn(seconds: f64) {
+    this.zero()
+    this.shunt = 0.0
+    this.t = 0.0
+    this.failed = false
+    this.sources = 0.0
+    this.rising = seconds
+    this.still = true
+    this.load()
+    this.still = false
+    for d in this.devices { d.rest(this) }
+    this.h = 0.000000001
+    this.begin()
+  }
+
+  // Starts in the first way that works, and says which.
+  fn start(): Start {
+    this.rising = 0.0
+    this.sources = 1.0
+    if this.operatingPoint() { return Start.Rested }
+    if this.switchOn() { return Start.SwitchedOn }
+    this.powerOn(0.000001)
+    return Start.PoweredOn
+  }
+
+  // From here without looking for an operating point: the charges are the ones the parts were given.
+  fn begin() {
+    for i in 0..this.size {
+      this.x1[i] = this.x[i]
+      this.x2[i] = this.x[i]
+    }
+    this.jump()
+  }
+
+  // Something changed at once (a corner of a pulse, a turned knob): a small, sturdy step comes next.
+  fn jump() {
+    this.rule = Rule.Euler
+    this.ringing = false
+    this.calm = 0
+    this.sinceJump = 0
+    this.wantedStep = Math.min(this.largestStep, Math.max(this.h, this.largestStep * 0.01)) * 0.01
+    this.corner = NEVER
+    if !this.settling { for d in this.devices { this.corner = Math.min(this.corner, d.corner(this.t)) } }
+  }
+
+  // The time for a source: it stands still on the way to a resting point.
+  fn now(): f64 => if this.settling { 0.0 } else { this.t }
+
+  // What one more unit of charge adds to its rate.
+  fn slopeFor(h: f64): f64 {
+    if this.rule == Rule.Euler { return 1.0 / h }
+    if this.rule == Rule.Trapezoidal { return 2.0 / h }
+    let r = h / this.h1
+    return (1.0 + 2.0 * r) / (1.0 + r) / h
+  }
+
+  // A part tells what its current is, beside what the last round's slopes foretold. Until the two agree, the round is no answer: a voltage
+  // that creeps by less than the tolerance each round is not settled (spike S10: 58 V where 0.6 V was right).
+  fn current(part: Device, now: f64, foretold: f64) {
+    if Math.abs(now - foretold) > this.relative * Math.max(Math.abs(now), Math.abs(foretold)) + this.currentFloor {
+      this.limited = true
+      this.unsettled = part.name
+    }
+  }
+
+  // One accepted step, not past `until`. False when no step is small enough.
+  fn step(until: f64): bool {
+    let from = this.t
+    var h = Math.min(this.wantedStep, this.largestStep)
+    while true {
+      var lands = false
+      let stop = Math.min(until, this.corner)
+      if from + h * 1.0001 >= stop {
+        h = stop - from
+        lands = this.corner <= until
+      } else if from + 2.0 * h > stop {
+        h = (stop - from) * 0.5
+      }
+      this.h = h
+      this.t = if lands { this.corner } else { from + h }
+      if this.rising > 0.0 { this.sources = Math.min(1.0, this.t / this.rising) }
+      this.slope = this.slopeFor(h)
+      let ratio = if this.sinceJump > 1 { h / this.h1 } else { 0.0 }
+      for i in 0..this.size { this.x[i] = this.x1[i] + (this.x1[i] - this.x2[i]) * ratio }
+      var ok = this.newton(30)
+      var allowed = this.largestStep
+      if ok {
+        // The charges of the answer itself, not of the last round before it.
+        if this.sinceJump > 1 && !this.settling {
+          for i in 0..this.devices.count { allowed = Math.min(allowed, this.devices[i].allowed(this)) }
+        } else {
+          allowed = h * 2.0
+        }
+        if allowed < h * 0.9 && h > this.largestStep * 0.0000001 {
+          this.refused = this.refused + 1
+          h = Math.max(allowed, h * 0.1)
+          continue
+        }
+        this.ringing = false
+        for i in 0..this.devices.count { this.devices[i].accept(this) }
+        for i in 0..this.size {
+          this.x2[i] = this.x1[i]
+          this.x1[i] = this.x[i]
+        }
+        this.h2 = this.h1
+        this.h1 = h
+        this.steps = this.steps + 1
+        this.sinceJump = this.sinceJump + 1
+        this.calm = if this.ringing { 20 } else if this.calm > 0 { this.calm - 1 } else { 0 }
+        if this.sinceJump > 1 && !this.settling { this.rule = if this.gearOnly || this.calm > 0 { Rule.Gear } else { Rule.Trapezoidal } }
+        this.wantedStep = Math.min(allowed, h * 2.0)
+        if lands { this.jump() }
+        return true
+      }
+      this.refused = this.refused + 1
+      this.rule = Rule.Euler
+      // The next try starts from the last accepted moment and not from where this one went astray.
+      for i in 0..this.size { this.x[i] = this.x1[i] }
+      for d in this.devices { d.recall(this) }
+      h = h * 0.125
+      if h < 0.000000000000000001 {
+        this.failed = true
+        this.t = from
+        return false
+      }
+    }
+  }
+}

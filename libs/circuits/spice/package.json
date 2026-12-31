@@ -1,0 +1,38 @@
+{
+  "name": "@mintplayer/circuit-spice",
+  "version": "0.0.0-PLACEHOLDER",
+  "description": "Reads SPICE models and sub-circuits (PSpice's dialect) into @mintplayer/circuit-solver, and values as they stand on a schematic. A model text is data: no command in it is carried out.",
+  "keywords": [
+    "circuit",
+    "simulation",
+    "spice",
+    "pspice",
+    "model",
+    "polyglot",
+    "mintplayer"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MintPlayer/MintPlayer.Spark",
+    "directory": "libs/circuits/spice"
+  },
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "dist",
+    "polyglot"
+  ],
+  "exports": {
+    "./*": {
+      "types": "./dist/*.d.ts",
+      "default": "./dist/*.js"
+    }
+  },
+  "peerDependencies": {
+    "@mintplayer/circuit-solver": "*"
+  }
+}

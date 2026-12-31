@@ -256,12 +256,13 @@ export function perform(song: Song): Performance {
           if (sounds <= 0) continue;
           for (const [i, pitch] of event.pitches.entries()) {
             const midi = toMidi(pitch);
-            own.push({ track: track.id, event: event.id, midi, at, length: sounds, velocity: event.velocity });
+            const lasts = sounds * (pitch.part ?? 1);
+            own.push({ track: track.id, event: event.id, midi, at, length: lasts, velocity: event.velocity });
             const string = fingering?.get(event.id)?.[i]?.string;
             if (fingering === null) continue;
             const place = section.at + written - section.from;
             // One that is on no string has one to itself.
-            strings.push({ midi, at, length: sounds, written: place, writtenEnd: place + length, string: string ?? -strings.length, technique: pitch.technique });
+            strings.push({ midi, at, length: lasts, written: place, writtenEnd: place + length, string: string ?? -strings.length, technique: pitch.technique });
           }
         }
       }

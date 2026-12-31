@@ -1,0 +1,369 @@
+// Logic beside the analogue engine. A digital signal changes at events, and costs the engine nothing. A pin joins the two: an input reads its node
+// through two thresholds, an output drives its node from the chip's own supply.
+
+import "std.collections"
+import { Math } from "std.math"
+import { Device, Engine, NEVER, Start } from "./engine"
+
+enum GateKind {
+  Buffer = 0,
+  Not = 1,
+  And = 2,
+  Nand = 3,
+  Or = 4,
+  Nor = 5,
+  Xor = 6,
+  // Inputs: data, clock, and a reset that works when it is low. Takes the data when the clock rises.
+  FlipFlop = 7
+}
+
+// A digital signal, and what listens to it.
+class Signal {
+  var high: bool = false
+  var gates: List<Gate> = List<Gate>()
+  var pins: List<OutputPin> = List<OutputPin>()
+  // The pins it lets go of the wire while it is low.
+  var enables: List<OutputPin> = List<OutputPin>()
+  // The shortest time in which a change of it can reach a pin.
+  var reach: f64 = NEVER
+}
+
+class Gate {
+  var kind: GateKind
+  var inputs: List<Signal>
+  var out: Signal
+  var delay: f64
+  var clock: bool = false
+  // The value on its way to the output.
+  var coming: bool = false
+  constructor(kind: GateKind, inputs: List<Signal>, out: Signal, delay: f64) {
+    this.kind = kind
+    this.inputs = inputs
+    this.out = out
+    // Without a delay, a ring of gates would never come to an end.
+    this.delay = Math.max(delay, 0.0000000001)
+    for i in inputs { i.gates.add(this) }
+  }
+  fn value(): bool {
+    let a = this.inputs[0].high
+    if this.kind == GateKind.Buffer { return a }
+    if this.kind == GateKind.Not { return !a }
+    if this.kind == GateKind.FlipFlop {
+      let clock = this.inputs[1].high
+      let rises = clock && !this.clock
+      this.clock = clock
+      if !this.inputs[2].high { return false }
+      return if rises { a } else { this.coming }
+    }
+    var all = true
+    var any = false
+    var odd = false
+    for i in this.inputs {
+      all = all && i.high
+      any = any || i.high
+      if i.high { odd = !odd }
+    }
+    if this.kind == GateKind.And { return all }
+    if this.kind == GateKind.Nand { return !all }
+    if this.kind == GateKind.Or { return any }
+    if this.kind == GateKind.Nor { return !any }
+    return odd
+  }
+}
+
+// An output: `ohm` to the supply when it is high and to ground when it is low, moving from one to the other in `rise` seconds. Its current comes out
+// of the supply's node, and without a supply it drives nothing.
+class OutputPin : Device {
+  var node: i32
+  var ground: i32
+  var supply: i32
+  var ohm: f64
+  var rise: f64
+  // The share of the way to the supply, before and after the last change.
+  var from: f64 = 0.0
+  var to: f64 = 0.0
+  var since: f64 = -1.0
+  // False while it lets go of the wire.
+  var drives: bool = true
+  var powered: bool = true
+  var cells: List<i32> = List<i32>()
+  constructor(node: i32, ground: i32, supply: i32, ohm: f64, rise: f64) {
+    super()
+    this.node = node
+    this.ground = ground
+    this.supply = supply
+    this.ohm = ohm
+    this.rise = Math.max(rise, 0.0000000001)
+  }
+  fn share(t: f64): f64 {
+    let part = (t - this.since) / this.rise
+    if part >= 1.0 { return this.to }
+    if part <= 0.0 { return this.from }
+    return this.from + (this.to - this.from) * part
+  }
+  fn turn(high: bool, t: f64) {
+    this.from = this.share(t)
+    this.to = if high { 1.0 } else { 0.0 }
+    this.since = t
+  }
+  // On its level at once.
+  fn put(high: bool) {
+    this.to = if high { 1.0 } else { 0.0 }
+    this.from = this.to
+    this.since = -1.0
+  }
+  override fn setup(e: Engine) {
+    for other in [this.ground, this.supply] {
+      this.cells.add(e.matrix.cell(this.node, this.node))
+      this.cells.add(e.matrix.cell(other, other))
+      this.cells.add(e.matrix.cell(this.node, other))
+      this.cells.add(e.matrix.cell(other, this.node))
+    }
+  }
+  override fn load(e: Engine) {
+    let up = this.share(e.t)
+    let whole = if this.drives && this.powered { 1.0 / this.ohm } else { e.gmin }
+    let v = e.matrix.values
+    for k in 0..2 {
+      let g = whole * (if k == 0 { 1.0 - up } else { up })
+      v[this.cells[4 * k]] = v[this.cells[4 * k]] + g
+      v[this.cells[4 * k + 1]] = v[this.cells[4 * k + 1]] + g
+      v[this.cells[4 * k + 2]] = v[this.cells[4 * k + 2]] - g
+      v[this.cells[4 * k + 3]] = v[this.cells[4 * k + 3]] - g
+    }
+  }
+  override fn accept(e: Engine) { this.look(e) }
+  // A chip works from about a volt.
+  fn look(e: Engine): bool {
+    let powered = e.x[this.supply] - e.x[this.ground] > 1.0
+    let same = powered == this.powered
+    this.powered = powered
+    return same
+  }
+  override fn corner(after: f64): f64 => if this.since + this.rise > after * 1.000000001 { this.since + this.rise } else { NEVER }
+}
+
+// An input: high above `high` and low below `low`, and as it was between them. As shares of the supply when `relative`, or else in volts.
+class InputPin {
+  var node: i32
+  var ground: i32
+  var supply: i32
+  var low: f64
+  var high: f64
+  var relative: bool
+  var signal: Signal
+  // Its voltage now and a step before, and the threshold it can cross next.
+  var last: f64 = 0.0
+  var before: f64 = 0.0
+  constructor(node: i32, ground: i32, supply: i32, low: f64, high: f64, relative: bool, signal: Signal) {
+    this.node = node
+    this.ground = ground
+    this.supply = supply
+    this.low = low
+    this.high = high
+    this.relative = relative
+    this.signal = signal
+  }
+  fn volt(e: Engine): f64 => e.x[this.node] - e.x[this.ground]
+  fn level(e: Engine): f64 {
+    let level = if this.signal.high { this.low } else { this.high }
+    return if this.relative { level * Math.max(1.0, e.x[this.supply] - e.x[this.ground]) } else { level }
+  }
+  fn crossed(e: Engine): bool => if this.signal.high { this.volt(e) < this.level(e) } else { this.volt(e) > this.level(e) }
+}
+
+class Event {
+  var time: f64
+  var signal: Signal
+  var high: bool
+  constructor(time: f64, signal: Signal, high: bool) {
+    this.time = time
+    this.signal = signal
+    this.high = high
+  }
+}
+
+// The logic of a circuit: `gate`, `reads` and `drives` before the engine's setup, then `start`, and `step` in place of the engine's own.
+class Logic {
+  var engine: Engine
+  var inputs: List<InputPin> = List<InputPin>()
+  var outputs: List<OutputPin> = List<OutputPin>()
+  var gates: List<Gate> = List<Gate>()
+  // The coming events, a heap by time.
+  var heap: List<Event> = List<Event>()
+  var events: i32 = 0
+  constructor(engine: Engine) { this.engine = engine }
+
+  fn gate(kind: GateKind, inputs: List<Signal>, out: Signal, delay: f64) { this.gates.add(Gate(kind, inputs, out, delay)) }
+  fn reads(pin: InputPin) { this.inputs.add(pin) }
+  fn drives(pin: OutputPin, signal: Signal) {
+    signal.pins.add(pin)
+    this.outputs.add(pin)
+    this.engine.add(pin)
+  }
+  // The pin lets go of its wire while the signal is low.
+  fn enabled(pin: OutputPin, by: Signal) { by.enables.add(pin) }
+
+  fn push(event: Event) {
+    this.heap.add(event)
+    var i = this.heap.count - 1
+    while i > 0 {
+      let up = (i - 1) / 2
+      if this.heap[up].time <= this.heap[i].time { break }
+      this.swap(i, up)
+      i = up
+    }
+  }
+  fn swap(a: i32, b: i32) {
+    let was = this.heap[a]
+    this.heap[a] = this.heap[b]
+    this.heap[b] = was
+  }
+  fn pop(): Event {
+    let first = this.heap[0]
+    let last = this.heap[this.heap.count - 1]
+    this.heap.removeAt(this.heap.count - 1)
+    if this.heap.count > 0 {
+      this.heap[0] = last
+      var i = 0
+      while true {
+        var least = i
+        let left = 2 * i + 1
+        if left < this.heap.count && this.heap[left].time < this.heap[least].time { least = left }
+        if left + 1 < this.heap.count && this.heap[left + 1].time < this.heap[least].time { least = left + 1 }
+        if least == i { break }
+        this.swap(least, i)
+        i = least
+      }
+    }
+    return first
+  }
+
+  // A signal takes its value: what listens to it is asked again. The user's own signals, such as a pin that is set by hand, go through here too.
+  fn set(signal: Signal, high: bool, t: f64) {
+    if signal.high == high { return }
+    signal.high = high
+    this.events = this.events + 1
+    for gate in signal.gates {
+      let value = gate.value()
+      if value != gate.coming {
+        gate.coming = value
+        this.push(Event(t + gate.delay, gate.out, value))
+      }
+    }
+    for pin in signal.pins { pin.turn(high, this.engine.t) }
+    for pin in signal.enables { pin.drives = high }
+    if signal.pins.count + signal.enables.count > 0 { this.engine.jump() }
+  }
+
+  // Finds a start in which the pins and the analogue circuit agree. A circuit that keeps changing its mind, such as an oscillator, starts anyway.
+  fn start(): Start {
+    this.heap.clear()
+    this.reaches()
+    for gate in this.gates {
+      if gate.kind == GateKind.FlipFlop {
+        gate.out.high = false
+        gate.coming = false
+      }
+    }
+    this.settle()
+    var how = this.engine.start()
+    for _ in 0..20 {
+      var same = true
+      for pin in this.outputs { same = pin.look(this.engine) && same }
+      for pin in this.inputs {
+        if pin.crossed(this.engine) {
+          pin.signal.high = !pin.signal.high
+          same = false
+        }
+      }
+      if same { break }
+      this.settle()
+      how = this.engine.start()
+    }
+    for pin in this.inputs {
+      pin.last = pin.volt(this.engine)
+      pin.before = pin.last
+    }
+    return how
+  }
+  // Every gate as its inputs stand, and every pin on its level.
+  fn settle() {
+    for _ in 0..this.gates.count + 1 {
+      var changed = false
+      for gate in this.gates {
+        if gate.kind == GateKind.FlipFlop {
+          gate.clock = gate.inputs[1].high
+        } else {
+          let value = gate.value()
+          if value != gate.out.high {
+            gate.out.high = value
+            changed = true
+          }
+          gate.coming = value
+        }
+      }
+      if !changed { break }
+    }
+    for gate in this.gates { this.show(gate.out) }
+    for pin in this.inputs { this.show(pin.signal) }
+  }
+  fn show(signal: Signal) {
+    for pin in signal.pins { pin.put(signal.high) }
+    for pin in signal.enables { pin.drives = signal.high }
+  }
+  fn reaches() {
+    for gate in this.gates {
+      for signal in gate.inputs { signal.reach = if signal.pins.count + signal.enables.count > 0 { 0.0 } else { NEVER } }
+      gate.out.reach = if gate.out.pins.count + gate.out.enables.count > 0 { 0.0 } else { NEVER }
+    }
+    var changed = true
+    while changed {
+      changed = false
+      for gate in this.gates {
+        let through = gate.out.reach + gate.delay
+        for signal in gate.inputs {
+          if gate.out.reach < NEVER && through < signal.reach {
+            signal.reach = through
+            changed = true
+          }
+        }
+      }
+    }
+  }
+
+  // One analogue step, not past the first moment at which an event can reach a pin, and the events until then.
+  fn step(until: f64): bool {
+    let e = this.engine
+    var stop = until
+    for event in this.heap {
+      if event.signal.reach < NEVER { stop = Math.min(stop, Math.max(e.t, event.time + event.signal.reach)) }
+    }
+    // An input on its way to its threshold: the step ends where the line through the last two values crosses it, and a hair further.
+    if e.sinceJump > 1 {
+      for pin in this.inputs {
+        let reach = (pin.level(e) - pin.last) / (pin.last - pin.before) * e.h1
+        if reach > 0.0 && reach < e.largestStep { stop = Math.min(stop, e.t + reach * 1.0001 + e.largestStep * 0.000001) }
+      }
+    }
+    if stop > e.t {
+      let before = e.t
+      if !e.step(stop) { return false }
+      for pin in this.inputs {
+        let v = pin.volt(e)
+        if pin.crossed(e) {
+          // When it crossed, between the two steps.
+          let part = if v == pin.last { 1.0 } else { (pin.level(e) - pin.last) / (v - pin.last) }
+          this.push(Event(before + (e.t - before) * Math.max(0.0, Math.min(1.0, part)), pin.signal, !pin.signal.high))
+        }
+        pin.before = pin.last
+        pin.last = v
+      }
+    }
+    while this.heap.count > 0 && this.heap[0].time <= e.t {
+      let event = this.pop()
+      this.set(event.signal, event.high, event.time)
+    }
+    return true
+  }
+}

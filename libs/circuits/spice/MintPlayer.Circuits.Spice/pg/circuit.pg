@@ -1,0 +1,10 @@
+// A circuit for the engine, from elements in SPICE's words and from the sub-circuits of a library: `elements` and `place`, then `finish`.
+
+import { element } from "./elements"
+import { Frame, Netlist } from "./frames"
+import { Library, Line } from "./library"
+
+class Circuit : Netlist {
+  constructor(library: Library) { super(library) }
+  override fn element(frame: Frame, line: Line) { element(frame, line) }
+}

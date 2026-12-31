@@ -9,7 +9,7 @@ import { collect, Edits } from './edits';
 import type { Op, RecordKind, RecordKinds, RecordOp } from './ops';
 import { barsOp } from './ops';
 import type { Pitch } from './pitch';
-import { fromDiatonic, samePitch, toDiatonic, toMidi, transpose } from './pitch';
+import { fromDiatonic, lastingAs, samePitch, toDiatonic, toMidi, transpose } from './pitch';
 import { fingeringOf, fretOf, TAB_LINKS, withTab } from './tab';
 import type { TabLink, Technique, TrackTab } from './tab';
 import type { Meter, NoteEvent, Song, SongProps, Track, TrackProps, Tuplet } from './song';
@@ -111,7 +111,7 @@ export function removeNotes(song: Song, selection: Selection): readonly Op[] {
 function played(before: Pitch, after: Pitch, tab: TrackTab | null): Pitch {
   const { string, technique } = before;
   const stays = string !== undefined && tab !== null && fretOf(tab, string, toMidi(after)) !== null;
-  return withTab(after, { string: stays ? string : null, technique: technique ?? null });
+  return withTab(lastingAs(after, before), { string: stays ? string : null, technique: technique ?? null });
 }
 
 function changeNotes(song: Song, selection: Selection, change: (event: NoteEvent, fifths: number) => NoteEvent): readonly Op[] {

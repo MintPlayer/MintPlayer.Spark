@@ -3,6 +3,7 @@ import { addTrack, apply, changeTrack, emptySong, insertBars, MAX_POINTS, NO_AUT
 import { counter } from '@mintplayer/music-model/src/testing';
 import { readFragment, writeFragment } from '../fragment';
 import { randomSong } from '../testing';
+import { pitch } from './fields';
 import { validateOps, validateSong } from './validate';
 
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -24,6 +25,12 @@ describe('validating what comes from the server', () => {
     const result = validateSong({ ...old, tracks: before });
     expect(result.ok && result.value.mix).toEqual(SONG_MIX);
     expect(result.ok && Object.values(result.value.tracks).every((t) => t.effects === NO_EFFECTS && t.automation === NO_AUTOMATION && t.synth === null)).toBe(true);
+  });
+
+  it('takes the part of a chord that a key sounds only above nothing and up to all of it', () => {
+    const passes = (part: number): boolean => pitch({ step: 0, alter: 0, octave: 4, part }, 'p').part === part;
+    expect([0.001, 0.5, 1].every(passes)).toBe(true);
+    for (const part of [0, -1, 1.1]) expect(() => passes(part)).toThrow();
   });
 
   it('takes a line only when its points are in order, in range and not too many', () => {
