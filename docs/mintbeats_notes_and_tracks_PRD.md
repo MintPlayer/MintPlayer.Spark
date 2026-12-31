@@ -403,6 +403,17 @@ The bass is 2.3 dB worse in songs that it does not know: it needs more different
 
 *Does it learn faster?* Not in the beginning. After 33 minutes (step 5,000, 16x1) it had 4.89 dB; the fourth round had 5.36 after 40. A step takes 0.37 s against 0.64, because the layers of the whole picture cost the same at every size. It also practises with harder examples from its first step.
 
+*Its sizes so far* (paused by the owner from 2026-12-30 18:57 to 2026-12-31 12:37, at step 12,493):
+
+| Size | Steps | Score of the test songs |
+| --- | --- | --- |
+| 16x1 | 0 to 19,000 | to 5.70 dB |
+| 24x1 | 19,000 to 23,000 | 5.71 to 5.78 dB |
+| 24x2 | 23,000 to 28,000 | 5.77 to 5.88 dB |
+| 32x2 | 28,000 to 37,000 | 5.88 to 6.14 dB |
+
+At step 33,584 it had 6.08 dB, where the fourth round had 6.33 at step 33,946 with the same size. So it does not learn faster. In the exam it does better, though: the network of step 36,323 (6.07 dB) has bass 3.0, drums 6.2 and other 8.6 dB, with 91.6 % of the notes in the right group. The fourth round had 2.3, 5.6, 8.3 and 91.8 % at step 29,008, with about the same score (6.10 dB). That can come from the shifted practice songs, from growing or from the extra steps; this comparison does not tell which. The bass (5.4 asked) and the drums (9.6 asked) are still far off. The owner (2026-12-31) keeps this round running.
+
 *Memory:* the first start of the long run was stopped after a minute, because the computer had too little memory left. The training took 17.7 GB and more. Three causes, all measured: MintPlayer.AI 10.3 keeps every result of the recorded network (10.9 GB; `RecordedGraph` lets go of them), each example made its buffers anew, and the level of a test song was measured on the whole song at once. Now it takes 1.7 GB, and 6.9 for a moment at each save.
 
 **The order of the spectrum** is real left, real right, imaginary left, imaginary right, for the mix and for each part. MintPlayer.AI repeats the two shares behind each other, so in another order they land on the wrong numbers, and nothing reports it. A test holds the network to it (`SplitCampaignTests`). The two pictures and the way back to sound are written once in Polyglot, and both languages are compared with PyTorch.
