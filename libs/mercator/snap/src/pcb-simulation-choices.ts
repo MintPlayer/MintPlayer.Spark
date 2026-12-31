@@ -27,7 +27,8 @@ const NODE_LABELS: Record<string, string> = {
   'a b c d': 'primary1 primary2 secondary1 secondary2',
   'a w b': 'end1 wiper end2',
   'a b': 'end1 end2',
-  'a b c': 'common contact1 contact2',
+  // As the proposal names them, or the window would show a proposed switch without its pins.
+  'com a b': 'common contact1 contact2',
   'p n': 'plus minus',
 };
 const labelsOf = (nodes: readonly string[]): string[] => NODE_LABELS[nodes.join(' ')]?.split(' ') ?? nodes.map(() => '');
@@ -56,7 +57,7 @@ const BASICS: readonly (readonly [kind: PcbModelKind, nodes: string, setting: st
   [PcbModelKind.Inductor, 'a b', 'henry'],
   [PcbModelKind.Battery, 'p n', 'volt'],
   [PcbModelKind.Switch, 'a b', 'momentary'],
-  [PcbModelKind.Switch, 'a b c', 'momentary'],
+  [PcbModelKind.Switch, 'com a b', 'momentary'],
 ];
 /** The generic models that are nothing without a number, beside those of the catalogue. */
 const WITH_SETTINGS: Record<string, readonly string[]> = {

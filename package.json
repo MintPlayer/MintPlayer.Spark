@@ -55,6 +55,7 @@
     "libs/mercator/formats",
     "libs/mercator/cad",
     "libs/mercator/pcb",
+    "libs/mercator/simulation",
     "libs/mercator/view3d",
     "libs/mercator/enclosure",
     "libs/mercator/project3d",

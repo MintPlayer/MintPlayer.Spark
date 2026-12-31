@@ -23,6 +23,11 @@ describe('the models a part can get (simulation PRD D16)', () => {
     expect(choices.find(({ kind }) => kind === PcbModelKind.Resistor)).toMatchObject({ part: '', nodes: ['a', 'b'], settings: ['ohm'], pins: [] });
   });
 
+  it('have a change-over switch with the nodes that the proposal gives it', () => {
+    const over = modelChoices(...part('SW_SPDT', 'SW', 'Switch, single pole double throw', ['1', 'A'], ['2', 'B'], ['3', 'C'])).find(({ kind, nodes }) => kind === PcbModelKind.Switch && nodes.length === 3)!;
+    expect([over.labels, on(over.pins)]).toEqual([['common', 'contact1', 'contact2'], 'a=1 com=2 b=3']);
+  });
+
   it('all have a name for each of their nodes', () => {
     for (const { part: name, nodes, labels } of modelChoices(...mosfet)) expect([name, labels.length, labels.includes('')]).toEqual([name, nodes.length, false]);
   });

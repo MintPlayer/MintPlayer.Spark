@@ -712,12 +712,20 @@ voltages on the sheet, and the board is the same as without the instruments.
 - [x] **Model names of two texts can clash.** A `Netlist` of the SPICE package takes one `Library`, and two makers' texts may each have a `.model d1`. Joining the texts would give a part the other maker's model
   without an error. So `placeOffer` (`offers.pg` of `@mintplayer/circuit-spice`) places a part with the library of its own text, and looks up every name in that one alone. Tried with two texts that
   share a sub-circuit's and a parameter's name: 3 V, where a mix gives 2 V. What a part misses is named with the part's own name in front.
-- [ ] **Where the builder lives:** a Polyglot project of its own, `libs/mercator/simulation`, on top of the three circuit packages. It gets plain lists (parts with model and pins, nets, instruments) and knows no
+- [x] **Where the builder lives:** a Polyglot project of its own, `libs/mercator/simulation`, on top of the three circuit packages. It gets plain lists (parts with model and pins, nets, instruments) and knows no
   drawing, so it is tested without one. `pcb-simulation.ts` in `@mintplayer/mercator-snap` fills those lists from the design.
 
 **Then, in this order:**
 
 1. [ ] The builder: parts, nets and the ground (`SchematicNet.ground`) become a circuit, with the way back: which node is which net, which element is which part's pin.
+   - [x] **From plain lists to a circuit** (`builder.pg`: `build(plan)` gives a `Built`). Tried with S1's divider and follower: 4.50 V, and the currents into the pins add up to what the supply delivers.
+     - Every pin's current can be asked for: each pin gets a wire of a micro-ohm whose current is a variable. That costs two variables a pin, so `plan.currents` can turn it off.
+     - What cannot be placed is in `flaws`, with its part: no model, an unreadable value, a missing setting, a node without a pin, or something in the SPICE text.
+     - A capacitor of "100" or a coil of "10" without a unit is unreadable: nobody means a hundred farad.
+     - A switch stands open, or on the first of its two contacts, unless its setting `closed` is 1.
+     - A resistance is not measured yet: that needs the supplies off (D4), and comes with the multimeter in step 3.
+     - **A mistake of P2 found here:** the window for a model named the nodes of a change-over switch otherwise than the proposal did, so a proposed one showed the wrong pins. Fixed; the builder reads both.
+   - [ ] **From the design to those lists** (`pcb-simulation.ts`).
    - A part with several units (LM358) is placed once per unit. A part with its own model (`PcbPart`) has that one, others their component's.
    - Two loose ends of S1: a sheet inside a sheet, and swapped pins. A part that is not in the variant is left out.
 2. [ ] The check before the run (D23, D18): no ground, no way to ground, supplies in a loop, a part without a model, an unreadable value. Each names its parts and nets.
