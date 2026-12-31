@@ -728,13 +728,28 @@ voltages on the sheet, and the board is the same as without the instruments.
    - [x] **From the design to those lists** (`simulationPlan` in `pcb-simulation-plan.ts`). Its numbers are the schematic's own: a net's place in the netlist, `SheetPin.id`, `PcbPart.id`.
      - **A unit of which nothing is connected is left out, and named in `unwired`.** An unused half of an LM358 is on many sheets, and with its inputs in the air the whole circuit had no answer.
        The page must show `unwired` with the list of D18 (step 6).
-     - One input in the air has the same effect. The check of step 2 must name it before the run.
+     - One input in the air has the same effect. The check of step 2 names it before the run.
      - With several grounds and none chosen, `plan.ground` is -1 and `grounds` lists them, for the question of D22. Where the choice is kept is still open.
      - Properties and the run read a value by one rule (`amountOf`).
    - A part with several units (LM358) is placed once per unit. A part with its own model (`PcbPart`) has that one, others their component's.
    - Two loose ends of S1: a sheet inside a sheet and swapped pins are both solved by the netlist, whose pins have the number of the pad they reach. A part that is not in the variant is left out.
-2. [ ] **Next.** The check before the run (D23, D18). To know what has no way to ground, each kind of part in the engine must say between which of its nodes a direct current passes. It names: a pin in the air, and no ground, no way to ground, supplies in a loop, a part without a model, an unreadable value. Each names its parts and nets.
-3. [ ] `PcbInstrument` in the drawing library, as S3 did it: records, DXF and DWG, undo, the golden file of the schema. Kinds: DC supply and multimeter.
+2. [x] The check before the run (D23, D18), as part of the builder's answer (`Built`). `ready()` says whether it may run. The words for people come with step 6.
+
+   | What | Field | Stops the run |
+   |---|---|---|
+   | No ground | `grounded` | yes |
+   | A part without a model, an unreadable value, a missing setting, something wrong in a SPICE text | `flaws` | yes |
+   | A node of a model without a pin | `flaws` (`MissingPin`) | no |
+   | A pin or a piece of the circuit that a current is forced into and that has no way to ground, as an op-amp's input in the air | `islands`, `stuck` | yes |
+   | Another piece without a way to ground: the far side of a transformer, a gate with nothing on it | `islands` | no |
+   | Supplies that contradict each other, or that are shorted by a wire, a coil, "0R" or a current meter | `clashes` | yes |
+   | Nothing that gives a voltage or a current | `powered` | no |
+
+   - An island that isn't stuck is held near 0 volt by a gigaohm on one node. Its voltages are right among themselves, and the page must say that they are not against ground.
+   - The engine's parts now say between which nodes a direct current passes (`Device.conduct`, `Engine.paths`), so it holds for a maker's model as well. This is new in the published `circuit-solver`.
+   - Tried with every part of the catalogue: with all pins connected none is an island, and with each pin in the air by turns, the op-amps' inputs and a regulator's reference are stuck, a MOSFET's gate is not.
+   - Not in it: a closed switch across a supply, which gives a large current but an answer.
+3. [ ] **Next.** `PcbInstrument` in the drawing library, as S3 did it: records, DXF and DWG, undo, the golden file of the schema. Kinds: DC supply and multimeter.
    - A new record class means that a tab with an older version refuses a design with instruments. S3 saw that it damages nothing.
    - The test of D3 comes with it: with and without instruments, the netlist, checks, parts list and files are the same. The files for the maker were not in S3.
 4. [ ] Placing, moving, copying and deleting an instrument, its wires, its properties, and the lock of D4.
@@ -783,3 +798,5 @@ KiCad's `Sim.*` fields (D17) are apart from this and can go before or after any 
 - **2026-12-31, later:** P1 merged and released. P2 has its code (§8.2, steps 1 to 6); what is left is the proof: tests on CI, the E2E, the guide and a check by hand.
 - **2026-12-31, evening:** P2 opened as #967. The check by hand found two mistakes, both fixed (§8.2). P3's first step is planned (§8.3). Polyglot refuses a `for` variable that has the name of a function in a
   module it loaded indirectly: MintPlayer/MintPlayer.Polyglot#138; the workaround is another name.
+- **2026-12-31, night:** steps 1 and 2 of §8.3 are written: the builder, the design's sheets as its input, and the check before the run. Polyglot writes a type in the TypeScript without importing it when a
+  member of an imported class is compared with `null`: https://github.com/MintPlayer/MintPlayer.Polyglot/issues/139; the workaround is to import the type.

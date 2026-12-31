@@ -1,0 +1,161 @@
+// Supplies that contradict each other: two different ones on one net, or one that is shorted. The engine would give millions of ampere.
+
+import "std.collections"
+import { Math } from "std.math"
+import { partValue } from "@mintplayer/circuit-spice/values"
+import { ModelKind } from "@mintplayer/circuit-models/proposal"
+// PlacedText is only the type of what `tieOf` tests, but the TypeScript twin names it.
+import { PlacedPart, PlacedText, Plan } from "./plan"
+
+// Whether a value is an amount in this unit. A capacitor of "100" is no 100 farad: whoever wrote it meant something else.
+fn amountOf(text: string, unit: string): f64? {
+  let read = partValue(text)
+  if read == null { return null }
+  if read.value < 0.0 { return null }
+  if read.unit != "" && read.unit != unit { return null }
+  if read.unit == "" && read.value >= 1.0 && (unit == "F" || unit == "H") { return null }
+  return read.value
+}
+
+// All that is in the loop: PlacedPart.id, PlacedSupply.id and PlacedMeter.id.
+class Clash {
+  var parts: List<i32> = List<i32>()
+  var supplies: List<i32> = List<i32>()
+  var meters: List<i32> = List<i32>()
+  // How many volts are left over in it.
+  var volt: f64
+  constructor(volt: f64) { this.volt = volt }
+}
+
+// Something that holds one net a number of volts above another, whatever the current is.
+class Tie {
+  var plus: i32
+  var minus: i32
+  var volt: f64
+  // Which list its id is of: 0 parts, 1 supplies, 2 meters.
+  var kind: i32
+  var id: i32
+  constructor(plus: i32, minus: i32, volt: f64, kind: i32, id: i32) {
+    this.plus = plus
+    this.minus = minus
+    this.volt = volt
+    this.kind = kind
+    this.id = id
+  }
+  fn tell(clash: Clash) {
+    if this.kind == 0 { clash.parts.add(this.id) } else if this.kind == 1 { clash.supplies.add(this.id) } else { clash.meters.add(this.id) }
+  }
+}
+
+// Less than this is a wire: 0R, or a coil at rest.
+const WIRE_OHM: f64 = 0.001
+
+fn netAt(owner: PlacedPart, node: string): i32 {
+  for leg in owner.pins {
+    if leg.unit == 0 && leg.node == node { return leg.net }
+  }
+  return -1
+}
+
+fn tieOf(owner: PlacedPart): Tie? {
+  if owner.source != null { return null }
+  if owner.kind == ModelKind.Battery {
+    let own = owner.setting("volt")
+    let volt = amountOf(if own == null { owner.value } else { own! }, "V")
+    return if volt == null { null } else { Tie(netAt(owner, "p"), netAt(owner, "n"), volt!, 0, owner.id) }
+  }
+  if owner.kind == ModelKind.Inductor { return Tie(netAt(owner, "a"), netAt(owner, "b"), 0.0, 0, owner.id) }
+  if owner.kind == ModelKind.Resistor {
+    let own = owner.setting("ohm")
+    let ohm = amountOf(if own == null { owner.value } else { own! }, "Ohm")
+    if ohm != null && ohm! < WIRE_OHM { return Tie(netAt(owner, "a"), netAt(owner, "b"), 0.0, 0, owner.id) }
+  }
+  return null
+}
+
+// The ties so far, as a forest: every net knows the tie to the one it hangs on.
+class Forest {
+  var hook: List<Tie?> = List<Tie?>()
+  constructor(nets: i32) {
+    for net in 0..nets { this.hook.add(null) }
+  }
+  fn above(net: i32, tie: Tie): i32 => if tie.plus == net { tie.minus } else { tie.plus }
+  // From a net to the top of its tree.
+  fn climb(from: i32): List<i32> {
+    let way = List<i32>()
+    way.add(from)
+    var net = from
+    while true {
+      let tie = this.hook[net]
+      if tie == null { return way }
+      net = this.above(net, tie!)
+      way.add(net)
+    }
+  }
+  // How far a net is above another one it hangs on.
+  fn rise(from: i32, to: i32, clash: Clash?): f64 {
+    var sum = 0.0
+    var net = from
+    while net != to {
+      let tie = this.hook[net]!
+      sum = if tie.plus == net { sum + tie.volt } else { sum - tie.volt }
+      if clash != null { tie.tell(clash) }
+      net = this.above(net, tie)
+    }
+    return sum
+  }
+  fn add(tie: Tie): Clash? {
+    let own = this.climb(tie.plus)
+    let other = this.climb(tie.minus)
+    if own[own.count - 1] != other[other.count - 1] {
+      // The tree of `plus` is turned so that it hangs on this tie.
+      var next: Tie? = tie
+      for net in own {
+        let was = this.hook[net]
+        this.hook[net] = next
+        next = was
+      }
+      return null
+    }
+    // Where both ways come together.
+    var meet = own[own.count - 1]
+    for net in own {
+      var shared = false
+      for each in other {
+        if each == net { shared = true }
+      }
+      if shared {
+        meet = net
+        break
+      }
+    }
+    let left = tie.volt - (this.rise(tie.plus, meet, null) - this.rise(tie.minus, meet, null))
+    if Math.abs(left) < 0.000001 { return null }
+    let clash = Clash(Math.abs(left))
+    tie.tell(clash)
+    this.rise(tie.plus, meet, clash)
+    this.rise(tie.minus, meet, clash)
+    return clash
+  }
+}
+
+fn clashesOf(plan: Plan): List<Clash> {
+  let ties = List<Tie>()
+  // The supplies first, so that a wire across one is what closes the loop.
+  for each in plan.supplies { ties.add(Tie(each.plus, each.minus, each.volt, 1, each.id)) }
+  for each in plan.parts {
+    let tie = tieOf(each)
+    if tie != null { ties.add(tie!) }
+  }
+  for each in plan.meters {
+    if each.ampere { ties.add(Tie(each.plus, each.minus, 0.0, 2, each.id)) }
+  }
+  let forest = Forest(plan.nets)
+  let clashes = List<Clash>()
+  for each in ties {
+    if each.plus < 0 || each.minus < 0 || each.plus >= plan.nets || each.minus >= plan.nets { continue }
+    let clash = forest.add(each)
+    if clash != null { clashes.add(clash!) }
+  }
+  return clashes
+}

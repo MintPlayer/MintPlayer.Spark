@@ -2,7 +2,7 @@
 
 import "std.collections"
 import { Math } from "std.math"
-import { Device, Engine, GMIN, Storage, THERMAL } from "./engine"
+import { Device, Engine, GMIN, Paths, Storage, THERMAL } from "./engine"
 
 // SPICE's junction limiting: a large step along an exponential is taken on its logarithm.
 fn limitJunction(wanted: f64, last: f64, critical: f64, vt: f64): f64 {
@@ -124,6 +124,7 @@ class Diode : Device {
     this.critical = criticalVoltage(saturation, emission * THERMAL)
     this.breakdown = breakdown
   }
+  override fn conduct(paths: Paths) { paths.join(this.a, this.k) }
   override fn setup(e: Engine) {
     this.aa = e.matrix.cell(this.a, this.a)
     this.kk = e.matrix.cell(this.k, this.k)
@@ -242,6 +243,10 @@ class Bipolar : Device {
     this.early = early
     this.emitterCharge = Inside(b, em)
     this.collectorCharge = Inside(b, c)
+  }
+  override fn conduct(paths: Paths) {
+    paths.join(this.b, this.em)
+    paths.join(this.b, this.c)
   }
   override fn setup(e: Engine) {
     let m = e.matrix
@@ -430,6 +435,8 @@ class Mosfet : Device {
     this.sourceCharge = Inside(g, s)
     this.drainCharge = Inside(g, d)
   }
+  // Its gate lets nothing through.
+  override fn conduct(paths: Paths) { paths.join(this.d, this.s) }
   override fn setup(e: Engine) {
     this.cells.add(e.matrix.cell(this.d, this.d))
     this.cells.add(e.matrix.cell(this.d, this.g))

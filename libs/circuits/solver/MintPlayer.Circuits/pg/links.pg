@@ -2,7 +2,7 @@
 
 import "std.collections"
 import { Math } from "std.math"
-import { Device, Engine, NEVER } from "./engine"
+import { Device, Engine, NEVER, Paths } from "./engine"
 import { ComplexMatrix } from "./matrix"
 
 // A control that must pass the band where it acts goes through no more than a part of it a round, as a junction's voltage does (spike S5).
@@ -43,6 +43,7 @@ class Switch : Device {
     this.opened = opened
     this.last = opened
   }
+  override fn conduct(paths: Paths) { paths.join(this.a, this.b) }
   override fn setup(e: Engine) {
     let m = e.matrix
     let by = this.by
@@ -138,6 +139,10 @@ class DelayLine : Device {
     this.d = d
     this.ohm = ohm
     this.delay = delay
+  }
+  override fn conduct(paths: Paths) {
+    paths.join(this.a, this.c)
+    paths.join(this.b, this.d)
   }
   override fn branches(): i32 => 2
   override fn setup(e: Engine) {

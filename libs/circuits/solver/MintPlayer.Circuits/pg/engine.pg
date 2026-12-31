@@ -98,6 +98,48 @@ class Storage {
   }
 }
 
+// Which nodes hang together by parts that let a direct current pass, and which currents are forced through a circuit. An app asks it before a run: a
+// node that a current is forced into and that has no way to ground has no voltage.
+class Paths {
+  var up: I32Array
+  var from: List<i32> = List<i32>()
+  var to: List<i32> = List<i32>()
+  // For the nodes 1..nodes, and ground.
+  constructor(nodes: i32) {
+    this.up = I32Array(nodes + 1)
+    for n in 0..nodes + 1 { this.up[n] = n }
+  }
+  // The lowest node that this one hangs together with: 0 when it has a way to ground.
+  fn root(node: i32): i32 {
+    var n = node
+    while this.up[n] != n {
+      this.up[n] = this.up[this.up[n]]
+      n = this.up[n]
+    }
+    return n
+  }
+  fn join(a: i32, b: i32) {
+    let p = this.root(a)
+    let q = this.root(b)
+    if p < q { this.up[q] = p } else { this.up[p] = q }
+  }
+  // A current that flows from one node to another whatever their voltages are.
+  fn push(a: i32, b: i32) {
+    this.from.add(a)
+    this.to.add(b)
+  }
+  // Whether such a current goes into what hangs together with this node, or out of it, without a way back inside it.
+  fn pushed(node: i32): bool {
+    let own = this.root(node)
+    for i in 0..this.from.count {
+      let p = this.root(this.from[i])
+      let q = this.root(this.to[i])
+      if p != q && (p == own || q == own) { return true }
+    }
+    return false
+  }
+}
+
 abstract class Device {
   // The name the messages give it.
   var name: string = ""
@@ -112,6 +154,8 @@ abstract class Device {
   open fn recall(e: Engine) {}
   open fn accept(e: Engine) {}
   open fn allowed(e: Engine): f64 => NEVER
+  // Between which of its nodes a direct current passes, however little. A capacitor has none.
+  open fn conduct(paths: Paths) {}
   // The next moment at which it jumps.
   open fn corner(after: f64): f64 => NEVER
   // What it adds at a frequency (in radians a second) beside its conductances and capacitances: a source its swing, a line its delay.
@@ -170,6 +214,13 @@ class Engine {
   constructor(nodes: i32) { this.nodes = nodes }
 
   fn add(device: Device) { this.devices.add(device) }
+
+  // The ways of a direct current among this many nodes. It needs no `setup`.
+  fn paths(nodes: i32): Paths {
+    let paths = Paths(nodes)
+    for d in this.devices { d.conduct(paths) }
+    return paths
+  }
 
   fn setup() {
     var size = this.nodes + 1

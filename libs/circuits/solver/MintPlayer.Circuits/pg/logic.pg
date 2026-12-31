@@ -3,7 +3,7 @@
 
 import "std.collections"
 import { Math } from "std.math"
-import { Device, Engine, NEVER, Start } from "./engine"
+import { Device, Engine, NEVER, Paths, Start } from "./engine"
 
 enum GateKind {
   Buffer = 0,
@@ -94,6 +94,10 @@ class OutputPin : Device {
     this.supply = supply
     this.ohm = ohm
     this.rise = Math.max(rise, 0.0000000001)
+  }
+  override fn conduct(paths: Paths) {
+    paths.join(this.node, this.ground)
+    paths.join(this.node, this.supply)
   }
   fn share(t: f64): f64 {
     let part = (t - this.since) / this.rise

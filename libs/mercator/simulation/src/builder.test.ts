@@ -204,3 +204,66 @@ describe('what cannot be placed', () => {
     expect(built.partOf('supply1')).toBe(-1);
   });
 });
+
+describe('the check before a run (simulation PRD D23)', () => {
+  const nine = () => new PlacedSupply(1, 1, GND, 9);
+  const load = () => part(1, R, '1k', [['a', 1], ['b', GND]]);
+  const battery = (id: number, volt: string, plus: number, minus: number) => part(id, ModelKind.Battery, volt, [['p', plus], ['n', minus]]);
+
+  it('lets a sound circuit run', () => {
+    const built = build(plan(2, [load()], [nine()]));
+    expect([built.ready(), built.grounded, built.powered, built.islands, built.clashes]).toEqual([true, true, true, [], []]);
+  });
+
+  it('misses the ground, and a source', () => {
+    const loose = plan(2, [load()], [nine()]);
+    loose.ground = -1;
+    expect([build(loose).grounded, build(loose).ready(), build(loose).islands]).toEqual([false, false, []]);
+    expect([build(plan(2, [load()])).powered, build(plan(2, [battery(2, '9V', 1, GND)])).powered]).toEqual([false, true]);
+  });
+
+  it('stops at an input in the air, into which its own current has nowhere to go', () => {
+    const amplifier = part(4, ModelKind.Part, '', [['p', -1], ['n', 2], ['o', 2], ['vcc', 1], ['vee', GND]], { model: 'LM358' });
+    const built = build(plan(3, [amplifier], [nine()]));
+    expect(built.islands).toMatchObject([{ stuck: true, nets: [], pins: [400] }]);
+    expect(built.ready()).toBe(false);
+  });
+
+  it('runs the far side of a transformer, whose voltages are right among themselves', () => {
+    const source = new PlacedText(1, 'link', '.subckt link a b c d\nr1 a b 1k\ne1 c x a b 0.5\nr2 x d 1\n.ends\n');
+    const link = part(4, ModelKind.Part, '', [['a', 1], ['b', GND], ['c', 2], ['d', 3]], { source });
+    const built = build(plan(4, [link, part(5, R, '1k', [['a', 2], ['b', 3]])], [new PlacedSupply(1, 1, GND, 10)], [new PlacedMeter(1, 2, 3, false)]));
+    expect(built.islands).toMatchObject([{ stuck: false, nets: [2, 3], pins: [402, 403, 500, 501] }]);
+    expect(built.ready()).toBe(true);
+    expect(built.engine.operatingPoint()).toBe(true);
+    expect(built.reading(1)).toBeCloseTo((5 * 1000) / 1001, 3);
+  });
+
+  it('names what hangs on capacitors or on a gate alone, and runs it', () => {
+    const c = (id: number, a: number, b: number) => part(id, ModelKind.Capacitor, '100n', [['a', a], ['b', b]]);
+    const mosfet = part(4, ModelKind.Part, '', [['d', 1], ['g', 2], ['s', GND]], { model: 'IRF540' });
+    const built = build(plan(3, [mosfet, c(5, 1, 2)], [nine()]));
+    expect(built.islands).toMatchObject([{ stuck: false, nets: [2] }]);
+    expect([built.ready(), built.engine.operatingPoint()]).toEqual([true, true]);
+  });
+
+  it('names the supplies that contradict each other', () => {
+    const built = build(plan(3, [battery(2, '5V', 1, 2), part(3, ModelKind.Inductor, '1mH', [['a', 2], ['b', GND]])], [nine()]));
+    expect(built.clashes).toMatchObject([{ parts: [3, 2], supplies: [1], meters: [], volt: 4 }]);
+    expect(built.ready()).toBe(false);
+  });
+
+  it('names a supply that is shorted, by a wire, a resistor of nothing or a current meter', () => {
+    expect(build(plan(1, [], [new PlacedSupply(1, GND, GND, 9)])).clashes).toMatchObject([{ supplies: [1], volt: 9 }]);
+    expect(build(plan(2, [part(2, R, '0R', [['a', 1], ['b', GND]])], [nine()])).clashes).toMatchObject([{ parts: [2], supplies: [1] }]);
+    expect(build(plan(2, [], [nine()], [new PlacedMeter(7, 1, GND, true)])).clashes).toMatchObject([{ supplies: [1], meters: [7] }]);
+  });
+
+  it('lets two equal supplies share the current, and batteries stand in a row', () => {
+    const both = settled(build(plan(2, [load()], [nine(), new PlacedSupply(2, 1, GND, 9)])));
+    expect(both.clashes).toEqual([]);
+    for (const id of [1, 2]) expect(both.delivered(id)).toBeCloseTo(0.0045, 7);
+    const row = settled(build(plan(3, [battery(2, '1.5V', 1, 2), battery(3, '1.5V', 2, GND), load()])));
+    expect([row.clashes, Math.round(row.volt(1) * 1e6) / 1e6]).toEqual([[], 3]);
+  });
+});

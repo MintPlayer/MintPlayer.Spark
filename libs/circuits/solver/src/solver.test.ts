@@ -2,7 +2,7 @@ import { Engine, Start } from '@mintplayer/circuit-solver/engine';
 import { GateKind, InputPin, Logic, OutputPin, Signal } from '@mintplayer/circuit-solver/logic';
 import { Capacitor, Resistor } from '@mintplayer/circuit-solver/passive';
 import { Diode } from '@mintplayer/circuit-solver/semiconductors';
-import { Source } from '@mintplayer/circuit-solver/sources';
+import { CurrentSource, Source } from '@mintplayer/circuit-solver/sources';
 import { DcSweep } from '@mintplayer/circuit-solver/sweeps';
 
 // What the fixtures of ../../fixtures, which are SPICE texts, cannot say. tests/MintPlayer.Circuits.Tests/SolverTests.cs does the same in C#.
@@ -10,6 +10,21 @@ import { DcSweep } from '@mintplayer/circuit-solver/sweeps';
 const running = (engine: Engine, until: number): void => {
   while (engine.t < until * (1 - 1e-9)) expect(engine.step(until)).toBe(true);
 };
+
+it('tells what has a way to ground, and where a current is forced into what has none', () => {
+  const engine = new Engine(6);
+  engine.add(new Source(1, 0, 10));
+  engine.add(new Resistor(1, 2, 1000));
+  // Behind a capacitor.
+  engine.add(new Capacitor(2, 3, 1e-9, 0));
+  engine.add(new Diode(3, 4, 1e-14, 1, 0));
+  engine.add(new CurrentSource(1, 5, 1e-3));
+  // Round in what hangs together: nothing goes in or out.
+  engine.add(new CurrentSource(3, 4, 1e-3));
+  const paths = engine.paths(6);
+  expect([1, 2, 3, 4, 5, 6].map((node) => paths.root(node))).toEqual([0, 0, 3, 3, 5, 6]);
+  expect([3, 4, 5, 6].map((node) => paths.pushed(node))).toEqual([false, false, true, false]);
+});
 
 it('takes a knob that is turned while it runs', () => {
   const engine = new Engine(2);
