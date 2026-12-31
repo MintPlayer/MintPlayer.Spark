@@ -436,7 +436,7 @@ S7 grows with P1, because it becomes its tests.
 - **Polyglot** wrote it without a missing feature. `Float64Array` through an `extern class` works.
 - **To change in P1:**
   - The trapezoidal rule rings after an edge much faster than the step: the generator's 0.4 V too much. Gear's second-order method beside it, chosen where ringing shows.
-  - About one step in five is refused in the switching supplies. A better guess of the next step saves time. (Not built: it is about speed alone, and no decision asks for it.)
+  - About one step in five is refused in the switching supplies. A better guess of the next step saves time. (Dropped by the owner, 2027-01-01: it is about speed alone. A circuit that is too slow in practice is looked at then.)
 - **Not shown yet:** charge inside transistors and diodes (the capacitors stood outside them), MOSFET level 3 and power MOSFETs, vendors' models (S5), and AC analysis. In .NET it was not run.
 
 **S4, which parts get a model by themselves (2026-12-30): the common ones, from few drawings.** Of the 22,937 symbols of KiCad 10.0.9, by library, prefix and pin names:
