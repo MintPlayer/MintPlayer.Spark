@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { PcbSimulationFacts } from '../annotate/annotation.protocol';
-import { KIND, keyOf, NOTHING, pickOf, pinRows, pinsOfRows, PROPOSED, TEXT, withRow } from './pcb-model-form';
+import { KIND, keyOf, NOTHING, pickOf, pinIds, pinRows, pinsOfRows, PROPOSED, TEXT, withRow } from './pcb-model-form';
 
 const on = (unit: number, node: string, pin: string) => ({ unit, node, gate: 'A', pin });
+const pin = (gate: string, number: string, name: string) => ({ id: name === number ? `${gate}:${number}` : number, gate, number, name, unconnected: false });
 const choice = (kind: number, part: string, ...nodes: string[]) => ({ kind, part, nodes }) as unknown as PcbSimulationFacts['choices'][number];
 const facts = (current: object, chosen = true): PcbSimulationFacts =>
   ({ chosen, current: { part: '', settings: [], pins: [], text: null, ...current }, choices: [choice(KIND.switch, '', 'a', 'b'), choice(KIND.switch, '', 'a', 'b', 'c'), choice(KIND.part, 'LM358', 'p', 'n')] }) as unknown as PcbSimulationFacts;
@@ -19,8 +20,15 @@ describe('the window for a simulation model', () => {
   it('gives the pins of its rows, each once, without the empty ones', () => {
     const rows = withRow([{ unit: 0, node: 'd', pin: '2' }, { unit: 0, node: 's', pin: '3' }], 0);
     expect(rows.map(({ node, pin }) => node + pin)).toEqual(['d2', 'd', 's3']);
-    const pins = [{ gate: 'A', number: '2', name: 'D', unconnected: false }, { gate: 'B', number: '3', name: 'S', unconnected: false }];
-    expect(pinsOfRows([...rows, rows[0]], pins)).toEqual([on(0, 'd', '2'), { ...on(0, 's', '3'), gate: 'B' }]);
+    expect(pinsOfRows([...rows, rows[0]], [pin('A', '2', 'D'), pin('B', '3', 'S')])).toEqual([on(0, 'd', '2'), { ...on(0, 's', '3'), gate: 'B' }]);
+  });
+
+  it('knows the pins of two gates apart that have only a name, and finds one that all gates share', () => {
+    const pins = [pin('A', '+', '+'), pin('B', '+', '+'), pin('A', '8', 'VCC')];
+    const model = [on(0, 'p', '+'), { ...on(1, 'p', '+'), gate: 'B' }, { ...on(1, 'vcc', '8'), gate: 'B' }, on(0, 'n', '9')];
+    const ids = pinIds(pins, model);
+    expect(ids.map((row) => row.pin)).toEqual(['A:+', 'B:+', '8']);
+    expect(pinsOfRows(ids, pins).map(({ gate, pin: number }) => gate + number)).toEqual(['A+', 'B+', 'A8']);
   });
 
   it('opens on the model that the part has', () => {

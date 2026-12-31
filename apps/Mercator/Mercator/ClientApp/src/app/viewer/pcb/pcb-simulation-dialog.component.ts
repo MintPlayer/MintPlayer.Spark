@@ -1,17 +1,17 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import type { ModelChoice, ModelTextFacts, SimulationAnswer, SimulationSource } from '@mintplayer/mercator-snap';
+import type { ComponentPin, ModelChoice, ModelTextFacts, SimulationAnswer, SimulationSource } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
-import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/select';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { PartPreviewComponent } from '../../pcb/part-preview.component';
 import type { PcbSimulationFacts } from '../annotate/annotation.protocol';
-import { KIND, keyOf, NOTHING, pickOf, pinRows, pinsOfRows, PROPOSED, TEXT, withRow, type PinRow } from './pcb-model-form';
+import { KIND, keyOf, NOTHING, pickOf, pinIds, pinRows, pinsOfRows, PROPOSED, TEXT, withRow, type PinRow } from './pcb-model-form';
 import { modelName, PcbModelFactsComponent } from './pcb-model-facts.component';
 
 /** The question for a text: which of its models is on which pins. */
@@ -31,6 +31,7 @@ export interface ModelTextQuestion {
     BsAlertComponent,
     BsButtonTypeDirective,
     BsFormComponent,
+    BsFormControlDirective,
     BsModalComponent,
     BsModalFooterDirective,
     BsModalHeaderDirective,
@@ -66,7 +67,7 @@ export class PcbSimulationDialogComponent {
   protected readonly settings = signal<Readonly<Record<string, string>>>({});
   protected readonly rows = signal<readonly PinRow[]>([]);
   /** The pin whose row the user is in, marked on the symbol. */
-  protected readonly marked = signal<readonly string[]>([]);
+  private readonly marked = signal<ComponentPin | null>(null);
   protected readonly all = signal(true);
   protected readonly text = signal('');
   private readonly textName = signal('');
@@ -82,7 +83,7 @@ export class PcbSimulationDialogComponent {
   protected readonly unmapped = computed(() => this.rows().filter(({ pin }) => pin === '').length);
   protected readonly unused = computed(() => {
     const used = new Set(this.rows().map(({ pin }) => pin));
-    return (this.facts()?.pins ?? []).filter(({ number, unconnected }) => !unconnected && !used.has(number)).map(({ number, name }) => this.pinLabel(number, name));
+    return (this.facts()?.pins ?? []).filter(({ id, unconnected }) => !unconnected && !used.has(id)).map((pin) => this.pinLabel(pin));
   });
   protected readonly ready = computed(() => {
     if (this.facts() === null) return false;
@@ -103,11 +104,11 @@ export class PcbSimulationDialogComponent {
       const pick = pickOf(facts);
       this.pick.set(pick);
       this.settings.set(Object.fromEntries(current.settings.map(({ name, value }) => [name, value])));
-      this.marked.set([]);
+      this.marked.set(null);
       this.all.set(!facts.own);
       this.text.set(current.text?.text ?? '');
       this.textName.set(current.text?.name ?? '');
-      this.rows.set(pinRows(this.choice()?.nodes ?? [], current.pins));
+      this.rows.set(pinRows(this.choice()?.nodes ?? [], pinIds(facts.pins, current.pins)));
       this.fittedTo = '';
       if (pick === TEXT) this.ask(current.text!.entry);
     });
@@ -124,7 +125,7 @@ export class PcbSimulationDialogComponent {
       this.fittedTo = key;
       const current = this.facts()?.current;
       const same = first && current?.text?.entry.toLowerCase() === picked?.name && current?.text?.text === this.text();
-      this.rows.set(picked === null ? [] : pinRows(picked.nodes, same ? current!.pins : picked.pins));
+      this.rows.set(picked === null || picked.problems.length > 0 ? [] : pinRows(picked.nodes, pinIds(this.facts()?.pins ?? [], same ? current!.pins : picked.pins)));
     });
   });
 
@@ -141,10 +142,10 @@ export class PcbSimulationDialogComponent {
   protected choose(pick: string): void {
     this.pick.set(pick);
     this.settings.set({});
-    this.marked.set([]);
+    this.marked.set(null);
     this.fittedTo = '';
     const choice = this.choice();
-    this.rows.set(choice === null ? [] : pinRows(choice.nodes, choice.pins));
+    this.rows.set(choice === null ? [] : pinRows(choice.nodes, pinIds(this.facts()?.pins ?? [], choice.pins)));
     if (pick === TEXT && this.text().trim() !== '') this.ask('');
   }
 
@@ -159,8 +160,10 @@ export class PcbSimulationDialogComponent {
     return label === '' ? node : this.lang.t(`app.simNode_${label}`);
   }
 
-  protected pinLabel(number: string, name: string): string {
-    return name === '' || name === '~' || name === number ? number : `${number} (${name})`;
+  /** A pin's number with its name; its gate in front where only that tells it from another. */
+  protected pinLabel({ id, gate, number, name }: ComponentPin): string {
+    if (id !== number) return this.facts()?.pins.some((other) => other.id !== id && other.number === number) ? `${gate}: ${number}` : number;
+    return name === '' || name === '~' ? number : `${number} (${name})`;
   }
 
   protected setPin(at: number, pin: string): void {
@@ -169,7 +172,13 @@ export class PcbSimulationDialogComponent {
   }
 
   protected mark(pin: string): void {
-    this.marked.set(pin === '' ? [] : [pin]);
+    this.marked.set(this.facts()?.pins.find(({ id }) => id === pin) ?? null);
+  }
+
+  /** The pin to mark on a gate's symbol. One that all gates share is on each of them. */
+  protected markedOn(gate: string): readonly string[] {
+    const pin = this.marked();
+    return pin === null || (pin.id !== pin.number && pin.gate !== gate) ? [] : [pin.number];
   }
 
   protected addPin(at: number): void {
@@ -180,7 +189,7 @@ export class PcbSimulationDialogComponent {
     const model = this.model();
     const units = Math.round(Number(value));
     if (model === null || !(units >= 1 && units <= 50)) return;
-    this.rows.set(pinRows(model.nodes, this.rows().map((row) => ({ ...row, gate: '' })).filter(({ pin }) => pin !== ''), units));
+    this.rows.set(pinRows(model.nodes, this.rows().filter(({ pin }) => pin !== ''), units));
   }
 
   /** Whether a row starts a unit, for its heading. */

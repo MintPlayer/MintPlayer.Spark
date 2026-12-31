@@ -45,6 +45,16 @@ describe('the model that is proposed for a component (simulation PRD D37)', () =
     expect(modelFacts(new PcbDesign(), simulation, '', componentPins(component, blocks))).toMatchObject({ origin: 'datasheet', name: 'LM358', maker: 'Texas Instruments', needs: '', idle: [] });
   });
 
+  it('knows the same pin of two gates apart where it has no number of its own, as in EAGLE', () => {
+    const { component, blocks } = componentWith('LM358', 'IC', 'Dual op-amp', [['+', '+'], ['-', '-'], ['OUT', 'OUT']], [['+', '+'], ['-', '-'], ['OUT', 'OUT']], [['V+', 'V+'], ['V-', 'V-']]);
+    const pins = componentPins(component, blocks);
+    expect(pins.map(({ id }) => id)).toEqual(['A:+', 'A:-', 'A:OUT', 'B:+', 'B:-', 'B:OUT', 'C:V+', 'C:V-']);
+    const simulation = proposedSimulation(component, blocks);
+    expect(pinsOf(simulation).filter((pin) => pin.includes(' p='))).toEqual(['0 p=A+', '1 p=B+']);
+    simulation.pins = simulation.pins.filter(({ unit }) => unit === 0);
+    expect(modelFacts(new PcbDesign(), simulation, '', pins).idle).toEqual(['+', '-', 'OUT']);
+  });
+
   it('is by the value for a resistor, and asks for one that it can read', () => {
     const { component, blocks } = componentWith('R', 'R', 'Resistor', [['1', ''], ['2', '']]);
     const simulation = proposedSimulation(component, blocks);

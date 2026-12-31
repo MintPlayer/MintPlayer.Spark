@@ -227,13 +227,15 @@ fn zenerVolt(name: string): f64? {
 
 // ---- Pins ----
 
-// "~{RST}", "V_{IN}" and "IN_A" as "rst", "vin" and "ina". A lone "~" is KiCad's sign for no name.
+// "~{RST}", "V_{IN}" and "IN_A" as "rst", "vin" and "ina". A lone "~" is KiCad's sign for no name. EAGLE writes "!RST!", and "GND@2" for a second GND.
 fn plainPin(name: string): string {
-  let small = name.toLowerAscii()
+  let whole = name.toLowerAscii()
+  let again = whole.indexOf("@")
+  let small = if again > 0 { whole.substring(0, again) } else { whole }
   var plain = ""
   for i in 0..small.len() {
     let sign = small.substring(i, i + 1)
-    if sign != "~" && sign != "_" && sign != "{" && sign != "}" && sign != " " { plain = plain + sign }
+    if sign != "~" && sign != "_" && sign != "{" && sign != "}" && sign != " " && sign != "!" { plain = plain + sign }
   }
   return plain
 }
@@ -628,13 +630,14 @@ fn contacts(words: string, pins: List<PartPin>): Proposal {
   return if p.kind == ModelKind.Switch && anyOf(words, "push|pushbutton|button|momentary") { p.with("momentary", 1.0) } else { p }
 }
 
-// The gate of KiCad's pins that are common to all units differs, but their number does not.
+// The gate of KiCad's pins that are common to all units differs, but their number does not. EAGLE's pins have no number of their own but their name, so there
+// the "+" of two gates are two pins.
 fn distinct(pins: List<PartPin>): List<PartPin> {
   let once = List<PartPin>()
   for leg in pins {
     var seen = false
     for other in once {
-      if other.number == leg.number && plainPin(other.name) == plainPin(leg.name) { seen = true }
+      if other.number == leg.number && plainPin(other.name) == plainPin(leg.name) && (other.gate == leg.gate || leg.name != leg.number) { seen = true }
     }
     if !seen { once.add(leg) }
   }
@@ -701,6 +704,12 @@ fn renamed(nodes: List<PinNode>, from: List<string>, to: List<string>): List<Pin
   return out
 }
 
+fn isCount(text: string): bool {
+  for i in 0..text.len() {
+    if !digitAt(text, i) { return false }
+  }
+  return true
+}
 fn isIn(names: List<string>, name: string): bool {
   for each in names {
     if each == name { return true }
@@ -750,7 +759,7 @@ fn fitNodes(name: string, prefix: string, description: string, all: List<PartPin
   let named = List<PinNode>()
   for leg in pins {
     for node in nodes {
-      if plainPin(leg.name) != "" && plainPin(leg.name) == plainPin(node) && plainPin(leg.name) != plainPin(leg.number) { named.add(PinNode(0, node, leg.gate, leg.number)) }
+      if plainPin(leg.name) != "" && plainPin(leg.name) == plainPin(node) && !isCount(plainPin(leg.name)) { named.add(PinNode(0, node, leg.gate, leg.number)) }
     }
   }
   if named.count() > 0 || !inOrder { return named }

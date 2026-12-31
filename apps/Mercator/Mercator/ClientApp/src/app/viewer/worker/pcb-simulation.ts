@@ -61,9 +61,9 @@ export async function simulationFacts(host: StylesHost, document: CadDocument, d
     current: sourceOf(design, current),
     proposed: { pins: sourceOf(design, proposed).pins, facts: modelFacts(design, proposed, value, pins) },
     pins,
-    symbols: component.gates.flatMap(({ symbolBlock }) => {
+    symbols: component.gates.flatMap(({ name, symbolBlock }) => {
       const block = blocks.get(symbolBlock);
-      return block === null ? [] : [symbolPreview(packSymbol(block, symbolBlock))];
+      return block === null ? [] : [{ gate: name, preview: symbolPreview(packSymbol(block, symbolBlock)) }];
     }),
     choices: modelChoices(component, blocks),
   };

@@ -108,7 +108,7 @@ export interface PcbSimulationFacts {
   readonly proposed: { readonly pins: SimulationSource['pins']; readonly facts: ModelFacts };
   readonly pins: readonly ComponentPin[];
   /** Its symbols, one for each gate. */
-  readonly symbols: readonly PartPreview[];
+  readonly symbols: readonly { readonly gate: string; readonly preview: PartPreview }[];
   readonly choices: readonly ModelChoice[];
 }
 

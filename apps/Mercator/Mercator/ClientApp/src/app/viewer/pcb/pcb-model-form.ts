@@ -1,4 +1,4 @@
-import type { ModelChoice, SimulationSource } from '@mintplayer/mercator-snap';
+import type { ComponentPin, ModelChoice, SimulationSource } from '@mintplayer/mercator-snap';
 import type { PcbSimulationFacts } from '../annotate/annotation.protocol';
 
 // What the window for a simulation model keeps while the user fills it (docs/mercator_simulation_PRD.md D16, D20): the pick, and a row for each pin
@@ -12,7 +12,7 @@ export const NOTHING = 'nothing';
 export const TEXT = 'text';
 export const keyOf = ({ kind, part, nodes }: Pick<ModelChoice, 'kind' | 'part' | 'nodes'>): string => `${kind}:${part || nodes.length}`;
 
-/** A pin on a node of the model, in one of its units; no pin yet when it is empty. */
+/** A pin (`ComponentPin.id`) on a node of the model, in one of its units; no pin yet when it is empty. */
 export interface PinRow {
   readonly unit: number;
   readonly node: string;
@@ -21,11 +21,20 @@ export interface PinRow {
 
 type ModelPins = SimulationSource['pins'];
 
+/** The model's pins by the ids of the component's; one that the component has no more is left out. */
+export function pinIds(pins: readonly ComponentPin[], model: ModelPins): PinRow[] {
+  return model.flatMap(({ unit, node, gate, pin }) => {
+    // A pin that all gates share is there under the first of them.
+    const found = pins.find((one) => one.number === pin && one.gate === gate) ?? pins.find((one) => one.number === pin);
+    return found === undefined ? [] : [{ unit, node, pin: found.id }];
+  });
+}
+
 /** How many times the part has the model: two for a dual op-amp. */
-export const unitsOf = (pins: ModelPins): number => Math.max(0, ...pins.map(({ unit }) => unit)) + 1;
+const unitsOf = (pins: readonly PinRow[]): number => Math.max(0, ...pins.map(({ unit }) => unit)) + 1;
 
 /** The rows for a model: each node of each unit at least once. A pin on a node that the model does not have is left out. */
-export function pinRows(nodes: readonly string[], pins: ModelPins, units = unitsOf(pins)): PinRow[] {
+export function pinRows(nodes: readonly string[], pins: readonly PinRow[], units = unitsOf(pins)): PinRow[] {
   return Array.from({ length: units }, (_, unit) =>
     nodes.flatMap((node): PinRow[] => {
       const on = pins.filter((pin) => pin.unit === unit && pin.node === node);
@@ -38,10 +47,10 @@ export function pinRows(nodes: readonly string[], pins: ModelPins, units = units
 export const withRow = (rows: readonly PinRow[], at: number): PinRow[] => [...rows.slice(0, at + 1), { ...rows[at], pin: '' }, ...rows.slice(at + 1)];
 
 /** The model's pins from the rows. A pin that is on a node twice counts once. */
-export function pinsOfRows(rows: readonly PinRow[], pins: PcbSimulationFacts['pins']): ModelPins {
-  const gates = new Map(pins.map(({ number, gate }) => [number, gate]));
-  const once = new Map(rows.filter(({ pin }) => gates.has(pin)).map((row) => [JSON.stringify([row.unit, row.node, row.pin]), row]));
-  return [...once.values()].map(({ unit, node, pin }) => ({ unit, node, gate: gates.get(pin)!, pin }));
+export function pinsOfRows(rows: readonly PinRow[], pins: readonly ComponentPin[]): ModelPins {
+  const known = new Map(pins.map((pin) => [pin.id, pin]));
+  const once = new Map(rows.filter(({ pin }) => known.has(pin)).map((row) => [JSON.stringify([row.unit, row.node, row.pin]), row]));
+  return [...once.values()].map(({ unit, node, pin }) => ({ unit, node, gate: known.get(pin)!.gate, pin: known.get(pin)!.number }));
 }
 
 /** What the window opens on: the model the part has. */

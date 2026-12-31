@@ -5,6 +5,7 @@ import { onBoard, placedParts } from './pcb-board';
 import { CHAIN, OpenDesign } from './pcb-design-test-kit';
 import { exportSimulation } from './pcb-library';
 import { partModel, simulationFacts, simulationText } from './pcb-simulation';
+import { splitFacts } from './pcb-split';
 
 // A part's simulation model in a design (docs/mercator_simulation_PRD.md D16, D20, D35): on its component, or on the part alone.
 
@@ -61,6 +62,23 @@ describe('the simulation model of a part', () => {
     // The proposal again, for this part alone, while the component has a choice.
     await open.change({ op: 'simulation', parts, all: false, model: null });
     expect([(await own(open, 'R1'))?.kind, (await own(open, 'R1'))?.chosen]).toEqual([2, false]);
+  });
+
+  it('stays when a part goes to another board, and when the design is split', async () => {
+    const open = new OpenDesign(CHAIN);
+    await open.change({ op: 'simulation', parts: await open.ids('R1'), all: true, model: mine() });
+    await open.change({ op: 'simulation', parts: await open.ids('R3'), all: false, model: mine('other') });
+    const models = async () => Promise.all(['R1', 'R3'].map(async (designator) => (await facts(open, designator)).current.text?.entry));
+    await open.send(['R3', 'R4'], { name: 'Display', copperLayers: 2 });
+    expect(await models()).toEqual(['mine', 'other']);
+
+    await open.undo();
+    const board = open.design.boards[0];
+    const half = { width: 0, height: 0, closed: false };
+    const proposal = (await splitFacts(open.host, open.document, open.design, board, { boards: [half, half], balance: 'between', fixed: [], kept: null }))!;
+    const boards = proposal.boards.map(({ parts, width, height }, at) => ({ name: `Half ${at + 1}`, width, height, parts: parts.map(({ part }) => part) }));
+    expect(await open.boards({ do: 'split', name: 'Halves', kept: proposal.kept, boards })).toEqual(['pcbSplitMade:2']);
+    expect(await models()).toEqual(['mine', 'other']);
   });
 
   it('goes to the library only when it was chosen', async () => {

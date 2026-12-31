@@ -107,7 +107,7 @@
           <div class="map">
             <div class="symbols">
               @for (symbol of facts.symbols; track $index) {
-                <app-part-preview class="medium" [preview]="symbol" [marked]="marked()" [label]="names()" data-pcb-simulation-symbol />
+                <app-part-preview class="medium" [preview]="symbol.preview" [marked]="markedOn(symbol.gate)" [label]="names()" data-pcb-simulation-symbol />
               }
             </div>
             <div class="rows">
@@ -119,8 +119,8 @@
                   <span class="node">{{ nodeLabel(row.node) }}</span>
                   <bs-select [title]="nodeLabel(row.node)" [ngModel]="row.pin" (ngModelChange)="setPin($index, $event)" (focusin)="mark(row.pin)" [attr.data-pcb-simulation-node]="row.unit + ':' + row.node">
                     <option [ngValue]="''">{{ 'app.simNoPin' | t }}</option>
-                    @for (pin of facts.pins; track pin.number) {
-                      <option [ngValue]="pin.number">{{ pinLabel(pin.number, pin.name) }}</option>
+                    @for (pin of facts.pins; track pin.id) {
+                      <option [ngValue]="pin.id">{{ pinLabel(pin) }}</option>
                     }
                   </bs-select>
                   <button type="button" [color]="colors.secondary" [title]="'app.simAddPin' | t" [attr.aria-label]="'app.simAddPin' | t" [disabled]="row.pin === ''" (click)="addPin($index)">+</button>

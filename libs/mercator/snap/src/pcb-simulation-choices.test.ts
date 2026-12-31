@@ -41,7 +41,7 @@ describe('a text that the user adds (D20)', () => {
   it('is refused by what it needs', () => {
     expect(readModelText(...mosfet, '.model big nmos(level=54)').picked?.problems).toEqual([{ trouble: 'ModelKind', subject: 'nmos level 54', line: expect.any(Number) }]);
     expect(readModelText(...mosfet, '$CDNENCSTART\nabc')).toMatchObject({ offers: [], picked: null, problems: [{ trouble: 'Encrypted' }] });
-    expect(readModelText(...mosfet, '.include "other.lib"\n.model d d').problems).toMatchObject([{ trouble: 'Command', subject: '.include' }]);
+    expect(readModelText(...mosfet, '.include "other.lib"\n.model d d')).toMatchObject({ problems: [{ trouble: 'Command', subject: '.include' }], picked: { problems: [] } });
     expect(readModelText(...mosfet, ' '.repeat(LONGEST_MODEL_TEXT + 1)).problems).toMatchObject([{ trouble: 'TooLong' }]);
     expect(readModelText(...mosfet, 'just words')).toMatchObject({ offers: [], problems: [], picked: null });
   });

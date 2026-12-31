@@ -91,6 +91,7 @@
     [".model D1 D(is=1n)\n.model Q1 PNP(bf=100)\n.model M1 VDMOS(vto=2)\n.model M2 NMOS(level=1)\n.model J1 NJF\n.model R1 RES",["d1 d a k: ","q1 pnp c b e: ","m1 vdmos d g s: ","m2 nmos d g s: ","j1 njf d g s: "]],
     [".subckt a 1 2\nr1 1 2 1\n.ends\n.subckt b 1 2\nx1 1 2 gone\n.ends\n.subckt a 1 2 3\nr1 1 2 1\n.ends",["a subckt 1 2 3: ","b subckt 1 2: MissingSubcircuit gone"]],
     [".model bsim nmos(level=54)",["bsim nmos d g s: ModelKind nmos level 54"]],
+    [".include \"x.lib\"\n.model d1 d",["d1 d a k: "]],
     ["r1 a 0 1k",[]]
   ],
   "refused": [

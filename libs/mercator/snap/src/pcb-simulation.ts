@@ -25,6 +25,8 @@ export interface Blocks {
 
 /** A pin of a component's symbol, as the window for its model shows it. */
 export interface ComponentPin {
+  /** Tells it from every other pin of the component: its number, or its gate as well where the number is no more than its name (EAGLE). */
+  readonly id: string;
   readonly gate: string;
   readonly number: string;
   readonly name: string;
@@ -40,14 +42,19 @@ const pinKind = (type: PcbPinType): PinKind => {
 const pinsOf = (component: PcbComponent, blocks: Blocks): [gate: string, pin: PcbPin][] =>
   component.gates.flatMap(({ name, symbolBlock }) => [...(blocks.get(symbolBlock)?.entities ?? [])].flatMap((entity) => (entity instanceof PcbPin ? [[name, entity] as [string, PcbPin]] : [])));
 
-/** The pins of a component's symbols, each once: KiCad draws a pin that all gates share in each of them. */
+/** The pins of a component's symbols, each once: KiCad draws a pin that all gates share in each of them. EAGLE's have only a name, which another gate can have too. */
 export function componentPins(component: PcbComponent, blocks: Blocks): ComponentPin[] {
   const pins = new Map<string, ComponentPin>();
   for (const [gate, { number, name, pinType }] of pinsOf(component, blocks)) {
-    if (!pins.has(number)) pins.set(number, { gate, number, name, unconnected: pinType === PcbPinType.NotConnected });
+    const id = name === number ? `${gate}:${number}` : number;
+    if (!pins.has(id)) pins.set(id, { id, gate, number, name, unconnected: pinType === PcbPinType.NotConnected });
   }
   return [...pins.values()];
 }
+
+/** The pin that a model's node is on. A pin that all gates share is there under the first of them. */
+export const modelPin = (pins: readonly ComponentPin[], { gate, pin }: { readonly gate: string; readonly pin: string }): ComponentPin | undefined =>
+  pins.find((one) => one.number === pin && one.gate === gate) ?? pins.find((one) => one.number === pin);
 
 const parameter = (name: string, value: string): PcbParameter => Object.assign(new PcbParameter(), { name, value });
 
@@ -151,14 +158,14 @@ function needed(simulation: PcbSimulation, value: string): string {
 
 /** What the page says of a part's model. `value` is the text beside the part, `pins` those of its component. */
 export function modelFacts(design: PcbDesign, simulation: PcbSimulation, value: string, pins: readonly ComponentPin[]): ModelFacts {
-  const mapped = new Set(simulation.pins.map(({ pin }) => pin));
+  const mapped = new Set(simulation.pins.map((pin) => modelPin(pins, pin)?.id));
   const facts = {
     name: '',
     maker: '',
     link: '',
     slow: false,
     needs: '',
-    idle: pins.filter(({ number, unconnected }) => !unconnected && !mapped.has(number)).map(({ number, name }) => (name === '' || name === '~' ? number : name)),
+    idle: pins.filter(({ id, unconnected }) => !unconnected && !mapped.has(id)).map(({ number, name }) => (name === '' || name === '~' ? number : name)),
   };
   switch (simulation.kind) {
     case PcbModelKind.Unknown:
