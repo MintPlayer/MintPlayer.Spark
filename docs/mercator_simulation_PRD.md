@@ -11,7 +11,7 @@ scope (PCB §1 and §6, on the owner's word of 2026-12-16; MB §9). The owner's 
 - **Every question is answered** (grill, 2026-12-30, §5).
 - **P1, the engine, is merged** (#966, 2026-12-31). §8.1 says what it is; **P2, the analogue parts, is merged too** (#967, 2026-12-31, §8.2).
 - **P3, the simulation, is merged and live** (#964, 2026-12-31, §8.3): it runs on mercator.mintplayer.com.
-- **What is open:** the comparison with Multisim, which the owner wants later (§8, "Later").
+- **Nothing in this plan is open** (2027-01-01). The comparison with Multisim, which the owner wants later, is issue #971.
 - The spikes of before P1 are run (§6.1): S2, S4, S5, S6 and S9 passed, S1 and S3 passed for what they covered, **S10 missed its target**. S8 was done on the owner's phone, after P3.
 - **The order was:** P1 the engine, P2 the analogue parts, then P3, the whole simulation in Mercator in **one** pull request (#964).
 - **The one result to know:** we can write the engine ourselves. A test solver of 160 lines gave ngspice's answers within 0.1 % on three circuits, took a changed part while
@@ -609,7 +609,8 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
   (owner, 2027-01-01): a maker's yes makes adding its models a task of its own, and until then its models stay out.
 - [x] **The instruments' readings beside theory and ngspice** (2026-12-31, [mercator_simulation_comparison.md](mercator_simulation_comparison.md)): twelve circuits, with the
   multimeter, wattmeter, Bode plotter, oscilloscope and logic analyser. The largest difference is under 0.25 %.
-- [ ] **A comparison with Multisim** (owner, 2026-12-31: "I still want to do the multisim comparison, but later"), with a trial of 7 days.
+- [x] **A comparison with Multisim** (owner, 2026-12-31: "I still want to do the multisim comparison, but later"), with a trial of 7 days: not done here, but moved to issue #971
+  (owner, 2027-01-01).
   - Its terms, read on 2026-12-31: a trial is "for internal evaluation purposes only", and its results or "other performance data" may not be disclosed without NI's
     written approval. So Multisim's numbers can't stand in this public repository.
   - So its numbers stay with the owner, unless NI allows it in writing. The twelve circuits above are ready to be drawn there.

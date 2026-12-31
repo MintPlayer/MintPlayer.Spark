@@ -10,7 +10,7 @@ multimeter, wattmeter, Bode plotter, oscilloscope and logic analyser in twelve c
 
 ## Multisim
 
-The owner wants a comparison with a trial of Multisim later (2026-12-31). [NI's licence](https://www.ni.com/content/dam/web/pdfs/legal/software_license_agreement_en.pdf),
+The owner wants a comparison with a trial of Multisim later (issue #971). [NI's licence](https://www.ni.com/content/dam/web/pdfs/legal/software_license_agreement_en.pdf),
 read on the same day, limits what can be written here:
 
 - A trial may be used "for internal evaluation purposes only".
