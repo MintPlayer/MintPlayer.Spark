@@ -1,0 +1,689 @@
+// Which model a part of a schematic gets when nobody chose one: told from its name, its prefix, its description and the names of its pins.
+//
+// It never guesses. A pin it does not know, or a text that says two things, gives no model, and the user chooses one: a wrong pin or a wrong kind gives
+// a wrong answer that nothing shows. The pin names are those of KiCad's symbols, with the usual other ones.
+
+import "std.collections"
+import "std.strings"
+import { find, Family } from "./catalog"
+import { At, DiodeSheet, Potentiometer, RegulatorSheet, Relay, Sheet, ZenerSheet } from "./sheets"
+
+enum ModelKind {
+  // No model is known. It is never the same as "not simulated": an app names such a part.
+  Unknown = 0,
+  // A connector, a test point, a mounting hole: nothing to compute.
+  NotSimulated = 1,
+  // By the part's own value.
+  Resistor = 2,
+  Capacitor = 3,
+  Inductor = 4,
+  Battery = 5,
+  // Two contacts, or a common one between two.
+  Switch = 6,
+  // One of the catalogue's, or one of `sheetFor`.
+  Part = 7
+}
+
+enum PinKind {
+  Other = 0,
+  Output = 1,
+  // An open collector or an open drain.
+  OpenOutput = 2,
+  Unconnected = 3
+}
+
+class PartPin {
+  var gate: string
+  var number: string
+  var name: string
+  var kind: PinKind
+  constructor(gate: string, number: string, name: string, kind: PinKind) {
+    this.gate = gate
+    this.number = number
+    this.name = name
+    this.kind = kind
+  }
+}
+
+// A pin on a node of the model. A part with two amplifiers has the model twice, as the units 0 and 1, and its supply pins are in both. Two pins on one
+// node of one unit are joined.
+class PinNode {
+  var unit: i32
+  var node: string
+  var gate: string
+  var number: string
+  constructor(unit: i32, node: string, gate: string, number: string) {
+    this.unit = unit
+    this.node = node
+    this.gate = gate
+    this.number = number
+  }
+}
+
+class ModelSetting {
+  var name: string
+  var value: f64
+  constructor(name: string, value: f64) {
+    this.name = name
+    this.value = value
+  }
+}
+
+class Proposal {
+  var kind: ModelKind
+  // For `Part`: a name for `sheetFor`.
+  var part: string = ""
+  var settings: List<ModelSetting> = List<ModelSetting>()
+  var nodes: List<PinNode> = List<PinNode>()
+  // Pins the model does nothing with, such as the enable pin of a regulator, which is then always on. An app says so.
+  var idle: List<PartPin> = List<PartPin>()
+  constructor(kind: ModelKind) {
+    this.kind = kind
+  }
+  fn with(name: string, value: f64): Proposal {
+    this.settings.add(ModelSetting(name, value))
+    return this
+  }
+}
+
+// ---- The sheets by name, with their settings ----
+
+fn settingOf(settings: List<ModelSetting>, name: string): f64? {
+  for each in settings {
+    if each.name == name { return each.value }
+  }
+  return null
+}
+
+// Which setting the value beside the part on the schematic gives, as "5V1" beside a Zener diode; "" when it gives none.
+fn settingByValue(part: string): string => match part {
+  "generic Zener diode" => "volt"
+  "generic potentiometer" => "ohm"
+  _ => ""
+}
+
+fn schottky(): Sheet {
+  let d = DiodeSheet(At(0.3, 0.1))
+  d.high = At(0.45, 1.0)
+  d.emission = 1.05
+  d.layer = At(0.0000000001, 4.0)
+  d.breakdown = 40.0
+  return d
+}
+
+// The sheet of a part of the catalogue, or of a generic one that has settings. Null for a name that is neither, or without a setting it needs.
+fn sheetFor(part: string, settings: List<ModelSetting>): Sheet? {
+  let volt = settingOf(settings, "volt")
+  if part == "generic Schottky diode" { return schottky() }
+  if part == "generic Zener diode" {
+    if volt == null || volt! <= 0.0 { return null }
+    return ZenerSheet(At(volt!, 0.005), if volt! < 5.0 { 80.0 } else { 15.0 })
+  }
+  if part == "generic regulator" {
+    if volt == null || volt! <= 0.0 { return null }
+    return RegulatorSheet(volt!, 1.2, At(0.001 * volt!, 1.0), 0.004, 1.5)
+  }
+  if part == "generic relay" {
+    if volt == null || volt! <= 0.0 { return null }
+    // A coil of 0.36 watt.
+    return Relay(volt!, volt! * volt! / 0.36)
+  }
+  if part == "generic potentiometer" {
+    let ohm = settingOf(settings, "ohm")
+    let position = settingOf(settings, "position")
+    if ohm == null || ohm! <= 0.0 { return null }
+    return Potentiometer(ohm!, if position == null { 0.5 } else { position! })
+  }
+  let known = find(part)
+  return if known == null { null } else { known!.sheet }
+}
+
+// ---- Texts ----
+
+fn isWordSign(c: i32): bool => (c >= 48 && c <= 57) || (c >= 97 && c <= 122)
+
+// In small letters, with a space for every other sign and around it all, so " npn " finds the word.
+fn wordsIn(text: string): string {
+  let small = text.toLowerAscii()
+  var words = " "
+  for i in 0..small.len() {
+    words = words + (if isWordSign(small.codePointAt(i)) { small.substring(i, i + 1) } else { " " })
+  }
+  return words + " "
+}
+
+fn anyOf(words: string, list: string): bool {
+  for each in list.split("|") {
+    if words.contains(" ${each} ") { return true }
+  }
+  return false
+}
+
+fn digitAt(s: string, i: i32): bool => i >= 0 && i < s.len() && s.codePointAt(i) >= 48 && s.codePointAt(i) <= 57
+fn numberSign(s: string, i: i32): bool => digitAt(s, i) || (i > 0 && i < s.len() && s.substring(i, i + 1) == "." && digitAt(s, i - 1) && digitAt(s, i + 1))
+
+// The first voltage after a place: "5.1V", "3.3 V". Not a part of a longer word, so "35VDC" is none.
+fn voltAfter(text: string, from: i32): f64? {
+  let s = text.toLowerAscii()
+  var i = from
+  while i < s.len() {
+    if !digitAt(s, i) {
+      i = i + 1
+      continue
+    }
+    let start = i
+    while numberSign(s, i) { i = i + 1 }
+    let unit = if i < s.len() && s.substring(i, i + 1) == " " { i + 1 } else { i }
+    let ends = unit + 1 >= s.len() || !isWordSign(s.codePointAt(unit + 1))
+    // Not the end of a range either: "3.6-200V".
+    let begins = start == 0 || (!isWordSign(s.codePointAt(start - 1)) && !(digitAt(s, start - 2) && !(s.substring(start - 1, start) == " ")))
+    if begins && ends && unit < s.len() && s.substring(unit, unit + 1) == "v" {
+      return f64.tryParse(s.substring(start, i))
+    }
+  }
+  return null
+}
+
+// The voltage that ends right before a place, as in "3.3V fixed". Null for a negative one.
+fn voltBefore(s: string, place: i32): f64? {
+  var at = place - 1
+  while at > 0 && s.substring(at, at + 1) == " " { at = at - 1 }
+  if at < 1 || s.substring(at, at + 1) != "v" { return null }
+  var start = at
+  if s.substring(start - 1, start) == " " { start = start - 1 }
+  let end = start
+  while start > 0 && (digitAt(s, start - 1) || s.substring(start - 1, start) == ".") { start = start - 1 }
+  if start == end || (start > 0 && s.substring(start - 1, start) == "-") { return null }
+  return f64.tryParse(s.substring(start, end))
+}
+
+// The output of a regulator with a fixed one: "3.3V fixed output", "Fixed Output 5V", "Fixed 1.8V LDO", "1.5V LDO". The text names other voltages too.
+fn fixedVolt(description: string): f64? {
+  let s = description.toLowerAscii()
+  let word = s.indexOf("fixed ")
+  if word < 0 {
+    let ldo = s.indexOf(" ldo")
+    return if ldo < 0 { null } else { voltBefore(s, ldo) }
+  }
+  let before = voltBefore(s, word)
+  if before != null { return before }
+  let after = if s.indexOf("fixed output ") == word { word + 13 } else { word + 6 }
+  return if digitAt(s, after) { voltAfter(s, after) } else { null }
+}
+
+// "C5V1" and "-5V6" in a Zener diode's name.
+fn zenerVolt(name: string): f64? {
+  let s = name.toLowerAscii()
+  for i in 1..s.len() {
+    if s.substring(i, i + 1) != "v" || !digitAt(s, i - 1) || !digitAt(s, i + 1) { continue }
+    var start = i
+    while digitAt(s, start - 1) { start = start - 1 }
+    var end = i + 1
+    while digitAt(s, end) { end = end + 1 }
+    return f64.tryParse("${s.substring(start, i)}.${s.substring(i + 1, end)}")
+  }
+  return null
+}
+
+// ---- Pins ----
+
+// "~{RST}", "V_{IN}" and "IN_A" as "rst", "vin" and "ina". A lone "~" is KiCad's sign for no name.
+fn plainPin(name: string): string {
+  let small = name.toLowerAscii()
+  var plain = ""
+  for i in 0..small.len() {
+    let sign = small.substring(i, i + 1)
+    if sign != "~" && sign != "_" && sign != "{" && sign != "}" && sign != " " { plain = plain + sign }
+  }
+  return plain
+}
+
+// A node of a model and the names its pin may have, between bars. A shared one is there once for all units: a supply.
+class Role {
+  var node: string
+  var names: string
+  var shared: bool = false
+  var optional: bool = false
+  constructor(node: string, names: string) {
+    this.node = node
+    this.names = "|${names}|"
+  }
+  fn common(): Role {
+    this.shared = true
+    return this
+  }
+  fn maybe(): Role {
+    this.optional = true
+    return this
+  }
+}
+
+class PinFit {
+  var units: List<string> = List<string>()
+  var nodes: List<PinNode> = List<PinNode>()
+  var idle: List<PartPin> = List<PartPin>()
+  fn unit(key: string): i32 {
+    for i in 0..this.units.count() {
+      if this.units[i] == key { return i }
+    }
+    this.units.add(key)
+    return this.units.count() - 1
+  }
+  fn has(unit: i32, node: string): bool => this.countOf(unit, node) > 0
+  fn countOf(unit: i32, node: string): i32 {
+    var n = 0
+    for each in this.nodes {
+      if each.unit == unit && each.node == node { n = n + 1 }
+    }
+    return n
+  }
+  // KiCad draws a pin that is common to all units in each of them.
+  fn add(unit: i32, node: string, leg: PartPin) {
+    for each in this.nodes {
+      if each.unit == unit && each.number == leg.number && each.node == node { return }
+    }
+    this.nodes.add(PinNode(unit, node, leg.gate, leg.number))
+  }
+}
+
+fn roleOf(roles: List<Role>, name: string): Role? {
+  if name == "" { return null }
+  for role in roles {
+    if role.names.contains("|${name}|") { return role }
+  }
+  return null
+}
+
+const UNCONNECTED: string = "|nc|nic|dnc|n.c.|"
+
+// Every pin on a node, or null when one is not understood or a node has none. `idle` are names the model may leave out.
+fn fitPins(pins: List<PartPin>, roles: List<Role>, idle: string): PinFit? {
+  let fit = PinFit()
+  let shared = List<PartPin>()
+  let sharedNodes = List<string>()
+  for leg in pins {
+    let name = plainPin(leg.name)
+    if leg.kind == PinKind.Unconnected || UNCONNECTED.contains("|${name}|") || (name != "" && "|${idle}|".contains("|${name}|")) {
+      fit.idle.add(leg)
+      continue
+    }
+    var role = roleOf(roles, name)
+    var suffix = ""
+    if role == null && name.len() > 1 {
+      // "B1" and "OUTA": the unit stands behind the name.
+      suffix = name.substring(name.len() - 1, name.len())
+      if !"1234abcd".contains(suffix) { return null }
+      role = roleOf(roles, name.substring(0, name.len() - 1))
+    }
+    if role == null { return null }
+    if role!.shared {
+      shared.add(leg)
+      sharedNodes.add(role!.node)
+    } else {
+      fit.add(fit.unit("${leg.gate}/${suffix}"), role!.node, leg)
+    }
+  }
+  if fit.units.count() == 0 { return null }
+  for unit in 0..fit.units.count() {
+    for i in 0..shared.count() { fit.add(unit, sharedNodes[i], shared[i]) }
+    for role in roles {
+      if !role.optional && !fit.has(unit, role.node) { return null }
+    }
+  }
+  return fit
+}
+
+fn made(part: string, fit: PinFit): Proposal {
+  let p = Proposal(ModelKind.Part)
+  p.part = part
+  p.nodes = fit.nodes
+  p.idle = fit.idle
+  return p
+}
+
+fn unknown(): Proposal => Proposal(ModelKind.Unknown)
+
+// ---- The families ----
+
+// Names under which a part of the catalogue is sold as well. Not its better or its weaker sisters.
+fn catalogueName(name: string): string {
+  var plain = name.toLowerAscii()
+  // KiCad adds the case: "LM317_TO-220".
+  let bar = plain.indexOf("_")
+  if bar > 0 { plain = plain.substring(0, bar) }
+  let other = match plain {
+    "1n4148w" => "1N4148"
+    "bc547" => "BC547B"
+    "lm7805" => "MC7805"
+    "l7805" => "MC7805"
+    "lm393" => "LM393B"
+    _ => plain
+  }
+  let part = find(other)
+  return if part == null { "" } else { part!.name }
+}
+
+fn familyPart(name: string, family: Family, otherwise: string): string {
+  let known = catalogueName(name)
+  return if known != "" && find(known)!.family == family { known } else { otherwise }
+}
+
+fn joinedDiode(fit: PinFit): bool => fit.units.count() == 1 && (fit.countOf(0, "a") > 1 || fit.countOf(0, "k") > 1)
+
+// Two diodes with a common pin: a unit for each of the other ones.
+fn pairedDiode(fit: PinFit): PinFit? {
+  if fit.countOf(0, "a") > 1 && fit.countOf(0, "k") > 1 { return null }
+  let common = if fit.countOf(0, "a") > 1 { "k" } else { "a" }
+  let pair = PinFit()
+  pair.idle = fit.idle
+  for each in fit.nodes {
+    if each.node == common { continue }
+    let unit = pair.unit(each.number)
+    pair.nodes.add(PinNode(unit, each.node, each.gate, each.number))
+    for other in fit.nodes {
+      if other.node == common { pair.nodes.add(PinNode(unit, common, other.gate, other.number)) }
+    }
+  }
+  return pair
+}
+
+fn diode(name: string, description: string, words: string, pins: List<PartPin>): Proposal? {
+  var fit = fitPins(pins, [Role("a", "a|anode"), Role("k", "k|c|cathode")], "")
+  if fit == null { return null }
+  // These have the pins of a diode, and are used for something else.
+  if anyOf(words, "tvs|esd|suppressor|suppression|photodiode|photo|laser|varicap|varactor|tunnel|diac|triac|thyristor|regulating|infrared|ir|uv|ultraviolet|optocoupler|series") { return unknown() }
+  if anyOf(words, "bidirectional") { return unknown() }
+  if joinedDiode(fit!) && (anyOf(words, "dual|double|twin|pair") || (fit!.countOf(0, "a") > 1 && fit!.countOf(0, "k") > 1)) {
+    fit = pairedDiode(fit!)
+    if fit == null { return unknown() }
+  }
+  let part = familyPart(name, Family.Diode, "")
+  if part != "" { return made(part, fit!) }
+  if anyOf(words, "zener") {
+    let known = familyPart(name, Family.Zener, "")
+    if known != "" { return made(known, fit!) }
+    let p = made("generic Zener diode", fit!)
+    let named = zenerVolt(name)
+    let volt = if named != null { named } else { voltAfter(description, 0) }
+    return if volt == null { p } else { p.with("volt", volt!) }
+  }
+  if anyOf(words, "led") || words.contains(" light emitting ") {
+    let colour = if anyOf(words, "blue|white") { "blue" } else if anyOf(words, "green") { "green" } else { "red" }
+    return made("generic ${colour} LED", fit!)
+  }
+  return made(if anyOf(words, "schottky") { "generic Schottky diode" } else { "generic diode" }, fit!)
+}
+
+// Four diodes: the pins with the current that alternates have no name.
+fn bridge(pins: List<PartPin>, words: string): Proposal? {
+  if !anyOf(words, "bridge|rectifier") { return null }
+  let high = List<PartPin>()
+  let low = List<PartPin>()
+  let sides = List<PartPin>()
+  for leg in pins {
+    let name = plainPin(leg.name)
+    if name == "+" { high.add(leg) }
+    else if name == "-" { low.add(leg) }
+    else if name == "" || name == "ac" || name == "ac1" || name == "ac2" { sides.add(leg) }
+    else { return null }
+  }
+  if high.count() == 0 || low.count() == 0 || sides.count() != 2 { return null }
+  let fit = PinFit()
+  for i in 0..2 {
+    let side = sides[i]
+    fit.add(2 * i, "a", side)
+    for leg in high { fit.add(2 * i, "k", leg) }
+    for leg in low { fit.add(2 * i + 1, "a", leg) }
+    fit.add(2 * i + 1, "k", side)
+  }
+  return made("generic diode", fit)
+}
+
+fn transistor(name: string, words: string, pins: List<PartPin>): Proposal? {
+  let bipolar = fitPins(pins, [Role("c", "c|collector"), Role("b", "b|base"), Role("e", "e|emitter")], "")
+  if bipolar != null {
+    let darlington = familyPart(name, Family.Darlington, "")
+    if darlington != "" { return made(darlington, bipolar!) }
+    let known = familyPart(name, Family.Bipolar, "")
+    if known != "" { return made(known, bipolar!) }
+    let npn = anyOf(words, "npn")
+    if npn == anyOf(words, "pnp") || anyOf(words, "darlington|igbt|digital|prebiased|biased|phototransistor") { return unknown() }
+    return made(if npn { "generic NPN" } else { "generic PNP" }, bipolar!)
+  }
+  let field = fitPins(pins, [Role("d", "d|drain"), Role("g", "g|gate"), Role("s", "s|source")], "")
+  if field == null { return null }
+  let known = familyPart(name, Family.Mosfet, "")
+  if known != "" { return made(known, field!) }
+  let n = words.contains(" n channel ") || anyOf(words, "nmos|nmosfet|nchannel") || words.contains(" n mosfet ")
+  let p = words.contains(" p channel ") || anyOf(words, "pmos|pmosfet|pchannel") || words.contains(" p mosfet ")
+  if n == p || anyOf(words, "jfet|njfet|pjfet|depletion|igbt") { return unknown() }
+  return made(if n { "generic N-MOSFET" } else { "generic P-MOSFET" }, field!)
+}
+
+// The output of an amplifier often has no name, but it says that it is one.
+fn namedOutputs(pins: List<PartPin>): List<PartPin> {
+  let named = List<PartPin>()
+  for leg in pins {
+    let output = leg.kind == PinKind.Output || leg.kind == PinKind.OpenOutput
+    named.add(if output && plainPin(leg.name) == "" { PartPin(leg.gate, leg.number, "out", leg.kind) } else { leg })
+  }
+  return named
+}
+
+fn amplifier(name: string, words: string, pins: List<PartPin>): Proposal? {
+  let comparator = anyOf(words, "comparator|comparators")
+  let operational = anyOf(words, "operational|opamp|opamps") || words.contains(" op amp ") || words.contains(" op amps ")
+  let known = catalogueName(name)
+  let listed = known != "" && (find(known)!.family == Family.OpAmp || find(known)!.family == Family.Comparator)
+  if !comparator && !operational && !listed { return null }
+  let fit = fitPins(namedOutputs(pins), [
+    Role("p", "+|in+|+in|vin+|inp"), Role("n", "-|in-|-in|vin-|inn"), Role("o", "out|vout|output|o"),
+    Role("vcc", "v+|vcc|vdd|vcc+|vdd+|vs+|+vs|v+s").common(), Role("vee", "v-|vee|vss|gnd|vcc-|vs-|-vs|v-s").common()
+  ], "null|offset|bal")
+  if fit == null { return null }
+  if listed { return made(known, fit!) }
+  if comparator == operational { return unknown() }
+  if operational { return made("generic op-amp", fit!) }
+  // The generic comparator only pulls its output down. One that drives it both ways is another part.
+  for leg in pins {
+    if leg.kind == PinKind.Output { return unknown() }
+  }
+  let pulls = words.contains(" open collector ") || words.contains(" open drain ")
+  for leg in pins {
+    if leg.kind == PinKind.OpenOutput || pulls { return made("generic comparator", fit!) }
+  }
+  return unknown()
+}
+
+fn regulator(name: string, description: string, words: string, pins: List<PartPin>): Proposal? {
+  let known = familyPart(name, Family.Regulator, "")
+  if known == "" && (!anyOf(words, "regulator|regulators|ldo") || anyOf(words, "switching|step|buck|boost|dcdc|negative|shunt|controller|dual|triple")) { return null }
+  let fit = fitPins(pins, [Role("i", "in|vin|vi|input"), Role("r", "gnd|vss|adj|adj/gnd|gnd/adj|agnd"), Role("o", "out|vout|vo|output|sense|vos|voutsense")],
+    "en|ce|on|on/off|off|shdn|inh|bp|byp|bypass|nr|ss|pg|pok|ep|pad")
+  if fit == null || fit!.units.count() != 1 { return null }
+  if known != "" { return made(known, fit!) }
+  var sets = false
+  var ground = false
+  for leg in pins {
+    let plain = plainPin(leg.name)
+    if plain == "adj" { sets = true }
+    if plain == "gnd" || plain == "vss" || plain == "agnd" { ground = true }
+  }
+  if !sets {
+    let volt = fixedVolt(description)
+    return if volt == null { unknown() } else { made("generic regulator", fit!).with("volt", volt!) }
+  }
+  // Beside a ground pin the setting pin has a reference that differs from part to part. Between only three pins it is 1.25 V.
+  return if ground { unknown() } else { made("generic regulator", fit!).with("volt", 1.25) }
+}
+
+// The adjustable one. The others have the divider inside, so their feedback pin has another reference.
+fn stepDown(name: string, pins: List<PartPin>): Proposal? {
+  let small = name.toLowerAscii()
+  if !small.startsWith("lm2596") || !small.contains("adj") { return null }
+  let fit = fitPins(pins, [Role("in", "in|vin"), Role("fb", "fb|feedback"), Role("sw", "out|output|sw"), Role("gnd", "gnd")], "on/off|on|en")
+  return if fit == null || fit!.units.count() != 1 { null } else { made("LM2596", fit!) }
+}
+
+fn driver(name: string, pins: List<PartPin>): Proposal? {
+  if !name.toLowerAscii().startsWith("tc4427") { return null }
+  let fit = fitPins(pins, [Role("in", "in"), Role("vdd", "vdd").common(), Role("gnd", "gnd").common(), Role("o", "out")], "")
+  return if fit == null { null } else { made("TC4427", fit!) }
+}
+
+fn timer(name: string, words: string, pins: List<PartPin>): Proposal? {
+  let all = "${name} ${words}"
+  if !all.contains("555") && !all.contains("556") { return null }
+  let fit = fitPins(pins, [
+    Role("gnd", "gnd|vss").common(), Role("vcc", "vcc|vdd|v+").common(), Role("trig", "trig|tr|trigger"), Role("out", "out|q|output"), Role("reset", "rst|r|reset"),
+    Role("cv", "cont|cv|ctrl|control"), Role("thr", "thres|thr|threshold"), Role("dis", "disch|dis|discharge")
+  ], "")
+  return if fit == null { null } else { made("generic 555", fit!) }
+}
+
+// The pins as if their numbers were their names.
+fn byNumber(pins: List<PartPin>): List<PartPin> {
+  let numbered = List<PartPin>()
+  for leg in pins { numbered.add(PartPin("", leg.number, leg.number, leg.kind)) }
+  return numbered
+}
+fn nameless(pins: List<PartPin>): bool {
+  for leg in pins {
+    if leg.kind != PinKind.Unconnected && plainPin(leg.name) != "" && plainPin(leg.name) != plainPin(leg.number) { return false }
+  }
+  return true
+}
+fn connected(pins: List<PartPin>): i32 {
+  var n = 0
+  for leg in pins {
+    if leg.kind != PinKind.Unconnected { n = n + 1 }
+  }
+  return n
+}
+
+fn optocoupler(name: string, words: string, pins: List<PartPin>): Proposal? {
+  let part = familyPart(name, Family.Optocoupler, "")
+  if part == "" {
+    if !anyOf(words, "optocoupler") { return null }
+    if anyOf(words, "ac|darlington|triac|thyristor|logic|gate|linear|dual|quad|bidirectional") { return unknown() }
+  }
+  let model = if part == "" { "generic optocoupler" } else { part }
+  let named = fitPins(pins, [Role("a", "a|an|anode"), Role("k", "k|cathode"), Role("c", "c|collector|col"), Role("e", "e|emitter")], "b|base")
+  if named != null { return if named!.units.count() == 1 { made(model, named!) } else { null } }
+  // Without names the numbers tell it: every maker has these cases alike, with the transistor's base on 6.
+  if !nameless(pins) || (part == "" && !anyOf(words, "vce|transistor|phototransistor")) { return null }
+  let numbered = byNumber(pins)
+  let small = connected(pins) == 4
+  if small {
+    let four = fitPins(numbered, [Role("a", "1"), Role("k", "2"), Role("e", "3"), Role("c", "4")], "")
+    if four != null { return made(model, four!) }
+    // The same four in a case for six.
+    let wide = fitPins(numbered, [Role("a", "1"), Role("k", "3"), Role("e", "4"), Role("c", "6")], "")
+    if wide != null { return made(model, wide!) }
+  }
+  let six = fitPins(numbered, [Role("a", "1"), Role("k", "2"), Role("e", "4"), Role("c", "5")], "6")
+  return if six == null { null } else { made(model, six!) }
+}
+
+// The coil and one contact, by the numbers of EN 50005.
+fn relay(name: string, words: string, pins: List<PartPin>): Proposal? {
+  // It keeps its place without current, which the model does not.
+  if anyOf(words, "latching|bistable|latch") { return null }
+  let numbered = byNumber(pins)
+  var fit = fitPins(numbered, [Role("a", "a1"), Role("b", "a2"), Role("com", "11"), Role("nc", "12").maybe(), Role("no", "14")], "")
+  if fit == null { fit = fitPins(numbered, [Role("a", "a1"), Role("b", "a2"), Role("com", "13"), Role("no", "14")], "") }
+  if fit == null { return null }
+  let volt = voltAfter(name.toLowerAscii(), 0)
+  let p = made("generic relay", fit!)
+  return if volt == null { p } else { p.with("volt", volt!) }
+}
+
+// Two pins without a direction, or with one that the kind knows.
+fn twoPins(kind: ModelKind, first: string, second: string, pins: List<PartPin>): Proposal {
+  let p = Proposal(kind)
+  for leg in pins {
+    if leg.kind == PinKind.Unconnected { p.idle.add(leg) }
+    else { p.nodes.add(PinNode(0, if p.nodes.count() == 0 { first } else { second }, leg.gate, leg.number)) }
+  }
+  return p
+}
+
+fn ofFit(kind: ModelKind, fit: PinFit?): Proposal {
+  if fit == null || fit!.units.count() != 1 { return unknown() }
+  let p = Proposal(kind)
+  p.nodes = fit!.nodes
+  p.idle = fit!.idle
+  return p
+}
+
+fn contacts(words: string, pins: List<PartPin>): Proposal {
+  let p = if connected(pins) == 2 {
+    twoPins(ModelKind.Switch, "a", "b", pins)
+  } else if words.contains(" spdt ") || words.contains(" single pole double throw ") {
+    // The middle one is common.
+    ofFit(ModelKind.Switch, fitPins(pins, [Role("a", "a"), Role("com", "b"), Role("b", "c")], ""))
+  } else {
+    unknown()
+  }
+  return if p.kind == ModelKind.Switch && anyOf(words, "push|pushbutton|button|momentary") { p.with("momentary", 1.0) } else { p }
+}
+
+// The gate of KiCad's pins that are common to all units differs, but their number does not.
+fn distinct(pins: List<PartPin>): List<PartPin> {
+  let once = List<PartPin>()
+  for leg in pins {
+    var seen = false
+    for other in once {
+      if other.number == leg.number && plainPin(other.name) == plainPin(leg.name) { seen = true }
+    }
+    if !seen { once.add(leg) }
+  }
+  return once
+}
+
+fn letters(prefix: string): string {
+  let small = prefix.toLowerAscii()
+  var end = 0
+  while end < small.len() && !digitAt(small, end) { end = end + 1 }
+  return small.substring(0, end)
+}
+
+fn propose(name: string, prefix: string, description: string, all: List<PartPin>): Proposal {
+  let pins = distinct(all)
+  let kind = letters(prefix)
+  let words = wordsIn("${name} ${description}")
+  // KiCad uses CN for a network of capacitors as well.
+  let connector = "|j|p|con|conn|tp|h|mh|fid|logo|".contains("|${kind}|") || (kind == "cn" && anyOf(words, "connector|conn|header|socket|plug|terminal"))
+  if pins.count() == 0 || connector { return Proposal(ModelKind.NotSimulated) }
+  let two = connected(pins) == 2
+  if two && kind == "r" { return twoPins(ModelKind.Resistor, "a", "b", pins) }
+  if two && kind == "c" { return twoPins(ModelKind.Capacitor, "a", "b", pins) }
+  if two && kind == "l" { return twoPins(ModelKind.Inductor, "a", "b", pins) }
+  // A whole fuse, and a bead at a low frequency.
+  if two && (kind == "f" || kind == "fb") { return twoPins(ModelKind.Resistor, "a", "b", pins).with("ohm", 0.01) }
+  if kind == "bt" || kind == "bat" { return ofFit(ModelKind.Battery, fitPins(pins, [Role("p", "+"), Role("n", "-")], "")) }
+  if kind == "s" || kind == "sw" || kind == "btn" { return contacts(words, pins) }
+  if kind == "rv" || kind == "vr" || kind == "pot" {
+    if !nameless(pins) || anyOf(words, "varistor|dual") { return unknown() }
+    let fit = fitPins(byNumber(pins), [Role("a", "1"), Role("w", "2"), Role("b", "3")], "")
+    return if fit == null { unknown() } else { made("generic potentiometer", fit!) }
+  }
+  if kind == "k" || kind == "rl" || kind == "rly" {
+    let p = relay(name, words, pins)
+    return if p == null { unknown() } else { p! }
+  }
+  let found = List<Proposal?>()
+  found.add(optocoupler(name, words, pins))
+  found.add(bridge(pins, words))
+  found.add(diode(name, description, words, pins))
+  found.add(transistor(name, words, pins))
+  found.add(amplifier(name, words, pins))
+  found.add(regulator(name, description, words, pins))
+  found.add(stepDown(name, pins))
+  found.add(driver(name, pins))
+  found.add(timer(name, words, pins))
+  for p in found {
+    if p != null { return p! }
+  }
+  return unknown()
+}
