@@ -507,6 +507,42 @@ A pull request must pass these before merging.
 
 [`demo-images-check.yml`](.github/workflows/demo-images-check.yml): builds the DemoApp Docker image (no push) when a change touches DemoApp or its library closure, so the demo Dockerfile cannot silently rot. Its path filter mirrors the Dockerfile's csproj COPY list; update both together.
 
+### Publishing a new package
+
+Packages release by themselves after a merge, from `dotnet-build-master.yml`, without a stored key: npm and nuget.org trust that workflow
+(*trusted publishing*). Both refuse a package name they don't know yet, so a maintainer sets up a **new** package by hand, **before its pull
+request is merged**. Leave the version in the repository at `0.0.0-PLACEHOLDER`; the release job replaces it.
+
+**npm** (each package):
+
+1. Build the package, copy its `dist` folder to a place outside the repository, and set `"version": "0.0.1"` in the copy's `package.json`.
+2. Publish the copy. npm offers a trusted publisher only for a package that exists.
+   ```bash
+   npm login --registry https://registry.npmjs.org
+   npm publish <the copied folder> --access public --registry https://registry.npmjs.org
+   ```
+   npm first shows a version `0.0.0-stage`. That is its own stub while it processes the upload; `0.0.1` follows within minutes.
+3. Open `https://www.npmjs.com/package/<name>/access`, choose **GitHub Actions** under *Trusted Publisher*, and fill in:
+
+   | Field | Value |
+   |---|---|
+   | Organization or user | `MintPlayer` |
+   | Repository | `MintPlayer.Spark` |
+   | Workflow filename | `dotnet-build-master.yml` |
+   | Environment name | *(empty)* |
+   | Allow npm publish | checked |
+   | Allow npm dist-tag | not checked |
+
+4. Choose **Set up connection** and confirm with your security key. Do one package at a time: with two confirmations open at once, neither was saved.
+5. Reload the page. It must show the repository and *Pending validation*. **The first release from CI has to follow within two days**, or the
+   configuration expires, so do this shortly before the merge.
+
+**nuget.org** (only for a package id that no pattern covers yet): add a pattern to the policy *MintPlayer.Spark publish-release* at
+<https://www.nuget.org/account/trustedpublishing>. **Its Edit form does not show the present patterns:** enter all of them again
+with the new one, and compare after a reload. The list, and the rest of the policy, are in [NuGet trusted publishing](docs/nuget_trusted_publishing.md).
+
+The new package also goes into `dotnet-build-master.yml`: an npm package in the build's `--projects` and in the `packages` artifact.
+
 ### Coding Standards
 
 - Follow [C# coding conventions](https://docs.microsoft.com/en-us/dotnet/csharp/fundamentals/coding-style/coding-conventions)

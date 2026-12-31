@@ -392,9 +392,8 @@ jobs:
 
     # Trusted publishing: the job's GitHub OIDC token (id-token: write) is exchanged for a short-lived
     # nuget.org API key. The policy lives on nuget.org (owner MintPlayer, workflow dotnet-build-master.yml,
-    # packages create-spark-app, MintPlayer.Dotnet.SocketExtensions, MintPlayer.GuitarPro, MintPlayer.MP3, MintPlayer.Spark*,
-    # MintPlayer.Versioning.MSBuild, MintPlayer.Webhooks*; checked 2026-12-27. MintPlayer.Circuits* must be added before the
-    # circuit packages release for the first time); a package outside those patterns is refused
+    # packages create-spark-app, MintPlayer.Circuits*, MintPlayer.Dotnet.SocketExtensions, MintPlayer.GuitarPro, MintPlayer.MP3,
+    # MintPlayer.Spark*, MintPlayer.Versioning.MSBuild, MintPlayer.Webhooks*; checked 2026-12-31); a package outside those patterns is refused
     # with a 403, so a package with a new name is added there first. nuget.org's Edit form does not show the patterns that
     # are there: enter all of them again. `user` is the nuget.org profile that owns the policy.
     - name: NuGet login (trusted publishing)
@@ -418,7 +417,7 @@ jobs:
     # npmjs: trusted publishing (#748). The npmjs entries carry no token, so npm exchanges the job's OIDC token
     # (id-token: write), which needs a trusted publisher per package on npmjs naming this repository and
     # dotnet-build-master.yml. Every package here has one. npm offers one only for a package that exists, so a new
-    # package's first publish is by hand, and its trusted publisher comes right after.
+    # package's first publish is by hand, and its trusted publisher comes right after (README, "Publishing a new package").
     # GitHub Packages has no trusted publishing: it keeps the job's token.
     - name: Push the npm packages
       uses: MintPlayer/github-actions/publish-npm-packages@publish-npm-packages-v1
