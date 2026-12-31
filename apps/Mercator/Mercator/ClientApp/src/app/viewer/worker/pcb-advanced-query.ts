@@ -74,7 +74,7 @@ async function pickFacts(host: StylesHost, document: CadDocument, design: PcbDes
   if (part !== undefined) return { pick: connectorParts(design).has(part) ? 'connector' : 'part', open: false };
   const read = await designSchematic(host, document);
   if (read.index.symbols.has(handle)) return { pick: 'symbol', open: openSymbols(circuitOf(read, design), read.index).some((symbol) => symbol.handle === handle) };
-  return read.schematic.wires.some(({ id }) => read.index.handles.get(id) === handle) ? { pick: 'wire', open: false } : null;
+  return read.schematic.wires.some(({ id, through }) => !through && read.index.handles.get(id) === handle) ? { pick: 'wire', open: false } : null;
 }
 
 /** The footprints of the selected parts (multi-board PRD D42); null when none is selected, or they are not all of one component. */

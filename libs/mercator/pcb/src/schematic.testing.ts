@@ -1,4 +1,4 @@
-import { Schematic, SheetBus, SheetBusSegment, SheetJunction, SheetLabel, SheetLabelKind, SheetNoConnect, SheetPin, SheetSymbol, SheetSymbolPin, SheetWire } from './index';
+import { Schematic, SheetBus, SheetBusSegment, SheetJunction, SheetLabel, SheetLabelKind, SheetNoConnect, SheetPin, SheetSymbol, SheetSymbolPin, SheetTerminal, SheetWire } from './index';
 
 // Builders of a schematic's wires, pins, labels, junctions and no-connect flags, shared by the netlist and ERC tests.
 
@@ -31,6 +31,9 @@ export function junction(s: Schematic, sheet: number, x: number, y: number): num
   s.junctions.push(j);
   return j.id;
 }
+
+// A terminal of an instrument: a place where a wire may end.
+export const terminal = (s: Schematic, sheet: number, x: number, y: number): void => void s.terminals.push(Object.assign(new SheetTerminal(), { sheet, x, y }));
 
 // A sheet symbol on `sheet` standing for `child`, with pins given as [name, x, y]; returns its id and its pins' ids.
 export function sheetSymbol(s: Schematic, sheet: number, child: number, pins: [string, number, number][]): { id: number; pins: number[] } {

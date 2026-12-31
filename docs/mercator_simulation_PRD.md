@@ -749,10 +749,16 @@ voltages on the sheet, and the board is the same as without the instruments.
    - The engine's parts now say between which nodes a direct current passes (`Device.conduct`, `Engine.paths`), so it holds for a maker's model as well. This is new in the published `circuit-solver`.
    - Tried with every part of the catalogue: with all pins connected none is an island, and with each pin in the air by turns, the op-amps' inputs and a regulator's reference are stuck, a MOSFET's gate is not.
    - Not in it: a closed switch across a supply, which gives a large current but an answer.
-3. [ ] **Next.** `PcbInstrument` in the drawing library, as S3 did it: records, DXF and DWG, undo, the golden file of the schema. Kinds: DC supply and multimeter.
+3. [x] `PcbInstrument` in the drawing library, as S3 did it: records, DXF and DWG, undo, the golden file of the schema.
+   - It has a kind, a designator (XMM1), a place, and a list of named settings. All eleven kinds of D7 are in it from the start, each with its terminals and its drawing (`pcb-instruments.ts` of
+     `@mintplayer/mercator-cad`), so the stored class changes once and not per instrument.
+   - For the board, `addSheet` gives its terminals as `SheetTerminal`: a place where a wire may end, which joins nothing. S3 used junctions, but a junction joins two wires that cross under it.
+     Where a current goes through it (a multimeter set to current, and the current side of a wattmeter) it is a wire marked `through`, on which no board connection symbol can be put.
+   - For the simulation, `designSchematic(…, simulate)` gives the terminals as junctions, so every net keeps the name it has on the board.
+   - Tried: back from DXF and DWG with its settings, turn and mirror; the golden file is what the code writes. The tests of D3 are in `pcb-instruments.spec.ts`: four designs, with Gerber, drill, IPC-2581 and
+     the other files for the maker.
    - A new record class means that a tab with an older version refuses a design with instruments. S3 saw that it damages nothing.
-   - The test of D3 comes with it: with and without instruments, the netlist, checks, parts list and files are the same. The files for the maker were not in S3.
-4. [ ] Placing, moving, copying and deleting an instrument, its wires, its properties, and the lock of D4.
+4. [ ] **Next.** Placing, moving, copying and deleting an instrument, its wires, its properties, and the lock of D4.
 5. [ ] A worker of its own for the engine, ended when it does not answer (D26). The page asks for the operating point and gets a voltage per net and a current per pin.
 6. [ ] The answer on the sheet: a voltage beside each net, the meter's reading in its panel (D36), and the list of D18 with its three choices.
 7. [ ] Texts, the E2E of S1's circuit, a section in the guide, and a check by hand on a desktop and at 390 px.

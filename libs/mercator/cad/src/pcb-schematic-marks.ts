@@ -1,7 +1,8 @@
 import { TextHorizontalAlignment, TextVerticalAlignmentType } from './generated/entities/entityenums';
 import { TextEntity } from './generated/entities/text';
 import { XYZ } from './generated/math/points';
-import { PcbBoardSymbol, PcbJunction, PcbLabel, PcbLabelKind, PcbNoConnect, PcbPowerStyle, PcbSheetSymbol, type PcbSheetPort } from './generated/pcb/pcbentities';
+import { PcbBoardSymbol, PcbInstrument, PcbJunction, PcbLabel, PcbLabelKind, PcbNoConnect, PcbPowerStyle, PcbSheetSymbol, type PcbSheetPort } from './generated/pcb/pcbentities';
+import { instrumentShape } from './pcb-instruments';
 
 // The geometry of the schematic's own entities (docs/mercator_pcb_PRD.md §5.5 C1): a junction's dot, a no-connect's cross, a label's
 // text with a global label's tag or a power port's glyph. One description serves both who draw them: the renderer (draw.ts) and the
@@ -287,6 +288,17 @@ export function boardSymbolMark(symbol: PcbBoardSymbol): SchematicMark {
   return { lines, circles: [], dots: [], texts };
 }
 
+/** An instrument (docs/mercator_simulation_PRD.md D2): its own drawing where it stands, with every text upright. */
+export function instrumentMark(instrument: PcbInstrument): SchematicMark {
+  const { lines, circles, texts, at } = instrumentShape(instrument);
+  return {
+    lines: lines.map(([x0, y0, x1, y1]): MarkLine => [...at(x0, y0), ...at(x1, y1)]),
+    circles: circles.map(([x, y, radius]) => { const [cx, cy] = at(x, y); return { x: cx, y: cy, radius }; }),
+    dots: [],
+    texts: texts.map(([value, x, y, height]): MarkText => { const [tx, ty] = at(x, y); return { value, x: tx, y: ty, rotation: 0, height, horizontal: 'center', vertical: 'middle' }; }),
+  };
+}
+
 /** The mark of any of the schematic's own entities; null for another entity. */
 export function schematicMark(entity: unknown): SchematicMark | null {
   if (entity instanceof PcbJunction) return junctionMark(entity);
@@ -294,6 +306,7 @@ export function schematicMark(entity: unknown): SchematicMark | null {
   if (entity instanceof PcbLabel) return labelMark(entity);
   if (entity instanceof PcbSheetSymbol) return sheetSymbolMark(entity);
   if (entity instanceof PcbBoardSymbol) return boardSymbolMark(entity);
+  if (entity instanceof PcbInstrument) return instrumentMark(entity);
   return null;
 }
 

@@ -13,6 +13,8 @@ export interface WireRun {
   readonly y0: number;
   readonly x1: number;
   readonly y1: number;
+  /** The way through an instrument, which nothing can be put on. */
+  readonly through?: boolean;
 }
 
 /** A net whose sides only a name joins: the name it keeps, and the one the side that goes gets. */
@@ -57,7 +59,7 @@ const FAR = 12.7;
 const lengthOf = ({ x0, y0, x1, y1 }: WireRun): number => Math.hypot(x1 - x0, y1 - y0);
 const straight = ({ x0, y0, x1, y1 }: WireRun): boolean => Math.abs(x1 - x0) < CLOSE || Math.abs(y1 - y0) < CLOSE;
 /** Whether a symbol fits on a run. */
-export const takesSymbol = (run: WireRun): boolean => straight(run) && lengthOf(run) >= 2 * SYMBOL_HALF_SHORT - CLOSE;
+export const takesSymbol = (run: WireRun): boolean => !run.through && straight(run) && lengthOf(run) >= 2 * SYMBOL_HALF_SHORT - CLOSE;
 
 interface Place {
   readonly sheet: number;
@@ -101,7 +103,7 @@ export function wireRuns(schematic: Schematic, net: SchematicNet): WireRun[] {
     const point = (at: number): [number, number] => (at === 0 ? [wire.x0, wire.y0] : at === length ? [wire.x1, wire.y1] : [wire.x0 + (dx * at) / length, wire.y0 + (dy * at) / length]);
     return stops.slice(1).map((to, i) => {
       const [[x0, y0], [x1, y1]] = [point(stops[i]), point(to)];
-      return { wire: wire.id, sheet: wire.sheet, x0, y0, x1, y1 };
+      return { wire: wire.id, sheet: wire.sheet, x0, y0, x1, y1, ...(wire.through ? { through: true } : {}) };
     });
   });
 }

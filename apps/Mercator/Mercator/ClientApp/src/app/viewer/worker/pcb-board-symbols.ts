@@ -188,7 +188,7 @@ export async function boardSymbolCommand(
   const read = await designSchematic(host, document);
   const circuit = circuitOf(read, design);
   const signals = new Set([...read.index.symbols.values()].flat());
-  const picked = new Set(read.schematic.wires.filter(({ id }) => !signals.has(id) && selected.has(read.index.handles.get(id)!)).map(({ id }) => id));
+  const picked = new Set(read.schematic.wires.filter(({ id, through }) => !signals.has(id) && !through && selected.has(read.index.handles.get(id)!)).map(({ id }) => id));
   const runs = circuit.pieces.flatMap(({ net }) => {
     const own = net.wires.filter((wire) => picked.has(wire));
     if (own.length === 0) return [];

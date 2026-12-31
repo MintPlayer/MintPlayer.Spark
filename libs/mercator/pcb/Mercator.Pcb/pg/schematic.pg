@@ -53,6 +53,8 @@ class SheetWire {
   var y0: f64 = 0.0
   var x1: f64 = 0.0
   var y1: f64 = 0.0
+  // The way through an instrument that measures a current (docs/mercator_simulation_PRD.md D4): it joins as a wire, and is not drawn as one.
+  var through: bool = false
 }
 
 // A pin's free end, where a wire joins.
@@ -88,6 +90,13 @@ class SheetLabel {
   var kind: SheetLabelKind = SheetLabelKind.Local
   // A power port with the ground glyph (docs/mercator_simulation_PRD.md D22). Never told from the name.
   var ground: bool = false
+}
+
+// An instrument's terminal (docs/mercator_simulation_PRD.md D6): a place where a wire may end. It joins nothing and is on no net.
+class SheetTerminal {
+  var sheet: i32 = 1
+  var x: f64 = 0.0
+  var y: f64 = 0.0
 }
 
 class SheetNoConnect {
@@ -143,6 +152,7 @@ class Schematic {
   var junctions: List<SheetJunction> = List<SheetJunction>()
   var labels: List<SheetLabel> = List<SheetLabel>()
   var noConnects: List<SheetNoConnect> = List<SheetNoConnect>()
+  var terminals: List<SheetTerminal> = List<SheetTerminal>()
   // How close two shapes must come to join (the document keeps 1 nm).
   var tolerance: f64 = 0.000001
 }
@@ -303,6 +313,15 @@ fn kindRank(kind: SheetLabelKind): i32 {
 }
 
 // ---- The netlist ----
+
+fn onTerminal(schematic: Schematic, sheet: i32, x: f64, y: f64): bool {
+  for terminal in schematic.terminals {
+    if terminal.sheet == sheet && Math.abs(terminal.x - x) <= schematic.tolerance && Math.abs(terminal.y - y) <= schematic.tolerance {
+      return true
+    }
+  }
+  return false
+}
 
 fn netOf(c: Connectivity, id: i32, byCluster: Map<i32, SchematicNet>, nets: List<SchematicNet>): SchematicNet {
   let cluster = c.clusterOf(id)
@@ -626,7 +645,7 @@ fn netlist(schematic: Schematic): Netlist {
     result.nets.add(nets[i])
   }
 
-  // A wire end is dangling when nothing but its own wire touches a probe point laid on it.
+  // A wire end is dangling when nothing but its own wire touches a probe point laid on it, and no instrument has a terminal there.
   let probe = maxId + 1
   for i in orderByKeys(wireKeys) {
     let wire = schematic.wires[i]
@@ -634,7 +653,7 @@ fn netlist(schematic: Schematic): Netlist {
       let x = if end == 0 { wire.x0 } else { wire.x1 }
       let y = if end == 0 { wire.y0 } else { wire.y1 }
       c.addPoint(probe, wire.sheet, x, y, 0)
-      var touched = false
+      var touched = onTerminal(schematic, wire.sheet, x, y)
       for other in c.neighbours(probe) {
         if other != wire.id {
           touched = true
