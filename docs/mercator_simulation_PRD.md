@@ -9,7 +9,8 @@ scope (PCB §1 and §6, on the owner's word of 2026-12-16; MB §9). The owner's 
 ## 0. Resume here
 
 - **Every question is answered** (grill, 2026-12-30, §5).
-- **P1, the engine, is merged** (#966, 2026-12-31). §8.1 says what it is; §8.2 is **NEXT: P2**, on the branch `feat/mercator-simulation-parts`, from master.
+- **P1, the engine, is merged** (#966, 2026-12-31). §8.1 says what it is; §8.2 is P2, #967, on the branch `feat/mercator-simulation-parts`, from master.
+- **NEXT, when P2 is merged: P3's first step (§8.3).** This branch is rebased onto master first, which needs a force-push and the owner's word.
 - The spikes of before P1 are run (§6.1): S2, S4, S5, S6 and S9 passed, S1 and S3 passed for what they covered, **S10 missed its target**. S8 needs the owner's phone.
 - **The order:** P1 the engine, P2 the analogue parts, then P3, the whole simulation in Mercator in **one** pull request (#964, which holds this file and stays a draft until then).
 - **The one result to know:** we can write the engine ourselves. A test solver of 160 lines gave ngspice's answers within 0.1 % on three circuits, took a changed part while
@@ -701,6 +702,34 @@ Steps:
    - [x] Translations (en, nl, fr), the E2E (its "Save to library" step is `PCBSAVELIB`), the guide's chapter, the check by hand.
    - [ ] Push and open the pull request. No test has run here: CI runs them.
 
+### 8.3 P3, the first step in detail
+
+Written 2026-12-31 from the code, not tried. The step is done when the S1 circuit (a divider, a follower with half an LM358, a supply and a voltmeter) is drawn in Mercator, "Operating point" puts the right
+voltages on the sheet, and the board is the same as without the instruments.
+
+**Settle first, because more is built on it:**
+
+- [ ] **Model names of two texts can clash.** A `Netlist` of the SPICE package takes one `Library`, and two makers' texts may each have a `.model d1`. Joining the texts would give a part the other maker's model
+  without an error. Either `place` takes the library of its own text, or the builder gives each text its own prefix. The first is cleaner, and changes `@mintplayer/circuit-spice`. A test has two texts with the same names.
+- [ ] **Where the builder lives:** a Polyglot project of its own, `libs/mercator/simulation`, on top of the three circuit packages. It gets plain lists (parts with model and pins, nets, instruments) and knows no
+  drawing, so it is tested without one. `pcb-simulation.ts` in `@mintplayer/mercator-snap` fills those lists from the design.
+
+**Then, in this order:**
+
+1. [ ] The builder: parts, nets and the ground (`SchematicNet.ground`) become a circuit, with the way back: which node is which net, which element is which part's pin.
+   - A part with several units (LM358) is placed once per unit. A part with its own model (`PcbPart`) has that one, others their component's.
+   - Two loose ends of S1: a sheet inside a sheet, and swapped pins. A part that is not in the variant is left out.
+2. [ ] The check before the run (D23, D18): no ground, no way to ground, supplies in a loop, a part without a model, an unreadable value. Each names its parts and nets.
+3. [ ] `PcbInstrument` in the drawing library, as S3 did it: records, DXF and DWG, undo, the golden file of the schema. Kinds: DC supply and multimeter.
+   - A new record class means that a tab with an older version refuses a design with instruments. S3 saw that it damages nothing.
+   - The test of D3 comes with it: with and without instruments, the netlist, checks, parts list and files are the same. The files for the maker were not in S3.
+4. [ ] Placing, moving, copying and deleting an instrument, its wires, its properties, and the lock of D4.
+5. [ ] A worker of its own for the engine, ended when it does not answer (D26). The page asks for the operating point and gets a voltage per net and a current per pin.
+6. [ ] The answer on the sheet: a voltage beside each net, the meter's reading in its panel (D36), and the list of D18 with its three choices.
+7. [ ] Texts, the E2E of S1's circuit, a section in the guide, and a check by hand on a desktop and at 390 px.
+
+KiCad's `Sim.*` fields (D17) are apart from this and can go before or after any step.
+
 ## 9. Out of scope
 
 - Running a microcontroller's firmware (Q5).
@@ -738,3 +767,5 @@ Steps:
 - **2026-12-31:** P1 under way (§8.1). Polyglot can now build libraries on each other, so the three packages of D29 need no copies.
   The reader of SPICE models and values is written, and gives 19 of S5's 20 models right. The models package is written too.
 - **2026-12-31, later:** P1 merged and released. P2 has its code (§8.2, steps 1 to 6); what is left is the proof: tests on CI, the E2E, the guide and a check by hand.
+- **2026-12-31, evening:** P2 opened as #967. The check by hand found two mistakes, both fixed (§8.2). P3's first step is planned (§8.3). Polyglot refuses a `for` variable that has the name of a function in a
+  module it loaded indirectly: MintPlayer/MintPlayer.Polyglot#138; the workaround is another name.
