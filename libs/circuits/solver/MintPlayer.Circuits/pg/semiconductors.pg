@@ -184,11 +184,7 @@ class Diode : Device {
     r[this.a] = r[this.a] + g * u - i
     r[this.k] = r[this.k] - g * u + i
   }
-  override fn forget() {
-    this.last = 0.0
-    this.lastCurrent = 0.0
-    this.lastSlope = 0.0
-  }
+  override fn recall(e: Engine) { this.last = e.x[this.a] - e.x[this.k] }
   override fn rest(e: Engine) { this.charge.store.rest(this.transit * this.lastCurrent + this.layer.charge) }
   override fn accept(e: Engine) { this.charge.store.accept(e) }
   override fn allowed(e: Engine): f64 => this.charge.store.allowed(e, 0.000000000001)
@@ -356,11 +352,10 @@ class Bipolar : Device {
     rhs[this.b] = rhs[this.b] + ib
     rhs[this.em] = rhs[this.em] - ic - ib
   }
-  override fn forget() {
-    this.lastBe = 0.0
-    this.lastBc = 0.0
-    this.wasColl = 0.0
-    this.wasBase = 0.0
+  override fn recall(e: Engine) {
+    let p = this.polarity
+    this.lastBe = p * (e.x[this.b] - e.x[this.em])
+    this.lastBc = p * (e.x[this.b] - e.x[this.c])
   }
   override fn rest(e: Engine) {
     this.emitterCharge.store.rest(this.restBe)
@@ -513,10 +508,9 @@ class Mosfet : Device {
   }
   // The voltage over the gate's layer at the drain. Where the gate is above the drain, the layer is gone and the charge rises straight on.
   fn overDrain(): f64 => this.lastGs - this.lastDs
-  override fn forget() {
-    this.lastGs = 0.0
-    this.lastDs = 0.0
-    this.was = 0.0
+  override fn recall(e: Engine) {
+    this.lastGs = this.polarity * (e.x[this.g] - e.x[this.s])
+    this.lastDs = this.polarity * (e.x[this.d] - e.x[this.s])
   }
   override fn rest(e: Engine) {
     this.sourceCharge.store.rest(this.gateSource * this.lastGs)

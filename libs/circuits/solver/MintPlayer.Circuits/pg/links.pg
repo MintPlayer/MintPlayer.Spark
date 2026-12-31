@@ -59,10 +59,9 @@ class Switch : Device {
     this.cells.add(m.cell(this.b, this.p))
     this.cells.add(m.cell(this.b, this.n))
   }
-  override fn forget() {
-    this.last = this.opened
-    this.was = 0.0
-    this.lastU = 0.0
+  override fn recall(e: Engine) {
+    this.last = e.x[this.p] - e.x[this.n]
+    this.lastU = e.x[this.a] - e.x[this.b]
   }
   override fn load(e: Engine) {
     let wanted = e.x[this.p] - e.x[this.n]
