@@ -236,7 +236,8 @@ Three pieces with a narrow edge between them:
   - R, C and L with two pins, from their prefix and value;
   - connectors, test points and mounting holes: not simulated, without asking;
   - parts of a known family (a transistor, a diode, an op-amp) get the family's generic model through the symbol they derive from (F12), marked "generic";
-  - KiCad's `Sim.*` fields in a user's own import. For the pack itself they bring next to nothing (F12).
+  - KiCad's `Sim.*` fields in a user's own import. For the pack itself they bring next to nothing (F12). **Moved from P2 to P3** (2026-12-31): Mercator reads KiCad's symbols, not its schematics, so
+    there are few of them, and until then such a part gets the proposal of D37 or the user adds its text.
 - **D18: a part without a model is never silently skipped.** Before the run, a list shows those parts with three choices each: pick a generic model, add a vendor's model,
   or leave it out. The choice is kept.
 - **D19: Mercator ships its own generic models,** written by us: diode, Zener, LED, NPN, PNP, N- and P-MOSFET, op-amp (ideal, and with limits), comparator, voltage
@@ -568,10 +569,12 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
 - [ ] P2, the analogue parts (steps in §8.2):
   - [x] `SheetLabel` keeps the power port's style (D22).
   - [x] `PcbSimulation` on the component and on the library's `PcbComponent`. The packs and a migration are not needed (D37).
-  - [ ] The model in the part's properties, the pin map, and adding a vendor's model: written, not tried in a browser yet (§8.2, steps 5 to 7).
+  - [ ] The model in the part's properties, the pin map, and adding a vendor's model: tried by hand on a desktop and at 390 px (§8.2, steps 5 to 7).
+  - [ ] Its pull request.
 - [ ] Read and note the terms of Analog Devices, Texas Instruments, onsemi, Infineon, STMicroelectronics, Nexperia, Vishay, Microchip and Diodes Incorporated (D35).
 - [ ] Later, with the owner: the requests to the makers whose terms do not allow it.
 - [ ] P3, the simulation: the seven steps of §7, planned in detail when P2 is done.
+  - [ ] Moved here from P2: KiCad's `Sim.*` fields in a user's own import (D17). A field gives the model's text or kind and its pins; the importer now skips hidden fields (F11).
 
 ### 8.1 P1, as far as it is
 
@@ -677,18 +680,26 @@ Steps:
 3. [ ] `PcbSimulation` in the design:
    - [x] The classes (`PcbSimulation`, `PcbModelPin`, `PcbModelText`), the records, and DXF and DWG, with their tests.
    - [x] Proposing when a part is placed, copying at PLACE, at ADDUNIT and at "Update from library". An update keeps a model the user chose, unless the library's component has one.
-  - [ ] A board cut and a split keep them: to be seen in a test.
+   - [x] A board cut and a split keep them: a test is written (`pcb-simulation.spec.ts`).
 4. [x] The library's component on the server. **It is one text, not rows:** `PcbComponent.Simulation` holds the model as JSON, on no form and in no list. `PcbSimulationText` refuses anything that is not
    exactly what the window writes, and a model text over 200,000 signs. Rows would have been four nested types that nobody edits as rows.
-5. [x] The Properties window: the model, where it comes from, the datasheet's link, what it misses and which pins do nothing (`app-pcb-model-facts`). Written; not tried in a browser yet.
-6. [x] The window SIMULATIONMODEL (also in a part's menu and the toolbar). Written; not tried in a browser yet.
+5. [x] The Properties window: the model, where it comes from, the datasheet's link, what it misses and which pins do nothing (`app-pcb-model-facts`).
+6. [x] The window SIMULATIONMODEL (also in a part's menu and the toolbar).
    - It picks what Mercator proposes, nothing, a simple part, one of our 39 models, or a SPICE text that is pasted or opened.
    - A text is read in the worker. `Library.offers` lists its models, and `problemsOf` (`offers.pg`) tries the one that was picked: what the engine can't run is refused by name.
    - `fitNodes` (`proposal.pg`) proposes the pins: by the rule, by the names of the nodes read as pins, by equal names, or by the usual order ("1 2 3 4 5" of an op-amp). Ten cases for both languages in
      `fits.json`. The order counts only for a maker's text, never for our own models.
    - The rows are per node, as a pin can be on two nodes (the common pin of two diodes) and a node can have two pins (a MOSFET's drain). The pin of the row in use is marked on the symbol.
    - The choice is for all parts of the component, or for the selected ones only. "Save to library" takes the first along.
-7. [ ] Translations (en, nl, fr), the E2E, the guide's chapter, a check by hand on a desktop and at 390 px. Then push and open the pull request.
+   - **Found by hand, and fixed** (2026-12-31, an imported EAGLE design with an LM358, two MOSFETs, a Zener and an ATtiny85):
+     - EAGLE's pins have no number of their own but their name, so the "+" of an LM358's two gates counted as one pin and the second op-amp was lost. A pin is now known by its gate as well
+       where its number is its name (`ComponentPin.id`).
+     - A stray `.include` in a library file refused every model in it. It is now a warning, and only what the picked model itself misses refuses it.
+     - EAGLE's `!RST!` and `GND@2` are read as "rst" and "gnd".
+   - Seen to work: the proposal per part with its datasheet, the refusals, the pins marked on the symbol, the choice after a reload, undo, and the window at 390 px.
+7. [ ] Finish:
+   - [x] Translations (en, nl, fr), the E2E (its "Save to library" step is `PCBSAVELIB`), the guide's chapter, the check by hand.
+   - [ ] Push and open the pull request. No test has run here: CI runs them.
 
 ## 9. Out of scope
 
