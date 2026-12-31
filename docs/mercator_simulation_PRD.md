@@ -633,6 +633,8 @@ Branch `feat/circuit-engine`, from master, in the working copy `C:\Repos\a\MintP
 
 ### 8.2 P2, the design and its steps
 
+Everything is built through nx (`npx nx build <project> --output-style=static`), as the owner asked on 2026-12-31.
+
 Branch `feat/mercator-simulation-parts`, from master, in the working copy `C:\Repos\a\MintPlayer.Spark`. It is pushed, and its pull request opened, only when P2 is finished.
 
 - **D37: a family's model is proposed by a rule, and written into the design.** The rule gets a component's prefix, name and pins (gate, number, name, kind) and answers a model with its pin map, or
@@ -650,9 +652,11 @@ Branch `feat/mercator-simulation-parts`, from master, in the working copy `C:\Re
     field that is on no form, and "Download my data", which names its fields by hand (`MercatorAccountHooks.cs:332`). Regenerate with `dotnet run --spark-synchronize-model` in `apps/Mercator/Mercator`.
   - No migration: a missing `Simulation` reads as null. A new component's form sends an empty object, so an empty kind counts as none.
   - `PinPads` has no limit on its length, and Spark's `maxLength` does not see nested values: the limits for a model text are checked in `PcbComponentActions.OnBeforeSaveAsync`.
-  - **The design** (step 3): a new stored field also changes `libs/mercator/cad/conformance/records-schema.golden.txt`. How that file is made is not found yet.
-  - **Risk: the design's header is saved whole,** and the components are in it. A maker's text of 200 kB there goes over the line at each change of the header. So the texts get a record of their own, or a
-    measured limit, before step 3 is done.
+  - **The design** (step 3): the schema file `libs/mercator/cad/conformance/records-schema.golden.txt` is a plain list in the order of the names; `records.test.ts` writes it with
+    `SPARK_UPDATE_GOLDEN`, and it can be extended by hand.
+  - **A design's header is not saved whole,** as an earlier version of this list feared: each net, component, implementation and board is a record of its own (`pcb-records.ts`). The model texts are a fifth kind,
+    `models`, with keys that start with `1F5`. So a text of 200 kB goes over the line only when that text changes. The record schema stays at 6: a tab that still runs an older version refuses the new
+    class, and changes nothing.
   - **Properties** (step 5): a row is `PCB_PART_ROWS` in `properties-pcb.ts` with an attribute in `MercatorShape.json`; a button goes in `properties-panel.component.html`, as `pointSymbol` has it.
   - **Dialog** (step 6): CHOOSEFOOTPRINT is the example, from the context menu to `pcb-footprint-dialog.component.ts`. The drawn symbol is `app-part-preview`, whose `marked` lights a pin; `packSymbol` in
     `pcb-kicad.ts` turns a placed part's block into what it takes. The change goes as the op `parameters` does (`pcb-modify.ts:499`), which changes every gate of a part in one undo step.
@@ -660,9 +664,18 @@ Branch `feat/mercator-simulation-parts`, from master, in the working copy `C:\Re
 
 Steps:
 
-1. [ ] D22: the netlist says which nets are ground, from the port's glyph and never from the name. (Written with its tests on 2026-12-31; type check and commit to do.)
-2. [ ] The rule of D37, with the pins of KiCad's and LibrePCB's own symbols as its test data.
-3. [ ] `PcbSimulation` in the design: the classes, the records, DXF and DWG, copying at PLACE and at "Update from library".
+1. [x] D22: the netlist says which nets are ground, from the port's glyph and never from the name.
+2. [x] The rule of D37: `propose` in `proposal.pg` of `@mintplayer/circuit-models`, with 65 parts as test data for both languages (`libs/circuits/fixtures/proposals.json`). `sheetFor` gives the model
+   by its name and settings.
+   - Tried on 6,088 symbols of KiCad's (0.6 s). A model for all plain diodes, Schottky, Zener, LED, bridges, NPN, PNP, MOSFETs, op-amps, regulators, optocouplers and 555s; none for what it can't tell.
+   - **It refuses on purpose:** a fixed LM2596 (its feedback has another reference than the adjustable one's), a comparator that drives its output both ways, an adjustable regulator with a ground pin (the
+     reference differs per part), negative regulators, latching relays, AC optocouplers, JFETs, Darlingtons other than the TIP120, digital transistors, and a transistor whose text does not say NPN or PNP
+     (KiCad's BD137 to BD140).
+   - Not simulated pins, such as a regulator's enable, are listed in `idle`, for the window to say.
+   - LibrePCB's own pin names are not tried yet: only the usual ones are in.
+3. [ ] `PcbSimulation` in the design:
+   - [x] The classes (`PcbSimulation`, `PcbModelPin`, `PcbModelText`), the records, and DXF and DWG, with their tests.
+   - [ ] Proposing when a part is placed or first asked for, copying at PLACE and at "Update from library", and a board cut or a split that keeps them.
 4. [ ] The library's component on the server: the entity, the model synchronize, limits, the copy from a pack.
 5. [ ] The Properties window: the model, where it comes from, the datasheet's link, and what it misses.
 6. [ ] The dialog: pick a model, paste or load a maker's text, and confirm the pins on the drawn symbol.
