@@ -260,6 +260,24 @@ class Logic {
     if signal.pins.count + signal.enables.count > 0 { this.engine.jump() }
   }
 
+  // Power on: as the engine's, everything starts at nothing, and the chips wake up when their supply is there.
+  fn powerOn(seconds: f64) {
+    this.heap.clear()
+    this.reaches()
+    for gate in this.gates {
+      gate.out.high = false
+      gate.coming = false
+    }
+    for pin in this.inputs { pin.signal.high = false }
+    this.settle()
+    for pin in this.outputs { pin.powered = false }
+    this.engine.powerOn(seconds)
+    for pin in this.inputs {
+      pin.last = 0.0
+      pin.before = 0.0
+    }
+  }
+
   // Finds a start in which the pins and the analogue circuit agree. A circuit that keeps changing its mind, such as an oscillator, starts anyway.
   fn start(): Start {
     this.heap.clear()

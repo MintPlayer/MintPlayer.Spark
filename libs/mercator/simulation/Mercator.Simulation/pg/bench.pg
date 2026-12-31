@@ -1,0 +1,399 @@
+// A circuit that runs: time goes on, samples are kept, and knobs are turned while it does (docs/mercator_simulation_PRD.md D9 to D14, D25).
+
+import "std.collections"
+import { Math } from "std.math"
+import "std.strings"
+import { Device, Engine } from "@mintplayer/circuit-solver/engine"
+import { Capacitor, Inductor, Resistor } from "@mintplayer/circuit-solver/passive"
+import { CurrentSource, Source } from "@mintplayer/circuit-solver/sources"
+import { decades, DcSweep, SmallSignal } from "@mintplayer/circuit-solver/sweeps"
+import { Measured, Recorder } from "@mintplayer/circuit-solver/traces"
+import { Shape, Wave } from "@mintplayer/circuit-solver/waves"
+import { ModelKind } from "@mintplayer/circuit-models/proposal"
+import { build, Built, CLOSED_OHM, Fitted, LEAST_OHM, OPEN_OHM } from "./builder"
+import { amountOf } from "./clashes"
+import { Setup, setupOf } from "./instruments"
+import { InstrumentKind, PlacedInstrument, PlacedPart, PlacedSetting, PlacedSupply, PlacedText, Plan } from "./plan"
+
+enum GaugeKind {
+  // The voltage of net `a` above net `b`; a `b` of -1 is ground.
+  Volt = 0,
+  // The current into the part at pin `a`.
+  Pin = 1,
+  // Lead `b` of instrument `a`.
+  Lead = 2,
+  // The two leads of wattmeter `a`, one times the other.
+  Power = 3
+}
+
+// Something whose course is kept.
+class Gauge {
+  var kind: GaugeKind
+  var a: i32
+  var b: i32
+  constructor(kind: GaugeKind, a: i32, b: i32) {
+    this.kind = kind
+    this.a = a
+    this.b = b
+  }
+  fn read(built: Built): f64 {
+    if this.kind == GaugeKind.Volt { return built.volt(this.a) - built.volt(this.b) }
+    if this.kind == GaugeKind.Power {
+      let volt = built.lead(this.a, 0)
+      let ampere = built.lead(this.a, 1)
+      return if volt == null || ampere == null { 0.0 } else { volt! * ampere! }
+    }
+    let found = if this.kind == GaugeKind.Pin { built.current(this.a) } else { built.lead(this.a, this.b) }
+    return if found == null { 0.0 } else { found! }
+  }
+}
+
+// How fast a step may be when nothing in the circuit has a frequency.
+const LARGEST: f64 = 0.0001
+// How many steps a cycle has at least.
+const EACH_CYCLE: f64 = 50.0
+
+class Bench {
+  var plan: Plan
+  var built: Built
+  var recorder: Recorder
+  var gauges: List<Gauge> = List<Gauge>()
+  var stopped: bool = false
+  constructor(plan: Plan, samples: i32) {
+    this.plan = plan
+    this.built = build(plan)
+    this.recorder = Recorder(samples)
+  }
+
+  // The channel of the recorder that keeps this; one for each different thing.
+  fn gauge(kind: GaugeKind, a: i32, b: i32): i32 {
+    for i in 0..this.gauges.count {
+      let each = this.gauges[i]
+      if each.kind == kind && each.a == a && each.b == b { return i }
+    }
+    this.gauges.add(Gauge(kind, a, b))
+    return this.recorder.channel()
+  }
+
+  fn time(): f64 => this.built.engine.t
+
+  // The steps follow the fastest wave there is.
+  fn pace() {
+    var hertz = 0.0
+    for each in this.plan.instruments { hertz = Math.max(hertz, setupOf(each).hertz) }
+    this.built.engine.largestStep = if hertz > 0.0 { Math.min(LARGEST, 1.0 / (hertz * EACH_CYCLE)) } else { LARGEST }
+  }
+
+  // `zero`: as if the power is switched on at this moment; else from the circuit's resting point.
+  fn start(zero: bool) {
+    this.pace()
+    this.recorder.clear()
+    this.stopped = false
+    if zero { this.built.logic.powerOn(0.000001) } else { this.built.logic.start() }
+    this.keep()
+  }
+
+  fn keep() {
+    if this.gauges.count == 0 { return }
+    this.recorder.sample(this.built.engine.t)
+    for i in 0..this.gauges.count { this.recorder.put(i, this.gauges[i].read(this.built)) }
+  }
+
+  // Runs until a moment, or for a number of steps when that is sooner, so that whoever runs it can do other things in between. False when the circuit is
+  // stuck: `engine.t` says when, and `built.partOf(engine.unsettled)` with which part.
+  fn run(until: f64, most: i32): bool {
+    let logic = this.built.logic
+    let engine = this.built.engine
+    if this.stopped { return false }
+    for _ in 0..most {
+      if engine.t >= until { return true }
+      if !logic.step(until) {
+        this.stopped = true
+        return false
+      }
+      this.keep()
+    }
+    return true
+  }
+
+  // ---- What the user changes while it runs ----
+
+  fn resistor(name: string, ohm: f64): bool {
+    if !this.built.circuit.parts.has(name) { return false }
+    let device = this.built.circuit.parts.get(name)!
+    if device is Resistor resistor {
+      resistor.ohm = Math.max(ohm, LEAST_OHM)
+      return true
+    }
+    return false
+  }
+
+  fn placed(part: i32): PlacedPart? {
+    for each in this.plan.parts {
+      if each.id == part { return each }
+    }
+    return null
+  }
+
+  // A switch to one of its places, 0 or 1; the slider of a potentiometer to a place between them. False when the part has nothing to operate.
+  fn operate(part: i32, position: f64): bool {
+    let owner = this.placed(part)
+    if owner == null { return false }
+    let name = "p${part}"
+    if owner.kind == ModelKind.Switch {
+      let closed = position >= 0.5
+      let parts = this.built.circuit.parts
+      let change = parts.has("${name}.s2")
+      let first = if change { !closed } else { closed }
+      if !this.resistor("${name}.s1", if first { CLOSED_OHM } else { OPEN_OHM }) { return false }
+      if change { this.resistor("${name}.s2", if closed { CLOSED_OHM } else { OPEN_OHM }) }
+      owner.change("closed", if closed { "1" } else { "0" })
+      this.built.engine.jump()
+      return true
+    }
+    if owner.kind == ModelKind.Part && owner.model == "generic potentiometer" {
+      let ohm = this.potentiometer(owner)
+      if ohm == null { return false }
+      let place = Math.max(0.0, Math.min(1.0, position))
+      if !this.resistor("${name}u0.r1", Math.max(0.001, ohm! * place)) { return false }
+      this.resistor("${name}u0.r2", Math.max(0.001, ohm! * (1.0 - place)))
+      owner.change("position", "${place}")
+      this.built.engine.jump()
+      return true
+    }
+    return false
+  }
+  fn potentiometer(owner: PlacedPart): f64? {
+    let own = owner.setting("ohm")
+    return amountOf(if own == null { owner.value } else { own! }, "Ohm")
+  }
+
+  // Another value for a part, beside it on the sheet. False when the circuit must be built again for it.
+  fn revalue(part: i32, value: string): bool {
+    let owner = this.placed(part)
+    if owner == null || owner.source != null { return false }
+    let name = "p${part}"
+    if !this.built.circuit.parts.has(name) { return false }
+    let device = this.built.circuit.parts.get(name)!
+    let unit = match owner.kind {
+      ModelKind.Resistor => "Ohm"
+      ModelKind.Capacitor => "F"
+      ModelKind.Inductor => "H"
+      ModelKind.Battery => "V"
+      _ => ""
+    }
+    // A setting of the model goes before the value beside the part.
+    if unit == "" || owner.settings.count > 0 { return false }
+    let found = amountOf(value, unit)
+    if found == null { return false }
+    let amount = found!
+    if device is Resistor resistor {
+      resistor.ohm = Math.max(amount, LEAST_OHM)
+    } else if device is Capacitor capacitor {
+      // It keeps its voltage: the user turned a knob, and did not pull its plates apart.
+      let ratio = amount / Math.max(capacitor.farad, 0.000000000000000001)
+      capacitor.farad = amount
+      capacitor.store.scale(ratio)
+    } else if device is Inductor coil {
+      if coil.others.count > 0 { return false }
+      let ratio = amount / Math.max(coil.henry, 0.000000000000000001)
+      coil.henry = amount
+      coil.store.scale(ratio)
+    } else if device is Source source {
+      source.wave.steady(amount)
+    } else {
+      return false
+    }
+    owner.value = value
+    this.built.engine.jump()
+    return true
+  }
+
+  // Another setting of an instrument, such as a supply's voltage. True when the circuit goes on with it, which it always does unless the setting changes
+  // what is connected.
+  fn adjust(instrument: i32, name: string, text: string): bool {
+    for each in this.plan.instruments {
+      if each.id != instrument { continue }
+      if name == "function" || name == "channels" { return false }
+      let was = each.setting(name)
+      each.change(name, text)
+      let setup = setupOf(each)
+      if setup.wrong.count > 0 {
+        each.change(name, was)
+        return false
+      }
+      let fitted: Fitted = this.built.instruments.get(instrument)!
+      if setup.feeds.count != fitted.sources.count { return false }
+      for i in 0..setup.feeds.count {
+        let source = fitted.sources[i]
+        if source != null { source.wave = setup.feeds[i].wave }
+      }
+      if setup.feeds.count > 0 {
+        this.pace()
+        this.built.engine.jump()
+      }
+      return true
+    }
+    return false
+  }
+}
+
+// ---- A resistance, with every supply taken off (D4) ----
+
+fn withoutSupplies(plan: Plan): Plan {
+  let bare = Plan(plan.nets, plan.ground)
+  bare.currents = false
+  for each in plan.parts {
+    if each.kind != ModelKind.Battery || each.source != null { bare.parts.add(each) }
+  }
+  return bare
+}
+
+const TOP_OHM: f64 = 200000000.0
+
+// The resistance between the terminals of a multimeter. Null when it is more than a meter shows, or nothing is there. It sends a small current through,
+// and less of it as long as that takes more than a tenth of a volt, so that a diode beside the resistor does not conduct.
+fn resistance(plan: Plan, instrument: i32): f64? {
+  for each in plan.instruments {
+    if each.id != instrument || each.nets.count < 2 { continue }
+    let plus = each.nets[0]
+    let minus = each.nets[1]
+    if plus < 0 || minus < 0 { return null }
+    if plus == minus { return 0.0 }
+    var ampere = 0.001
+    while ampere > 0.00000000009 {
+      let built = build(withoutSupplies(plan))
+      let engine = built.engine
+      engine.add(CurrentSource(built.nodes[minus], built.nodes[plus], ampere))
+      engine.setup()
+      if engine.operatingPoint() {
+        let volt = built.volt(plus) - built.volt(minus)
+        if Math.abs(volt) < 0.1 {
+          let ohm = Math.abs(volt) / ampere
+          return if ohm > TOP_OHM { null } else { ohm }
+        }
+      }
+      ampere = ampere * 0.1
+    }
+    return null
+  }
+  return null
+}
+
+// ---- The analyses ----
+
+enum SweepFault {
+  None = 0,
+  // The circuit has nothing that can swing, such as a function generator.
+  NoSource = 1,
+  // No resting point was found.
+  NoRest = 2,
+  // A terminal of the instrument is on no net.
+  Unconnected = 3
+}
+
+// What an analysis gives: a list of numbers along the bottom of a picture, and one for each of its curves.
+class Sweep {
+  var fault: SweepFault = SweepFault.None
+  var along: List<f64> = List<f64>()
+  var curves: List<List<f64>> = List<List<f64>>()
+}
+
+// Gain in decibel and phase in degrees of a Bode plotter's output over its input. The source that swings is the one on the input, or else the first one
+// that gives a wave.
+fn bode(plan: Plan, instrument: i32, each: i32): Sweep {
+  let out = Sweep()
+  out.curves.add(List<f64>())
+  out.curves.add(List<f64>())
+  var plotter: PlacedInstrument? = null
+  for one in plan.instruments {
+    if one.id == instrument { plotter = one }
+  }
+  if plotter == null || plotter.nets.count < 4 || plotter.nets[0] < 0 || plotter.nets[2] < 0 {
+    out.fault = SweepFault.Unconnected
+    return out
+  }
+  let built = build(plan)
+  var driver: Source? = null
+  var close = false
+  for one in plan.instruments {
+    let fitted: Fitted = built.instruments.get(one.id)!
+    if one.kind != InstrumentKind.Generator && one.kind != InstrumentKind.Source { continue }
+    for i in 0..fitted.sources.count {
+      let source = fitted.sources[i]
+      if source == null { continue }
+      let near = one.nets[fitted.setup.feeds[i].plus] == plotter.nets[0]
+      if driver == null || (near && !close) { driver = source }
+      close = close || near
+    }
+  }
+  if driver == null {
+    out.fault = SweepFault.NoSource
+    return out
+  }
+  driver.wave.swing = 1.0
+  if !built.engine.operatingPoint() {
+    out.fault = SweepFault.NoRest
+    return out
+  }
+  let setup = Setup()
+  let from = setup.above(plotter, "from", "Hz")
+  let to = Math.max(from * 1.01, setup.above(plotter, "to", "Hz"))
+  let small = SmallSignal(built.engine)
+  let node = List<i32>()
+  for net in plotter.nets { node.add(if net < 0 { 0 } else { built.nodes[net] }) }
+  var turned = 0.0
+  var last = 0.0
+  for hertz in decades(from, to, each) {
+    if !small.at(hertz) { continue }
+    let into = small.size(node[0], node[1])
+    let past = small.size(node[2], node[3])
+    out.along.add(hertz)
+    out.curves[0].add(if into <= 0.0 || past <= 0.0 { -200.0 } else { Math.max(-200.0, 20.0 * Math.log(past / into) / 2.302585092994046) })
+    var phase = small.phase(node[2], node[3]) - small.phase(node[0], node[1]) + turned
+    // On past half a turn, and not back at the other side.
+    if out.curves[1].count > 0 {
+      while phase - last > 180.0 {
+        phase = phase - 360.0
+        turned = turned - 360.0
+      }
+      while phase - last < -180.0 {
+        phase = phase + 360.0
+        turned = turned + 360.0
+      }
+    } else if phase > 180.0 {
+      phase = phase - 360.0
+      turned = turned - 360.0
+    } else if phase <= -180.0 {
+      phase = phase + 360.0
+      turned = turned + 360.0
+    }
+    last = phase
+    out.curves[1].add(phase)
+  }
+  return out
+}
+
+// The voltages of some nets while a supply goes from one voltage to another.
+fn sweepSupply(plan: Plan, instrument: i32, from: f64, to: f64, count: i32, nets: List<i32>): Sweep {
+  let out = Sweep()
+  for _ in nets { out.curves.add(List<f64>()) }
+  let built = build(plan)
+  if !built.instruments.has(instrument) {
+    out.fault = SweepFault.NoSource
+    return out
+  }
+  let fitted: Fitted = built.instruments.get(instrument)!
+  let source = if fitted.sources.count == 0 { null } else { fitted.sources[0] }
+  if source == null {
+    out.fault = SweepFault.Unconnected
+    return out
+  }
+  let sweep = DcSweep(built.engine, source, from, to, Math.max(2, count))
+  while sweep.next() {
+    out.along.add(sweep.value)
+    for i in 0..nets.count { out.curves[i].add(built.volt(nets[i])) }
+  }
+  if out.along.count == 0 { out.fault = SweepFault.NoRest }
+  return out
+}

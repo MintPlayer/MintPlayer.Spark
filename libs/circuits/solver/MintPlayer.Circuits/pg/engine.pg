@@ -61,6 +61,16 @@ class Storage {
     this.rate2 = 0.0
     this.turns = 0
   }
+  // As if it had always been this much more: a part that is given another value keeps its voltage or its current.
+  fn scale(by: f64) {
+    this.q = this.q * by
+    this.q1 = this.q1 * by
+    this.q2 = this.q2 * by
+    this.q3 = this.q3 * by
+    this.rate = 0.0
+    this.rate1 = 0.0
+    this.rate2 = 0.0
+  }
   fn accept(e: Engine) {
     let now = this.rate - this.rate1
     let before = this.rate1 - this.rate2

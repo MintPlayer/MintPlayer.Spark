@@ -1,4 +1,4 @@
-import { PcbModelKind, PcbPinType, PcbSimulation } from '@mintplayer/mercator-cad';
+import { PcbInstrumentKind, PcbModelKind, PcbPinType, PcbSimulation } from '@mintplayer/mercator-cad';
 import { build, Fault } from '@mintplayer/mercator-simulation';
 import { describe, expect, it } from 'vitest';
 import { storedSimulation } from './pcb-simulation';
@@ -35,6 +35,33 @@ describe('a schematic as the circuit builder takes it (simulation PRD §8.3)', (
     d.nets[out].pins.push(d.pin('U1.B.5'));
     const { plan, unwired } = simulationPlan(d.design, d.sheets);
     expect([new Set(plan.parts[3].pins.map(({ unit }) => unit)), unwired]).toEqual([new Set([0, 1]), []]);
+  });
+
+  it('takes the instruments with it, with their usual settings and without a net where nothing is wired', () => {
+    const { d, vcc, mid } = follower('AC');
+    d.instrument(PcbInstrumentKind.Multimeter, [mid, 3]);
+    d.instrument(PcbInstrumentKind.Oscilloscope, [mid, null, 3], { time: '5ms' });
+    const { plan } = simulationPlan(d.design, d.sheets);
+    expect(plan.instruments.map(({ id, nets }) => [id, nets])).toEqual([[0, [mid, 3]], [1, [mid, -1, 3]]]);
+    expect([plan.instruments[0].setting('function'), plan.instruments[1].setting('time'), plan.instruments[1].setting('voltA')]).toEqual(['voltDc', '5ms', '1V']);
+    const built = build(plan);
+    expect([built.flaws, built.engine.operatingPoint()]).toEqual([[], true]);
+    expect(built.lead(0, 0)).toBeCloseTo(4.5, 2);
+    expect(built.lead(1, 1)).toBeNull();
+    expect(vcc).toBe(0);
+  });
+
+  it('takes a part that only an instrument is on', () => {
+    const d = new Drawing();
+    d.part('R1', d.component('R', 'R', 'Resistor', TWO), '1k');
+    const a = d.net('A', 'R1.A.1');
+    const gnd = d.net('GND', 'R1.A.2', true);
+    d.instrument(PcbInstrumentKind.Supply, [a, gnd], { volt: '3V' });
+    const { plan, unwired } = simulationPlan(d.design, d.sheets);
+    expect([plan.parts.length, unwired]).toEqual([1, []]);
+    const built = build(plan);
+    expect(built.engine.operatingPoint()).toBe(true);
+    expect(built.current(d.pin('R1.A.1'))).toBeCloseTo(0.003, 6);
   });
 
   it('leaves out a part of which nothing is connected, and says so', () => {

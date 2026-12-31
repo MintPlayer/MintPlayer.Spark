@@ -1,12 +1,18 @@
-import { PcbModelKind, type PcbComponent, type PcbDesign, type PcbPart, type PcbSimulation } from '@mintplayer/mercator-cad';
+import { INSTRUMENT_SETTINGS, instrumentSetting, PcbModelKind, type PcbComponent, type PcbDesign, type PcbInstrument, type PcbPart, type PcbSimulation } from '@mintplayer/mercator-cad';
 import type { Schematic, SchematicNet, SheetPin } from '@mintplayer/mercator-pcb';
 import { ModelKind } from '@mintplayer/circuit-models/proposal';
-import { PlacedPart, PlacedPin, PlacedSetting, PlacedText, Plan } from '@mintplayer/mercator-simulation';
+import { InstrumentKind, PlacedInstrument, PlacedPart, PlacedPin, PlacedSetting, PlacedText, Plan } from '@mintplayer/mercator-simulation';
 import { partValue } from './pcb-placeholders';
 import { proposedSimulation, type Blocks } from './pcb-simulation';
 
 // The schematic as the circuit builder takes it (docs/mercator_simulation_PRD.md §8.3). The numbers in it are the schematic's own: a net is its place
 // in the netlist, a pin is SheetPin.id, and a part is PcbPart.id.
+
+/** An instrument on a sheet, with the netlist's junction for each of its terminals, in the order of `instrumentTerminals`. */
+export interface SheetInstrument {
+  readonly entity: Pick<PcbInstrument, 'kind' | 'settings'>;
+  readonly terminals: readonly number[];
+}
 
 /** The sheets of a design, as far as the simulation needs them. */
 export interface SimulatedSheets {
@@ -15,6 +21,8 @@ export interface SimulatedSheets {
   /** Each part once. */
   readonly parts: ReadonlyMap<number, PcbPart>;
   readonly blocks: Blocks;
+  /** The plan gives each its place in this list as its id. */
+  readonly instruments?: readonly SheetInstrument[];
   /** A part as the active variant has it: whether it is there, and its parameters. */
   readonly fitted: (part: PcbPart) => { readonly fitted: boolean; readonly parameters: PcbPart['parameters'] };
 }
@@ -63,11 +71,14 @@ function placedPins({ pins }: PcbSimulation, drawn: readonly SheetPin[], netOf: 
 }
 
 /** The parts and nets of a design for the circuit builder. `ground` names the net that counts as 0 volt, when the design has several grounds. */
-export function simulationPlan(design: PcbDesign, { schematic, nets, parts, blocks, fitted }: SimulatedSheets, ground = ''): SimulationPlan {
+export function simulationPlan(design: PcbDesign, { schematic, nets, parts, blocks, instruments = [], fitted }: SimulatedSheets, ground = ''): SimulationPlan {
   const grounds = nets.flatMap((net, at) => (net.ground ? [at] : []));
   const chosen = grounds.length === 1 ? grounds[0] : grounds.find((at) => nets[at].name === ground);
   const plan = new Plan(nets.length, chosen ?? -1);
   const netOf = new Map(nets.flatMap((net, at) => net.pins.map((pin) => [pin, at] as const)));
+  const terminals = new Set(instruments.flatMap((each) => each.terminals));
+  const junctionNets = new Map(nets.flatMap((net, at) => net.junctions.filter((id) => terminals.has(id)).map((id) => [id, at] as const)));
+  const measured = new Set(junctionNets.values());
   const drawn = grouped(schematic.pins, ({ part }) => part);
   const components = new Map(design.components.map((component) => [component.id, component]));
   const texts = new Map(design.models.map(({ id, entry, text }) => [id, new PlacedText(id, entry, text)]));
@@ -80,8 +91,8 @@ export function simulationPlan(design: PcbDesign, { schematic, nets, parts, bloc
   // A pin that is not on a sheet has a number of its own, which no pin of the sheets has.
   let open = 0;
   const wired = ({ id }: SheetPin): boolean => {
-    const net = nets[netOf.get(id) ?? -1];
-    return net !== undefined && (net.pins.length > 1 || net.ground);
+    const at = netOf.get(id) ?? -1;
+    return at >= 0 && (nets[at].pins.length > 1 || nets[at].ground || measured.has(at));
   };
   const unwired: number[] = [];
 
@@ -106,5 +117,16 @@ export function simulationPlan(design: PcbDesign, { schematic, nets, parts, bloc
     }
     plan.parts.push(placed);
   }
+  plan.instruments = instruments.map(({ entity, terminals: own }, id) => {
+    // The kinds have the same numbers. One from a newer version is on the sheet and does nothing.
+    const placed = new PlacedInstrument(id, entity.kind as number as InstrumentKind);
+    placed.nets = own.map((terminal) => {
+      const at = junctionNets.get(terminal) ?? -1;
+      // A terminal that nothing is wired to has a net of its own.
+      return at >= 0 && nets[at].pins.length === 0 && !nets[at].ground && nets[at].junctions.filter((other) => terminals.has(other)).length < 2 ? -1 : at;
+    });
+    placed.settings = Object.keys(INSTRUMENT_SETTINGS[entity.kind] ?? {}).map((name) => new PlacedSetting(name, instrumentSetting(entity, name)));
+    return placed;
+  });
   return { plan, grounds, unwired };
 }

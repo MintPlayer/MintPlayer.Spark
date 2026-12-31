@@ -62,6 +62,15 @@ class PlacedPart {
     }
     return null
   }
+  fn change(name: string, text: string) {
+    for each in this.settings {
+      if each.name == name {
+        each.text = text
+        return
+      }
+    }
+    this.settings.add(PlacedSetting(name, text))
+  }
 }
 
 // A supply from outside the board: an instrument, or what comes in on a connector's pin.
@@ -92,6 +101,48 @@ class PlacedMeter {
   }
 }
 
+// The same numbers as PcbInstrumentKind of the drawing.
+enum InstrumentKind {
+  Supply = 0,
+  Multimeter = 1,
+  Probe = 2,
+  Oscilloscope = 3,
+  Generator = 4,
+  Source = 5,
+  Bode = 6,
+  Wattmeter = 7,
+  LogicAnalyser = 8,
+  Clock = 9,
+  WordGenerator = 10
+}
+
+// An instrument with its terminals in the order of its drawing, each on a net or on none (-1), and all its settings, also those with their usual value.
+class PlacedInstrument {
+  var id: i32
+  var kind: InstrumentKind
+  var nets: List<i32> = List<i32>()
+  var settings: List<PlacedSetting> = List<PlacedSetting>()
+  constructor(id: i32, kind: InstrumentKind) {
+    this.id = id
+    this.kind = kind
+  }
+  fn setting(name: string): string {
+    for each in this.settings {
+      if each.name == name { return each.text }
+    }
+    return ""
+  }
+  fn change(name: string, text: string) {
+    for each in this.settings {
+      if each.name == name {
+        each.text = text
+        return
+      }
+    }
+    this.settings.add(PlacedSetting(name, text))
+  }
+}
+
 class Plan {
   // How many nets there are, and the one that counts as 0 volt.
   var nets: i32
@@ -99,6 +150,9 @@ class Plan {
   var parts: List<PlacedPart> = List<PlacedPart>()
   var supplies: List<PlacedSupply> = List<PlacedSupply>()
   var meters: List<PlacedMeter> = List<PlacedMeter>()
+  var instruments: List<PlacedInstrument> = List<PlacedInstrument>()
+  // A push of nearly nothing on every net as a run starts: an oscillator of two equal halves would never begin (D25).
+  var nudge: bool = false
   // Whether every pin's current can be asked for. It costs two variables a pin.
   var currents: bool = true
   constructor(nets: i32, ground: i32) {

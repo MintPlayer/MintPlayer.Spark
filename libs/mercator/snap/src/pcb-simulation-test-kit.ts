@@ -1,6 +1,6 @@
-import { BlockRecord, PcbComponent, PcbDesign, PcbGate, PcbParameter, PcbPart, PcbPin, PcbPinType } from '@mintplayer/mercator-cad';
+import { BlockRecord, PcbInstrument, type PcbInstrumentKind, PcbComponent, PcbDesign, PcbGate, PcbParameter, PcbPart, PcbPin, PcbPinType } from '@mintplayer/mercator-cad';
 import { Schematic, SchematicNet, SheetPin } from '@mintplayer/mercator-pcb';
-import type { SimulatedSheets } from './pcb-simulation-plan';
+import type { SheetInstrument, SimulatedSheets } from './pcb-simulation-plan';
 
 // Schematics for the tests of the simulation, without a sheet to draw them on.
 
@@ -14,6 +14,7 @@ export class Drawing {
   readonly parts = new Map<number, PcbPart>();
   readonly nets: SchematicNet[] = [];
   readonly left = new Set<number>();
+  readonly instruments: SheetInstrument[] = [];
   private readonly blocks = new Map<string, BlockRecord>();
   private readonly pins = new Map<string, number>();
 
@@ -56,8 +57,20 @@ export class Drawing {
     return this.nets.length - 1;
   }
 
+  /** An instrument with its terminals on these nets; null for a terminal without a wire, which the netlist gives a net of its own. */
+  instrument(kind: PcbInstrumentKind, nets: readonly (number | null)[], settings: Record<string, string> = {}): void {
+    const entity = Object.assign(new PcbInstrument(), { kind, settings: Object.entries(settings).map(([name, value]) => Object.assign(new PcbParameter(), { name, value })) });
+    const terminals = nets.map((net, at) => {
+      const id = 9000 + 100 * this.instruments.length + at;
+      if (net === null) this.nets.push(Object.assign(new SchematicNet(), { index: this.nets.length, name: `N${id}`, junctions: [id] }));
+      else this.nets[net].junctions.push(id);
+      return id;
+    });
+    this.instruments.push({ entity, terminals });
+  }
+
   get sheets(): SimulatedSheets {
-    return { schematic: this.schematic, nets: this.nets, parts: this.parts, blocks: { get: (name) => this.blocks.get(name) ?? null }, fitted: (part) => ({ fitted: !this.left.has(part.id), parameters: part.parameters }) };
+    return { schematic: this.schematic, nets: this.nets, parts: this.parts, instruments: this.instruments, blocks: { get: (name) => this.blocks.get(name) ?? null }, fitted: (part) => ({ fitted: !this.left.has(part.id), parameters: part.parameters }) };
   }
 }
 

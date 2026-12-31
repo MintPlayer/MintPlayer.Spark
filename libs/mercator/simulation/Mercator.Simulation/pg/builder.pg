@@ -7,6 +7,7 @@ import "std.collections"
 import { Math } from "std.math"
 import "std.strings"
 import { Device, Engine, Paths } from "@mintplayer/circuit-solver/engine"
+import { Logic } from "@mintplayer/circuit-solver/logic"
 import { Capacitor, Inductor, Resistor } from "@mintplayer/circuit-solver/passive"
 import { CurrentSource, Source } from "@mintplayer/circuit-solver/sources"
 import { Circuit } from "@mintplayer/circuit-spice/circuit"
@@ -16,7 +17,8 @@ import { SpiceError, Trouble } from "@mintplayer/circuit-spice/problems"
 import { partValue } from "@mintplayer/circuit-spice/values"
 import { ModelKind, ModelSetting, settingByValue, sheetFor } from "@mintplayer/circuit-models/proposal"
 import { amountOf, Clash, clashesOf } from "./clashes"
-import { PlacedMeter, PlacedPart, PlacedPin, PlacedSupply, PlacedText, Plan } from "./plan"
+import { Feed, Lead, Setup, setupOf } from "./instruments"
+import { InstrumentKind, PlacedInstrument, PlacedMeter, PlacedPart, PlacedPin, PlacedSupply, PlacedText, Plan } from "./plan"
 
 // ---- What is wrong with a part ----
 
@@ -35,8 +37,10 @@ enum Fault {
 
 class Flaw {
   var fault: Fault
-  // PlacedPart.id.
+  // PlacedPart.id; -1 when it is about an instrument.
   var part: i32
+  // PlacedInstrument.id, or -1. `subject` is then the name of its setting.
+  var instrument: i32 = -1
   var subject: string
   var trouble: Trouble = Trouble.Unreadable
   var line: i32 = 0
@@ -60,6 +64,19 @@ class Island {
 }
 
 // ---- What comes out ----
+
+// What an instrument is in the circuit. The sources are in the order of its `feeds`, and what it measures in that of its `leads`; null where a terminal
+// of theirs is on no net.
+class Fitted {
+  var placed: PlacedInstrument
+  var setup: Setup
+  var sources: List<Source?> = List<Source?>()
+  var senses: List<Sense?> = List<Sense?>()
+  constructor(placed: PlacedInstrument, setup: Setup) {
+    this.placed = placed
+    this.setup = setup
+  }
+}
 
 // A wire whose current can be read. The micro-ohm it has keeps two of them side by side from being a loop without an answer, and lets two pins on one net
 // share their current evenly.
@@ -100,12 +117,16 @@ const CLOSED_OHM: f64 = 0.01
 const OPEN_OHM: f64 = 1000000000.0
 // No resistor is less, "0R" as well.
 const LEAST_OHM: f64 = 0.000001
+// A voltage in a clash above this one is of a source that changes.
+const CHANGING: f64 = 1000000.0
 // What holds an island.
 const HOLD_OHM: f64 = 1000000000.0
 
 class Built {
   var circuit: Circuit = Circuit(Library())
   var engine: Engine
+  // Whatever runs the circuit steps by this: it is the engine's own step when there is nothing digital.
+  var logic: Logic
   var flaws: List<Flaw> = List<Flaw>()
   var islands: List<Island> = List<Island>()
   // Supplies that contradict each other, or that are shorted.
@@ -120,9 +141,13 @@ class Built {
   var supplies: Map<i32, Source> = Map<i32, Source>()
   var meters: Map<i32, PlacedMeter> = Map<i32, PlacedMeter>()
   var shunts: Map<i32, Sense> = Map<i32, Sense>()
+  var instruments: Map<i32, Fitted> = Map<i32, Fitted>()
   // From the name a part has in the circuit to PlacedPart.id.
   var owners: Map<string, i32> = Map<string, i32>()
-  constructor() { this.engine = this.circuit.engine }
+  constructor() {
+    this.engine = this.circuit.engine
+    this.logic = Logic(this.engine)
+  }
 
   // Whether it can run. A model's node without a pin, an island that isn't stuck and a circuit without a source are worth a word, and no more.
   fn ready(): bool {
@@ -149,6 +174,31 @@ class Built {
 
   // What a supply delivers, in ampere.
   fn delivered(supply: i32): f64? => if this.supplies.has(supply) { 0.0 - this.engine.x[this.supplies.get(supply)!.branch] } else { null }
+
+  // What an instrument measures now with one of its leads: a voltage or a current. Null when one of its terminals is on no net.
+  fn lead(instrument: i32, index: i32): f64? {
+    if !this.instruments.has(instrument) { return null }
+    let fitted = this.instruments.get(instrument)!
+    if index >= fitted.setup.leads.count { return null }
+    let lead = fitted.setup.leads[index]
+    let nets = fitted.placed.nets
+    if lead.ampere {
+      let sense = fitted.senses[index]
+      return if sense == null { null } else { this.engine.x[sense.branch] }
+    }
+    if nets[lead.plus] < 0 { return null }
+    let minus = if lead.minus < 0 { 0.0 } else { this.volt(nets[lead.minus]) }
+    return this.volt(nets[lead.plus]) - minus
+  }
+
+  // What one of an instrument's sources delivers, in ampere.
+  fn fed(instrument: i32, index: i32): f64? {
+    if !this.instruments.has(instrument) { return null }
+    let fitted = this.instruments.get(instrument)!
+    if index >= fitted.sources.count { return null }
+    let source = fitted.sources[index]
+    return if source == null { null } else { 0.0 - this.engine.x[source.branch] }
+  }
 
   fn reading(meter: i32): f64? {
     if !this.meters.has(meter) { return null }
@@ -361,6 +411,83 @@ class Builder {
     }
   }
 
+  // The net of one of an instrument's terminals; ground for -1, and null when nothing is connected there.
+  fn terminal(of: PlacedInstrument, index: i32): i32? {
+    if index < 0 { return if this.built.grounded { this.plan.ground } else { null } }
+    if index >= of.nets.count { return null }
+    let net = of.nets[index]
+    return if net < 0 || net >= this.plan.nets { null } else { net }
+  }
+
+  fn fitted(of: PlacedInstrument) {
+    let built = this.built
+    let setup = setupOf(of)
+    let out = Fitted(of, setup)
+    let name = "x${of.id}"
+    for each in setup.wrong {
+      let wrong = Flaw(Fault.Unreadable, -1, each)
+      wrong.instrument = of.id
+      built.flaws.add(wrong)
+    }
+    for i in 0..setup.feeds.count {
+      let feed: Feed = setup.feeds[i]
+      let plus = this.terminal(of, feed.plus)
+      let minus = this.terminal(of, feed.minus)
+      if plus == null || minus == null {
+        out.sources.add(null)
+        continue
+      }
+      // Two equal supplies side by side share the current by this micro-ohm.
+      let inside = built.circuit.node("${name}@${i}")
+      built.circuit.add("${name}@${i}", Sense(this.on(plus!), inside))
+      let source = Source(inside, this.on(minus!), 0.0)
+      source.wave = feed.wave
+      built.circuit.add("${name}s${i}", source)
+      out.sources.add(source)
+    }
+    for i in 0..setup.leads.count {
+      let lead: Lead = setup.leads[i]
+      let plus = this.terminal(of, lead.plus)
+      let minus = this.terminal(of, lead.minus)
+      if plus == null || minus == null {
+        out.senses.add(null)
+      } else if lead.ampere {
+        let shunt = Sense(this.on(plus!), this.on(minus!))
+        built.circuit.add("${name}m${i}", shunt)
+        out.senses.add(shunt)
+      } else {
+        built.circuit.add("${name}m${i}", Resistor(this.on(plus!), this.on(minus!), METER_OHM))
+        out.senses.add(null)
+      }
+    }
+    built.instruments.set(of.id, out)
+  }
+
+  // The instruments' sources and current meters among the ties: a loop of them has no answer.
+  fn clashes(): List<Clash> {
+    let supplies = List<PlacedSupply>()
+    let meters = List<PlacedMeter>()
+    for each in this.plan.supplies { supplies.add(each) }
+    for each in this.plan.meters { meters.add(each) }
+    for each in this.plan.instruments {
+      let setup = setupOf(each)
+      for i in 0..setup.feeds.count {
+        let feed: Feed = setup.feeds[i]
+        let plus = this.terminal(each, feed.plus)
+        let minus = this.terminal(each, feed.minus)
+        // A source that changes agrees with no other one, so its voltage here is one that no other has.
+        let volt = if each.kind == InstrumentKind.Supply { feed.wave.base } else { CHANGING + 1.7 * (f64)supplies.count }
+        if plus != null && minus != null { supplies.add(PlacedSupply(each.id, plus!, minus!, volt)) }
+      }
+      for lead in setup.leads {
+        let plus = this.terminal(each, lead.plus)
+        let minus = this.terminal(each, lead.minus)
+        if lead.ampere && plus != null && minus != null { meters.add(PlacedMeter(each.id, plus!, minus!, true)) }
+      }
+    }
+    return clashesOf(this.plan, supplies, meters)
+  }
+
   // Holds every island, or there would be no one answer, and names those that have a net or a pin.
   fn hold() {
     let circuit = this.built.circuit
@@ -404,7 +531,7 @@ class Builder {
     let built = this.built
     let circuit = built.circuit
     built.grounded = this.plan.ground >= 0 && this.plan.ground < this.plan.nets
-    built.clashes = clashesOf(this.plan)
+    built.clashes = this.clashes()
     for net in 0..this.plan.nets { built.nodes.add(if net == this.plan.ground { 0 } else { circuit.node("net${net}") }) }
     for owner in this.plan.parts {
       try {
@@ -435,10 +562,18 @@ class Builder {
         circuit.add("meter${meter.id}", Resistor(plus, minus, METER_OHM))
       }
     }
+    for each in this.plan.instruments { this.fitted(each) }
     for each in circuit.engine.devices {
       if each is Source || each is CurrentSource { built.powered = true }
     }
     this.hold()
+    if this.plan.nudge {
+      for net in 0..this.plan.nets {
+        let push = CurrentSource(0, this.on(net), 0.0)
+        push.wave.pulse(0.000000001 * (f64)(1 + net % 7), 0.0, 0.0000001, 0.0000001, 0.000001, 0.0)
+        circuit.add("nudge${net}", push)
+      }
+    }
     circuit.finish()
     this.collect()
     return built

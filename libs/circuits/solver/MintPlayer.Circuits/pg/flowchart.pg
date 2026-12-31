@@ -1,0 +1,646 @@
+// The flowchart of a chip that has no model: blocks that set and read its pins while the circuit runs. It knows the pins by name and a clock, and
+// nothing of the circuit. A chart is data and never code, so opening somebody else's runs nothing of theirs.
+//
+// The kinds of block, their settings and their exits:
+//   start                                                  out      each one is a thread of its own
+//   set      pin, mode high|low|open|toggle                out
+//   wait     duration                                      out
+//   waitFor  pin, mode high|low|rises|falls, duration?     out, timeout
+//   decision pin, mode high|low                            yes, no
+//   decision counter, mode ==|!=|<|<=|>|>=, number         yes, no
+//   counter  counter, mode set|add|subtract, number        out
+//   loop     number (of times)                             body, done   the body leads back to the loop
+//   pwm      pin, frequency, duty                          out      goes on until the pin is set again
+//   end
+
+import "std.collections"
+import "std.strings"
+import { Math } from "std.math"
+import { NEVER } from "./engine"
+
+// The most blocks a thread does in one moment, and how far the clock moves for it then. So a chart without a wait can never hang.
+const FLOW_BLOCKS: i32 = 100
+const FLOW_TICK: f64 = 0.00001
+
+// A block: its kind, and its settings as the text that is typed. One that its kind does not use is empty.
+class FlowNode {
+  var id: string
+  var kind: string
+  var pin: string = ""
+  var mode: string = ""
+  var duration: string = ""
+  var counter: string = ""
+  var number: string = ""
+  var frequency: string = ""
+  var duty: string = ""
+  constructor(id: string, kind: string) {
+    this.id = id
+    this.kind = kind
+  }
+}
+
+// From an exit of one block to another block.
+class FlowLink {
+  var from: string
+  var exit: string
+  var to: string
+  constructor(from: string, exit: string, to: string) {
+    this.from = from
+    this.exit = exit
+    this.to = to
+  }
+}
+
+class Flow {
+  var nodes: List<FlowNode> = List<FlowNode>()
+  var links: List<FlowLink> = List<FlowLink>()
+
+  fn find(id: string): i32 {
+    for i in 0..this.nodes.count {
+      if this.nodes[i].id == id { return i }
+    }
+    return -1
+  }
+  // The place of the block that an exit leads to, or -1.
+  fn next(node: i32, exit: string): i32 {
+    let id = this.nodes[node].id
+    for link in this.links {
+      if link.from == id && link.exit == exit { return this.find(link.to) }
+    }
+    return -1
+  }
+}
+
+fn flowExits(kind: string): List<string> {
+  let exits = List<string>()
+  if kind == "start" || kind == "set" || kind == "wait" || kind == "counter" || kind == "pwm" { exits.add("out") }
+  if kind == "waitFor" {
+    exits.add("out")
+    exits.add("timeout")
+  }
+  if kind == "decision" {
+    exits.add("yes")
+    exits.add("no")
+  }
+  if kind == "loop" {
+    exits.add("body")
+    exits.add("done")
+  }
+  return exits
+}
+
+// Without the spaces around it.
+fn flowTrim(text: string): string {
+  var from = 0
+  var to = text.len()
+  while from < to && text.codePointAt(from) <= 32 { from = from + 1 }
+  while to > from && text.codePointAt(to - 1) <= 32 { to = to - 1 }
+  return text.substring(from, to)
+}
+fn flowHas(list: List<string>, text: string): bool {
+  for item in list {
+    if item == text { return true }
+  }
+  return false
+}
+
+// Digits with a point or a comma, and a minus in front. Nothing else that a language's own reader would take.
+fn flowDigits(text: string): f64? {
+  var digits = 0
+  var points = 0
+  var clean = ""
+  for i in 0..text.len() {
+    let c = text.codePointAt(i)
+    if c >= 48 && c <= 57 {
+      digits = digits + 1
+      clean = clean + text.substring(i, i + 1)
+    } else if c == 46 || c == 44 {
+      points = points + 1
+      clean = clean + "."
+    } else if c == 45 && i == 0 {
+      clean = clean + "-"
+    } else {
+      return null
+    }
+  }
+  if digits == 0 || points > 1 || digits > 15 { return null }
+  return f64.tryParse(clean)
+}
+
+// The place where the unit starts.
+fn flowUnit(text: string): i32 {
+  for i in 0..text.len() {
+    let c = text.codePointAt(i)
+    if !((c >= 48 && c <= 57) || c == 45 || c == 46 || c == 44 || c == 32) { return i }
+  }
+  return text.len()
+}
+
+fn flowTimeScale(unit: string): f64 => match unit {
+  "s" => 1.0
+  "ms" => 0.001
+  "us" => 0.000001
+  "µs" => 0.000001
+  "μs" => 0.000001
+  "ns" => 0.000000001
+  "min" => 60.0
+  _ => 0.0
+}
+fn flowRateScale(unit: string): f64 => match unit {
+  "" => 1.0
+  "hz" => 1.0
+  "khz" => 1000.0
+  "mhz" => 1000000.0
+  _ => 0.0
+}
+
+// A number that is not below zero, times what its unit stands for; `scales` answers 0 for a unit it does not know.
+fn flowScaled(text: string, rate: bool): f64? {
+  let trimmed = flowTrim(text)
+  let at = flowUnit(trimmed)
+  let value = flowDigits(flowTrim(trimmed.substring(0, at)))
+  let unit = trimmed.substring(at, trimmed.len()).toLowerAscii()
+  let scale = if rate { flowRateScale(unit) } else { flowTimeScale(unit) }
+  if value == null || scale == 0.0 { return null }
+  return if value! < 0.0 { null } else { value! * scale }
+}
+
+// A duration in seconds: "10ms", "1.5 s", "2min". It needs its unit.
+fn flowSeconds(text: string): f64? => flowScaled(text, false)
+// A frequency in hertz, above 0 and at most 10 MHz: "50Hz", "1 kHz", "440".
+fn flowHertz(text: string): f64? {
+  let value = flowScaled(text, true)
+  if value == null { return null }
+  return if value! > 0.0 && value! <= 10000000.0 { value } else { null }
+}
+// A duty cycle from 0 to 1: "25%" or "25".
+fn flowDuty(text: string): f64? {
+  var trimmed = flowTrim(text)
+  let size = trimmed.len()
+  if size > 0 && trimmed.codePointAt(size - 1) == 37 { trimmed = flowTrim(trimmed.substring(0, size - 1)) }
+  let value = flowDigits(trimmed)
+  if value == null { return null }
+  return if value! >= 0.0 && value! <= 100.0 { value! / 100.0 } else { null }
+}
+fn flowNumber(text: string): f64? => flowDigits(flowTrim(text))
+// How often a loop runs: a whole number that is not below zero.
+fn flowTimes(text: string): f64? {
+  let value = flowNumber(text)
+  if value == null { return null }
+  return if value! >= 0.0 && value! == Math.floor(value!) { value } else { null }
+}
+
+enum FlowTrouble {
+  NoStart = 0,
+  UnknownKind = 1,
+  // A pin that the chip does not have, or none.
+  UnknownPin = 2,
+  // A mode that the kind does not have, or none.
+  UnknownMode = 3,
+  BadDuration = 4,
+  BadNumber = 5,
+  BadFrequency = 6,
+  BadDuty = 7,
+  // A counter without a name.
+  NoCounter = 8,
+  // Two links from one exit.
+  TwoLinks = 9,
+  // A warning: no start leads to it.
+  Unreachable = 10,
+  // A warning: a round without a wait. It runs, at FLOW_BLOCKS blocks in each FLOW_TICK.
+  BusyLoop = 11
+}
+
+class FlowFault {
+  var trouble: FlowTrouble
+  // Empty when it is about the chart as a whole.
+  var block: string
+  var warning: bool
+  constructor(trouble: FlowTrouble, block: string, warning: bool) {
+    this.trouble = trouble
+    this.block = block
+    this.warning = warning
+  }
+}
+
+fn flowIsLevel(mode: string): bool => mode == "high" || mode == "low"
+fn flowIsComparison(mode: string): bool => mode == "==" || mode == "!=" || mode == "<" || mode == "<=" || mode == ">" || mode == ">="
+
+// What is wrong in a block's own settings.
+fn flowSettings(node: FlowNode, pins: List<string>, faults: List<FlowFault>) {
+  let kind = node.kind
+  let mode = node.mode
+  let known = kind == "start" || kind == "end" || flowExits(kind).count > 0
+  if !known { faults.add(FlowFault(FlowTrouble.UnknownKind, node.id, false)) }
+  let onCounter = kind == "counter" || (kind == "decision" && !flowIsLevel(mode))
+  if (kind == "set" || kind == "waitFor" || kind == "pwm" || (kind == "decision" && !onCounter)) && !flowHas(pins, node.pin) {
+    faults.add(FlowFault(FlowTrouble.UnknownPin, node.id, false))
+  }
+  var fits = true
+  if kind == "set" { fits = flowIsLevel(mode) || mode == "open" || mode == "toggle" }
+  if kind == "waitFor" { fits = flowIsLevel(mode) || mode == "rises" || mode == "falls" }
+  if kind == "decision" { fits = flowIsLevel(mode) || flowIsComparison(mode) }
+  if kind == "counter" { fits = mode == "set" || mode == "add" || mode == "subtract" }
+  if !fits { faults.add(FlowFault(FlowTrouble.UnknownMode, node.id, false)) }
+  if (kind == "wait" || (kind == "waitFor" && flowTrim(node.duration) != "")) && flowSeconds(node.duration) == null {
+    faults.add(FlowFault(FlowTrouble.BadDuration, node.id, false))
+  }
+  if onCounter {
+    if node.counter == "" { faults.add(FlowFault(FlowTrouble.NoCounter, node.id, false)) }
+    if flowNumber(node.number) == null { faults.add(FlowFault(FlowTrouble.BadNumber, node.id, false)) }
+  }
+  if kind == "loop" && flowTimes(node.number) == null { faults.add(FlowFault(FlowTrouble.BadNumber, node.id, false)) }
+  if kind == "pwm" {
+    if flowHertz(node.frequency) == null { faults.add(FlowFault(FlowTrouble.BadFrequency, node.id, false)) }
+    if flowDuty(node.duty) == null { faults.add(FlowFault(FlowTrouble.BadDuty, node.id, false)) }
+  }
+}
+
+// Whether a thread can leave a block by this exit at once, and as often as it comes there.
+fn flowInstant(node: FlowNode, exit: string): bool {
+  if node.kind == "wait" {
+    let seconds = flowSeconds(node.duration)
+    return seconds != null && seconds! == 0.0
+  }
+  if node.kind == "waitFor" { return exit == "out" && flowIsLevel(node.mode) }
+  // A loop lets a thread into its body only so often.
+  return !(node.kind == "loop" && exit == "body")
+}
+
+// The blocks that can be reached from a block in one step or more; `instant` keeps to the exits that take no time.
+fn flowAfter(flow: Flow, from: i32, instant: bool): List<bool> {
+  let seen = List<bool>()
+  for _ in 0..flow.nodes.count { seen.add(false) }
+  let todo = List<i32>()
+  todo.add(from)
+  var i = 0
+  while i < todo.count {
+    let node = flow.nodes[todo[i]]
+    for exit in flowExits(node.kind) {
+      let to = flow.next(todo[i], exit)
+      if to >= 0 && !seen[to] && (!instant || flowInstant(node, exit)) {
+        seen[to] = true
+        todo.add(to)
+      }
+    }
+    i = i + 1
+  }
+  return seen
+}
+
+// What is wrong with a chart for a chip with these pins. An exit that leads nowhere is no fault: the thread ends there.
+fn checkFlow(flow: Flow, pins: List<string>): List<FlowFault> {
+  let faults = List<FlowFault>()
+  let reached = List<bool>()
+  for node in flow.nodes { reached.add(node.kind == "start") }
+  var starts = 0
+  for i in 0..flow.nodes.count {
+    if flow.nodes[i].kind == "start" {
+      starts = starts + 1
+      let after = flowAfter(flow, i, false)
+      for k in 0..after.count {
+        if after[k] { reached[k] = true }
+      }
+    }
+  }
+  if starts == 0 { faults.add(FlowFault(FlowTrouble.NoStart, "", false)) }
+  // For each block the blocks it can come back from without a wait, so that each round is named once.
+  let named = List<bool>()
+  for _ in flow.nodes { named.add(false) }
+  for i in 0..flow.nodes.count {
+    let node = flow.nodes[i]
+    flowSettings(node, pins, faults)
+    for exit in flowExits(node.kind) {
+      var count = 0
+      for link in flow.links {
+        if link.from == node.id && link.exit == exit { count = count + 1 }
+      }
+      if count > 1 { faults.add(FlowFault(FlowTrouble.TwoLinks, node.id, false)) }
+    }
+    if starts > 0 && !reached[i] { faults.add(FlowFault(FlowTrouble.Unreachable, node.id, true)) }
+    if !named[i] {
+      let after = flowAfter(flow, i, true)
+      if after[i] {
+        faults.add(FlowFault(FlowTrouble.BusyLoop, node.id, true))
+        for k in 0..after.count {
+          if after[k] && flowAfter(flow, k, true)[i] { named[k] = true }
+        }
+      }
+    }
+  }
+  return faults
+}
+
+// How the chip holds a pin. Open: it does not drive it.
+enum PinState {
+  Open = 0,
+  High = 1,
+  Low = 2
+}
+
+class PinChange {
+  var time: f64
+  var pin: string
+  var state: PinState
+  constructor(time: f64, pin: string, state: PinState) {
+    this.time = time
+    this.pin = pin
+    this.state = state
+  }
+}
+
+class FlowCounter {
+  var name: string
+  var value: f64 = 0.0
+  constructor(name: string) { this.name = name }
+}
+
+class FlowPin {
+  var name: string
+  var state: PinState = PinState.Open
+  // What the circuit says.
+  var read: bool = false
+  // What the chart sees: what it drives, or else what it reads.
+  var level: bool = false
+  constructor(name: string) { this.name = name }
+}
+
+class FlowPulse {
+  var pin: string
+  var since: f64
+  var period: f64
+  var duty: f64
+  var cycle: f64 = 0.0
+  var high: bool = true
+  constructor(pin: string, since: f64, period: f64, duty: f64) {
+    this.pin = pin
+    this.since = since
+    this.period = period
+    this.duty = duty
+  }
+  // Counted from its start, so that it does not drift.
+  fn edge(): f64 => this.since + this.period * (this.cycle + (if this.high { this.duty } else { 1.0 }))
+}
+
+class FlowThread {
+  var node: i32
+  // The exit to leave the block by when it goes on, or "" to do the block itself.
+  var exit: string = ""
+  // When it goes on. Below 0: at the next `advance`.
+  var due: f64
+  // The pin it waits for, or "".
+  var pin: string = ""
+  var wanted: bool = false
+  var moment: f64 = -1.0
+  var done: i32 = 0
+  // By block, how often a loop has been round.
+  var rounds: List<i32> = List<i32>()
+  constructor(node: i32, due: f64) {
+    this.node = node
+    this.due = due
+  }
+}
+
+// A chart as it runs. `start`, then in turns: `advance` to the moment, `take` the changes, and `reads` what the pins have then. Go no further than
+// `wake` at once, so that the circuit can answer between two changes. What `checkFlow` calls an error ends the thread that meets it.
+class FlowRun {
+  var flow: Flow
+  var now: f64 = 0.0
+  var counters: List<FlowCounter> = List<FlowCounter>()
+  var pins: List<FlowPin> = List<FlowPin>()
+  var pulses: List<FlowPulse> = List<FlowPulse>()
+  var threads: List<FlowThread> = List<FlowThread>()
+  var changes: List<PinChange> = List<PinChange>()
+  var running: bool = false
+  constructor(flow: Flow) { this.flow = flow }
+
+  fn start(t: f64) {
+    this.now = t
+    this.counters.clear()
+    this.pins.clear()
+    this.pulses.clear()
+    this.threads.clear()
+    this.changes.clear()
+    for i in 0..this.flow.nodes.count {
+      let node = this.flow.nodes[i]
+      if node.counter != "" { this.count(node.counter) }
+      if node.kind == "start" {
+        let thread = FlowThread(i, t)
+        for _ in this.flow.nodes { thread.rounds.add(0) }
+        this.threads.add(thread)
+      }
+    }
+  }
+
+  fn count(name: string): FlowCounter {
+    for counter in this.counters {
+      if counter.name == name { return counter }
+    }
+    let made = FlowCounter(name)
+    this.counters.add(made)
+    return made
+  }
+  fn pin(name: string): FlowPin {
+    for pin in this.pins {
+      if pin.name == name { return pin }
+    }
+    let made = FlowPin(name)
+    this.pins.add(made)
+    return made
+  }
+  fn state(name: string): PinState => this.pin(name).state
+
+  fn reads(name: string, high: bool) {
+    let pin = this.pin(name)
+    pin.read = high
+    this.look(pin)
+  }
+  // A pin whose level changes lets go the threads that wait for that.
+  fn look(pin: FlowPin) {
+    let level = if pin.state == PinState.Open { pin.read } else { pin.state == PinState.High }
+    if level == pin.level { return }
+    pin.level = level
+    for thread in this.threads {
+      if thread.pin == pin.name && thread.wanted == level {
+        thread.pin = ""
+        thread.exit = "out"
+        thread.due = if this.running { this.now } else { -1.0 }
+      }
+    }
+  }
+  fn drive(name: string, state: PinState) {
+    let pin = this.pin(name)
+    if pin.state == state { return }
+    pin.state = state
+    this.changes.add(PinChange(this.now, name, state))
+    this.look(pin)
+  }
+  fn still(name: string) {
+    for i in 0..this.pulses.count {
+      if this.pulses[i].pin == name {
+        this.pulses.removeAt(i)
+        return
+      }
+    }
+  }
+
+  // The changes since the last time, in order.
+  fn take(): List<PinChange> {
+    let taken = this.changes
+    this.changes = List<PinChange>()
+    return taken
+  }
+  // The next moment at which something is due: NEVER when only a pin can wake it, or nothing.
+  fn wake(): f64 {
+    var first = NEVER
+    for pulse in this.pulses { first = Math.min(first, pulse.edge()) }
+    for thread in this.threads { first = Math.min(first, if thread.due < 0.0 { this.now } else { thread.due }) }
+    return first
+  }
+  // The blocks at which a thread stands.
+  fn active(): List<string> {
+    let ids = List<string>()
+    for thread in this.threads {
+      let id = this.flow.nodes[thread.node].id
+      if !flowHas(ids, id) { ids.add(id) }
+    }
+    return ids
+  }
+
+  // Everything that is due until `t`, in the order of time.
+  fn advance(t: f64) {
+    this.running = true
+    var more = true
+    while more {
+      var first = NEVER
+      var pulse = -1
+      var thread = -1
+      for i in 0..this.pulses.count {
+        let edge = this.pulses[i].edge()
+        if edge <= t && edge < first {
+          first = edge
+          pulse = i
+        }
+      }
+      for i in 0..this.threads.count {
+        let due = if this.threads[i].due < 0.0 { t } else { this.threads[i].due }
+        if due <= t && due < first {
+          first = due
+          thread = i
+        }
+      }
+      if thread >= 0 {
+        this.now = Math.max(this.now, first)
+        let going = this.threads[thread]
+        this.go(going)
+        // Only its own turn can have changed the list, and it does not.
+        if going.node < 0 { this.threads.removeAt(thread) }
+      } else if pulse >= 0 {
+        this.now = Math.max(this.now, first)
+        let beat = this.pulses[pulse]
+        if !beat.high { beat.cycle = beat.cycle + 1.0 }
+        beat.high = !beat.high
+        this.drive(beat.pin, if beat.high { PinState.High } else { PinState.Low })
+      } else {
+        more = false
+      }
+    }
+    this.now = Math.max(this.now, t)
+    this.running = false
+  }
+
+  // A thread does block after block, until it has to wait or ends.
+  fn go(thread: FlowThread) {
+    thread.pin = ""
+    if thread.exit != "" {
+      thread.node = this.flow.next(thread.node, thread.exit)
+      thread.exit = ""
+    }
+    while thread.node >= 0 {
+      if this.now > thread.moment {
+        thread.moment = this.now
+        thread.done = 0
+      }
+      if thread.done >= FLOW_BLOCKS {
+        thread.due = this.now + FLOW_TICK
+        return
+      }
+      thread.done = thread.done + 1
+      let node = this.flow.nodes[thread.node]
+      var exit = "out"
+      if node.kind == "set" {
+        this.set(node)
+      } else if node.kind == "wait" {
+        let seconds = flowSeconds(node.duration)
+        if seconds == null { break }
+        thread.exit = exit
+        thread.due = this.now + seconds!
+        return
+      } else if node.kind == "waitFor" {
+        let wanted = node.mode == "high" || node.mode == "rises"
+        if !(flowIsLevel(node.mode) && this.pin(node.pin).level == wanted) {
+          let timeout = flowSeconds(node.duration)
+          thread.pin = node.pin
+          thread.wanted = wanted
+          thread.exit = "timeout"
+          thread.due = if timeout == null { NEVER } else { this.now + timeout! }
+          return
+        }
+      } else if node.kind == "decision" {
+        exit = if this.holds(node) { "yes" } else { "no" }
+      } else if node.kind == "counter" {
+        let number = flowNumber(node.number)
+        if number == null { break }
+        let counter = this.count(node.counter)
+        counter.value = if node.mode == "add" { counter.value + number! } else if node.mode == "subtract" { counter.value - number! } else { number! }
+      } else if node.kind == "loop" {
+        let times = flowTimes(node.number)
+        if times == null { break }
+        if thread.rounds[thread.node] < times! {
+          thread.rounds[thread.node] = thread.rounds[thread.node] + 1
+          exit = "body"
+        } else {
+          thread.rounds[thread.node] = 0
+          exit = "done"
+        }
+      } else if node.kind == "pwm" {
+        this.pulse(node)
+      } else if node.kind != "start" {
+        break
+      }
+      thread.node = this.flow.next(thread.node, exit)
+    }
+    thread.node = -1
+  }
+
+  fn set(node: FlowNode) {
+    this.still(node.pin)
+    var state = PinState.Open
+    if node.mode == "high" { state = PinState.High }
+    if node.mode == "low" { state = PinState.Low }
+    if node.mode == "toggle" { state = if this.pin(node.pin).state == PinState.High { PinState.Low } else { PinState.High } }
+    this.drive(node.pin, state)
+  }
+  // Starts high. At 0 % or 100 % it is a level and no pulse.
+  fn pulse(node: FlowNode) {
+    let hertz = flowHertz(node.frequency)
+    let duty = flowDuty(node.duty)
+    if hertz == null || duty == null { return }
+    this.still(node.pin)
+    if duty! > 0.0 && duty! < 1.0 { this.pulses.add(FlowPulse(node.pin, this.now, 1.0 / hertz!, duty!)) }
+    this.drive(node.pin, if duty! > 0.0 { PinState.High } else { PinState.Low })
+  }
+  fn holds(node: FlowNode): bool {
+    if flowIsLevel(node.mode) { return this.pin(node.pin).level == (node.mode == "high") }
+    let number = flowNumber(node.number)
+    if number == null { return false }
+    let value = this.count(node.counter).value
+    let other = number!
+    if node.mode == "==" { return value == other }
+    if node.mode == "!=" { return value != other }
+    if node.mode == "<" { return value < other }
+    if node.mode == "<=" { return value <= other }
+    if node.mode == ">" { return value > other }
+    return value >= other
+  }
+}

@@ -198,7 +198,7 @@ describe('what cannot be placed', () => {
   });
 
   it('knows whose a name of the engine is', () => {
-    const built = build(plan(3, [part(12, ModelKind.Part, '', [['a', 1], ['k', GND]], { model: '1N4148' }), part(13, R, '1k', two)]));
+    const built = build(plan(2, [part(12, ModelKind.Part, '', [['a', 1], ['k', GND]], { model: '1N4148' }), part(13, R, '1k', two)]));
     const names = [...built.circuit.parts.keys()];
     expect(new Set(names.map((name) => built.partOf(name)))).toEqual(new Set([12, 13]));
     expect(built.partOf('supply1')).toBe(-1);

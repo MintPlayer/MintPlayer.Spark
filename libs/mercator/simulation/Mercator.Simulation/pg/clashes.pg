@@ -5,7 +5,7 @@ import { Math } from "std.math"
 import { partValue } from "@mintplayer/circuit-spice/values"
 import { ModelKind } from "@mintplayer/circuit-models/proposal"
 // PlacedText is only the type of what `tieOf` tests, but the TypeScript twin names it.
-import { PlacedPart, PlacedText, Plan } from "./plan"
+import { PlacedMeter, PlacedPart, PlacedSupply, PlacedText, Plan } from "./plan"
 
 // Whether a value is an amount in this unit. A capacitor of "100" is no 100 farad: whoever wrote it meant something else.
 fn amountOf(text: string, unit: string): f64? {
@@ -139,15 +139,16 @@ class Forest {
   }
 }
 
-fn clashesOf(plan: Plan): List<Clash> {
+// `supplies` and `meters` are the plan's own and those that its instruments are.
+fn clashesOf(plan: Plan, supplies: List<PlacedSupply>, meters: List<PlacedMeter>): List<Clash> {
   let ties = List<Tie>()
   // The supplies first, so that a wire across one is what closes the loop.
-  for each in plan.supplies { ties.add(Tie(each.plus, each.minus, each.volt, 1, each.id)) }
+  for each in supplies { ties.add(Tie(each.plus, each.minus, each.volt, 1, each.id)) }
   for each in plan.parts {
     let tie = tieOf(each)
     if tie != null { ties.add(tie!) }
   }
-  for each in plan.meters {
+  for each in meters {
     if each.ampere { ties.add(Tie(each.plus, each.minus, 0.0, 2, each.id)) }
   }
   let forest = Forest(plan.nets)

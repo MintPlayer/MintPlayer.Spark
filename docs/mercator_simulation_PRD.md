@@ -758,6 +758,15 @@ voltages on the sheet, and the board is the same as without the instruments.
    - Tried: back from DXF and DWG with its settings, turn and mirror; the golden file is what the code writes. The tests of D3 are in `pcb-instruments.spec.ts`: four designs, with Gerber, drill, IPC-2581 and
      the other files for the maker.
    - A new record class means that a tab with an older version refuses a design with instruments. S3 saw that it damages nothing.
+   - [x] **The instruments in the builder.** `Plan.instruments` takes each with its terminals' nets and all its settings (`simulationPlan` fills it from the sheets); `instruments.pg` says which sources each has
+     and what it measures. All eleven kinds are in it. A setting that can't be read is a flaw that names the instrument, and two supplies that differ are a clash.
+   - [x] **The bench** (`bench.pg`): the circuit that runs. It advances in slices, starts from zero or at rest, keeps samples (`traces.pg` of `circuit-solver`: ring buffer, least and most per pixel column, trigger,
+     mean, RMS, frequency), and takes a switch, a slider, a part's value or an instrument's setting while it runs. It also has the resistance with the supplies off (D4), the Bode plot and the sweep of a supply.
+     Checked against calculated answers: RC in time and in frequency, RMS, square wave, resistance beside a diode, wattmeter, words, and a multivibrator that begins by itself.
+   - [x] **The flowchart's meaning** (D34), ahead of its step: `flowchart.pg` of `circuit-solver` has the kinds of block, the check and the interpreter. A chart without a wait can't hang: a thread does at
+     most 100 blocks in one moment, and then the clock moves 10 µs. Still to do: the editor, and joining it to a chip's pins.
+   - [x] **KiCad's `Sim.*` fields** (D17), in "Import parts": a symbol whose fields give a model also becomes a component with that model. R, C, L, DC sources, diodes, transistors and sub-circuits are read; a
+     sub-circuit needs its `.lib`, `.sub` or `.cir` file picked in the same import. Not read: current sources, switches, sine and pulse sources, BSIM, and KiCad's old `Spice_*` fields.
 4. [ ] **Next.** Placing, moving, copying and deleting an instrument, its wires, its properties, and the lock of D4.
 5. [ ] A worker of its own for the engine, ended when it does not answer (D26). The page asks for the operating point and gets a voltage per net and a current per pin.
 6. [ ] The answer on the sheet: a voltage beside each net, the meter's reading in its panel (D36), and the list of D18 with its three choices.

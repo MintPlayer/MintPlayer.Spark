@@ -293,10 +293,19 @@ class PackSkip {
   var reason: string = ""
 }
 
+// The `Sim.*` fields of a component's symbol (KiCad's), as they stand in the file: what the component is in a simulation is read from them by
+// whoever imports it (docs/mercator_simulation_PRD.md D17). Not part of a pack.
+class PackSimFields {
+  // PackComponent.name.
+  var name: string = ""
+  var fields: List<PackParameter> = List<PackParameter>()
+}
+
 // What a converter made of one upstream library.
 class PackConversion {
   var library: PackLibrary = PackLibrary()
   var skipped: List<PackSkip> = List<PackSkip>()
+  var simulations: List<PackSimFields> = List<PackSimFields>()
 }
 
 // A line of the index the browser searches: one per part.
