@@ -1,4 +1,4 @@
-import { ModelKind, ModelSetting, PartPin, PinKind, propose, settingByValue, sheetFor, type Proposal } from '@mintplayer/circuit-models/proposal';
+import { fitNodes, ModelKind, ModelSetting, PartPin, PinKind, propose, settingByValue, sheetFor, type Proposal } from '@mintplayer/circuit-models/proposal';
 import { fixture } from '../../testing/course';
 
 /** What the rule says of a part. The names, prefixes and pins are those of KiCad's symbols; `want` was checked by hand with the parts' own pinouts. */
@@ -17,12 +17,23 @@ const said = (p: Proposal): string => {
   const head = [kindName(p.kind), p.part, ...p.settings.map((s) => `${s.name}=${s.value}`)].filter((word) => word !== '').join(' ');
   return `${head}${units.length === 0 ? '' : `: ${units.join(' | ')}`}${p.idle.length === 0 ? '' : ` idle ${p.idle.map(({ number }) => number).join(' ')}`}`;
 };
-const ask = (c: Case): Proposal => propose(c.name, c.prefix, c.description, c.pins.map(([gate, number, name, kind]) => new PartPin(gate, number, name, KINDS[kind] ?? PinKind.Other)));
+const partPins = (c: Case): PartPin[] => c.pins.map(([gate, number, name, kind]) => new PartPin(gate, number, name, KINDS[kind] ?? PinKind.Other));
+const ask = (c: Case): Proposal => propose(c.name, c.prefix, c.description, partPins(c));
 
 const cases = fixture<Case[]>('proposals.json');
 
 it.each(cases.map((c) => [c.name, c] as const))('%s', (_name, c) => {
   expect(said(ask(c))).toBe(c.want);
+});
+
+it.each(fixture<(Case & { nodes: string })[]>('fits.json').map((c) => [c.name, c.nodes, c] as const))('%s with a model of the nodes %s', (_name, nodes, c) => {
+  const fitted = fitNodes(c.name, c.prefix, c.description, partPins(c), nodes.split(' '), true);
+  expect([...new Set(fitted.map(({ unit }) => unit))].map((unit) => fitted.filter((n) => n.unit === unit).map((n) => `${n.node}=${n.number}`).join(' ')).join(' | ')).toBe(c.want);
+});
+
+it('leaves the pins open for names that say nothing, unless they may follow the usual order', () => {
+  const c = fixture<(Case & { nodes: string })[]>('fits.json').find(({ nodes }) => nodes === '10 20 30')!;
+  expect(fitNodes(c.name, c.prefix, c.description, partPins(c), ['10', '20', '30'], false)).toEqual([]);
 });
 
 it('proposes only parts there is a sheet for, on nodes that it has', () => {

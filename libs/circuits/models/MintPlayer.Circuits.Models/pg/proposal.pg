@@ -687,3 +687,85 @@ fn propose(name: string, prefix: string, description: string, all: List<PartPin>
   }
   return unknown()
 }
+
+// ---- A model somebody picked ----
+
+// The nodes of a proposal under the names that another model of the same part has for them. `from` and `to` go together.
+fn renamed(nodes: List<PinNode>, from: List<string>, to: List<string>): List<PinNode> {
+  let out = List<PinNode>()
+  for each in nodes {
+    for i in 0..from.count() {
+      if from[i] == each.node { out.add(PinNode(each.unit, to[i], each.gate, each.number)) }
+    }
+  }
+  return out
+}
+
+fn isIn(names: List<string>, name: string): bool {
+  for each in names {
+    if each == name { return true }
+  }
+  return false
+}
+fn hasNode(nodes: List<PinNode>, name: string): bool {
+  for each in nodes {
+    if each.node == name { return true }
+  }
+  return false
+}
+fn hasAll(nodes: List<PinNode>, names: List<string>): bool {
+  for name in names {
+    if !hasNode(nodes, name) { return false }
+  }
+  return true
+}
+
+// Which pin is which node of a model with these nodes, as far as it can be told; whoever picked the model confirms it. A maker's sub-circuit names its
+// nodes as it likes: "1 2 3" as often as "inp inn out". With `inOrder`, names that say nothing are taken in the usual order.
+fn fitNodes(name: string, prefix: string, description: string, all: List<PartPin>, nodes: List<string>, inOrder: bool): List<PinNode> {
+  let said = propose(name, prefix, description, all)
+  if said.nodes.count() > 0 && hasAll(said.nodes, nodes) {
+    return renamed(said.nodes, nodes, nodes)
+  }
+
+  // The names of the nodes read as pins of the same part.
+  let ports = List<PartPin>()
+  for node in nodes { ports.add(PartPin("", node, node, PinKind.Other)) }
+  let read = propose(name, prefix, description, ports)
+  if said.nodes.count() > 0 && read.kind == said.kind && read.part == said.part && read.nodes.count() == nodes.count() {
+    let from = List<string>()
+    let to = List<string>()
+    for each in read.nodes {
+      from.add(each.node)
+      to.add(each.number)
+    }
+    let out = renamed(said.nodes, from, to)
+    if hasAll(out, nodes) { return out }
+  }
+
+  let pins = List<PartPin>()
+  for leg in distinct(all) {
+    if leg.kind != PinKind.Unconnected { pins.add(leg) }
+  }
+  let named = List<PinNode>()
+  for leg in pins {
+    for node in nodes {
+      if plainPin(leg.name) != "" && plainPin(leg.name) == plainPin(node) && plainPin(leg.name) != plainPin(leg.number) { named.add(PinNode(0, node, leg.gate, leg.number)) }
+    }
+  }
+  if named.count() > 0 || !inOrder { return named }
+
+  // The order that makers and simulators hold to, such as + - supplies output for an op-amp. It is the order of our own sheets.
+  if said.kind == ModelKind.Part {
+    let sheet = sheetFor(said.part, [ModelSetting("volt", 5.0), ModelSetting("ohm", 1000.0)])
+    if sheet != null && sheet!.pins().count() == nodes.count() { return renamed(said.nodes, sheet!.pins(), nodes) }
+  }
+  let out = List<PinNode>()
+  if pins.count() != nodes.count() { return out }
+  var numbered = true
+  for leg in pins {
+    if !isIn(nodes, leg.number.toLowerAscii()) { numbered = false }
+  }
+  for i in 0..pins.count() { out.add(PinNode(0, if numbered { pins[i].number.toLowerAscii() } else { nodes[i] }, pins[i].gate, pins[i].number)) }
+  return out
+}
