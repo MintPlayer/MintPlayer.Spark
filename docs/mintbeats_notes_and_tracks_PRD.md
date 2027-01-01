@@ -443,12 +443,16 @@ The test songs and the exam stay the same. It goes on from the end of the fifth 
 - **The sound of the exam:** it is the 16 kHz version of BabySlakh, with one channel and nothing above 8 kHz. 14 unheard recordings made so lose 1.1 dB of the voice, 0.6 of the bass, 1.5 of the drums and 1.1 of the rest, compared with the same change after the split (`own/poorsound.py`). One channel alone costs nothing (−0.2 to +0.2); the missing treble does. People have such recordings too.
 - **No help:** hearing a song twice, with the windows half a step further or left and right changed over, and averaging: +0.04 dB for twice the time, +0.05 for four times (`own/twice.py`, 14 recordings). Dropped.
 
+*At the end of the sixth* (step 91,000, 2027-01-01 06:51): 6.75 dB. Exam: bass 2.9, drums 6.3, other 8.3, 91.7 % in the right group, 37 % of the bass notes found. The 26 recordings: voice 7.6, bass 6.6, drums 7.3, other 5.8, and 84.9 % of the tones right. So it is the best on recordings by a little, and as before in the exam.
+
 *The seventh round: true parts, and poor recordings.* It goes on from the end of the sixth for 40,000 steps, and the learning rate begins at 0.4 of the full one.
 
-- **450 songs of [Slakh2100](https://zenodo.org/records/4599666)** (E. Manilow, G. Wichern, P. Seetharaman and J. Le Roux, WASPAA 2019; *read*: CC BY 4.0), 90 s of each, with the true parts instead of those of a teacher. The songs 1 to 20, which are BabySlakh, and the ones that are left out of its "redux" as doubles are not used.
+- **448 songs of [Slakh2100](https://zenodo.org/records/4599666)** (E. Manilow, G. Wichern, P. Seetharaman and J. Le Roux, WASPAA 2019; *read*: CC BY 4.0), 90 s of each, with the true parts instead of those of a teacher. The songs 1 to 20, which are BabySlakh, and the ones that are left out of its "redux" as doubles are not used.
 - **`--poor 0.3`:** three in ten examples lose their highest tones, from 4 kHz or higher, and half of those become narrower or get one channel.
 
 **From here on the exam is easier for ours than for SCNet.** No song of it is practised with, but the sampled instruments are the same, and SCNet did not learn from them. So the 26 unheard recordings decide which network is the best, and the exam's numbers are told with this beside them.
+
+*After 4,000 steps* (step 95,177): exam bass 3.8, drums 7.4, other 9.2, 93.7 % in the right group, 51 % of the bass notes found. The test songs: 6.69 dB.
 
 *Memory at 48x2:* 15.5 GB for a moment at each save (1.3 to 4.5 GB otherwise). On 2026-12-31 at 21:17 the training was stopped during a save because the computer had too little left; it went on from that save.
 
