@@ -8,7 +8,8 @@ Started 2026-12-29. It continues stage 7 of [mintbeats_PRD.md](mintbeats_PRD.md)
 
 - **State (2026-12-30):** S24, S25 and S26 are done. Milestones 1 and 2 (§8) are on master (#962) and on the live site. Milestone 3, a track per instrument, is on branch `feat/mintbeats-track-per-instrument`: the library of the splitter (`libs/music/splitter`) and **Split audio** in the popup are built; the network is being trained.
 - **Now: S33** (§7.2), a splitter of our own that learns from SCNet and Mel-Band RoFormer, trained with MintPlayer.AI 10.3.0. The long run of 2026-12-29 gives 90.3 % of the notes to the right group (SCNet: 91.3 %), but its bass is weak. The fourth round (2026-12-30), with a finer look at the low tones, another loss and also music that a computer plays, gives 91.8 % after 29,008 of its 58,000 steps; it was set aside at step 33,946 (6.33 dB). The bass (2.3 dB, 5.4 asked) and the drums (5.6, 9.6 asked) stay behind. It can be continued: `train --songs <songs> --data data/splitter/b2c32a160 --blocks 2 --apart 160 --half --nvidia <folder> --threads 6 --hours 11 --steps 58000`.
-- **Running: the fifth round** (D93, the owner's idea), since 2026-12-30 17:36: a fresh network that begins small and grows by itself when its score stops going up. When it stopped, the same command continues it, at the size that it had: `train --songs <songs> --data data/splitter/grow --apart 160 --half --nvidia <folder> --threads 6 --hours 24 --steps 30000 --grow 16x1,24x1,24x2,32x2,40x2,48x2 --shift 3`.
+- **The fifth round** (D93, the owner's idea) is ready (2027-01-01 00:38, step 71,000, `data/splitter/grow`): a fresh network that began small and grew by itself. It is the best so far on recordings that it never heard (6.56 dB), but finds fewer bass notes in the exam.
+- **Running: the sixth round** (§7.2), since 2027-01-01 02:21: that network goes on with far more music, and mistakes in the bass and the drums count double. When it stopped, the same command continues it: `train --songs <songs> --data data/splitter/grow-more --apart 160 --half --nvidia <folder> --threads 6 --hours 24 --steps 50000 --grow 16x1,24x1,24x2,32x2,40x2,48x2 --shift 3 --weigh 1,2,2,1`.
 - **Then:** the exam (`own/exam.py`, `live/assign2.py`) against what §7.2 asks; the best `splitnet.onnx` as `libs/music/splitter/assets/splitter.bin`; a try in the browser with a song of BabySlakh, with its time. **That file is not in git yet:** the popup can't split without it, so the branch can't go to master before it.
 - **If S33 fails,** SCNet does it, on the VPS or in the browser (§7.1). The popup is the same for both: the splitter behind it can be replaced.
 - **Files:** `data/notes/stage8` on the owner's computer (git ignores it): the scripts, and the split parts of the test song to listen to.
@@ -411,8 +412,31 @@ The bass is 2.3 dB worse in songs that it does not know: it needs more different
 | 24x1 | 19,000 to 23,000 | 5.71 to 5.78 dB |
 | 24x2 | 23,000 to 28,000 | 5.77 to 5.88 dB |
 | 32x2 | 28,000 to 37,000 | 5.88 to 6.14 dB |
+| 40x2 | 37,000 to 41,000 | 6.14 to 6.20 dB |
+| 48x2 | 41,000 to 71,000, with the learning rate going down | 6.20 to 6.56 dB |
 
 At step 33,584 it had 6.08 dB, where the fourth round had 6.33 at step 33,946 with the same size. So it does not learn faster. In the exam it does better, though: the network of step 36,323 (6.07 dB) has bass 3.0, drums 6.2 and other 8.6 dB, with 91.6 % of the notes in the right group. The fourth round had 2.3, 5.6, 8.3 and 91.8 % at step 29,008, with about the same score (6.10 dB). That can come from the shifted practice songs, from growing or from the extra steps; this comparison does not tell which. The bass (5.4 asked) and the drums (9.6 asked) are still far off. The owner (2026-12-31) keeps this round running.
+
+*At its end* (step 71,000), in the exam and on 26 recordings that no network practised with (`own/realbass.py`, 60 s of each, against the parts of the teachers; a tone is right when it goes to the same part as with the teachers):
+
+| | Exam: bass | Drums | Other | Notes in the right group | Bass notes found | Recordings: voice | Bass | Drums | Other | Tones right |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Fourth round (exam at step 29,008, recordings at 33,946) | 2.3 | 5.6 | 8.3 | 91.8 % | 57 % | 7.2 | 6.4 | 6.8 | 5.4 | 83.5 % |
+| Fifth, 40x2 (step 40,822) | 3.0 | 6.4 | 8.5 | 92.2 % | 59 % | 7.1 | 6.1 | 6.9 | 5.3 | 83.6 % |
+| Fifth, at its end | 2.9 | 6.1 | 8.4 | 91.6 % | **37 %** | 7.5 | 6.4 | 7.1 | 5.7 | 84.5 % |
+| SCNet | 7.4 | 11.6 | 8.8 | 91.3 % | | | | | | |
+
+The last 30,000 steps made it better on recordings and not on the music of a computer, where it leaves more of the bass in the rest (in 11 of the 12 songs). The share of notes in the right group hides that: few notes are of the bass. On recordings it finds as many bass tones as the others do (77 to 79 %). To let the bass count more when the notes are divided does not help (tried from 1.5 to 4 times: the tones that are right stay within 0.6 %).
+
+*The sixth round: more music.* The network is better in songs that it knows, above all in the bass (table above), and all songs of the owner are in use. So these came with them:
+
+- **Free music:** 2,880 clips of 30 s by 1,761 artists from [FMA](https://github.com/mdeff/fma) (the Free Music Archive; M. Defferrard, K. Benzi, P. Vandergheynst and X. Bresson, ISMIR 2017), 24 hours. *Read* in its own list: each clip has a Creative Commons licence of its maker. The artists take turns, and Experimental and Instrumental were left out because they seldom have a bass or drums. SCNet made all four parts, the voice too: it splits 34 times as fast as the music plays, and the voice model about 5 times. Eight clips behind each other are one practice song.
+- **Music of a computer:** 229 more songs by `tools/practice-songs.py`, from clips with other numbers than before.
+- **`--weigh 1,2,2,1`:** mistakes in the bass and the drums count double.
+
+The test songs and the exam stay the same. It goes on from the end of the fifth round for 20,000 steps, and the learning rate begins at a third. All three change at once, so the outcome will not say which of them helped. If this network goes in the app, FMA gets its credit in `NOTICE.md` and on the credits page.
+
+*Memory at 48x2:* 15.5 GB for a moment at each save (1.3 to 4.5 GB otherwise). On 2026-12-31 at 21:17 the training was stopped during a save because the computer had too little left; it went on from that save.
 
 *Memory:* the first start of the long run was stopped after a minute, because the computer had too little memory left. The training took 17.7 GB and more. Three causes, all measured: MintPlayer.AI 10.3 keeps every result of the recorded network (10.9 GB; `RecordedGraph` lets go of them), each example made its buffers anew, and the level of a test song was measured on the whole song at once. Now it takes 1.7 GB, and 6.9 for a moment at each save.
 
@@ -469,3 +493,4 @@ S23 comes before milestone 3, because that is where a wrong yardstick costs most
 - **2026-12-29, evening:** the library of the splitter, **Split audio** in the popup, a track for each part and **To another track** built (D89 to D92). The long run began.
 - **2026-12-30:** the long run is ready. The exam turned out to be unfair to our network, and was put right. Two causes of its weak bass found, the first step and the loss; the fourth round has neither. The owner: "You can just continue however long you wish."
 - **2026-12-30, afternoon:** halfway, the fourth round gives the notes to the right group as often as SCNet does, but its bass and drums stay behind. The owner pointed out that MintPlayer.AI can widen and deepen a network by itself, which our training did not use, and proposed a fresh network that grows (D93). Built (`--grow`), tried, and begun at 17:36. The fourth round is set aside at step 33,946.
+- **2027-01-01, night:** the growing network is ready: the best on recordings, not in the exam. The owner: "You can do anything you want to in order to improve the neural network", with the goal to get closer to SCNet. The sixth round began with three times as many practice songs.

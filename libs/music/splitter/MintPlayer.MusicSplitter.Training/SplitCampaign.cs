@@ -35,6 +35,8 @@ public sealed record SplitOptions
     public bool HalfPrecision { get; init; }
     /// <summary>Semitones that practice sounds are played higher or lower at most.</summary>
     public double Shift { get; init; }
+    /// <summary>How much the mistakes in each of <see cref="SplitNetShape.Parts"/> count; empty for all alike.</summary>
+    public IReadOnlyList<float> Weigh { get; init; } = [];
     /// <summary>Windows of each test song that it is measured on.</summary>
     public int TestWindows { get; init; } = 3;
     /// <summary>Threads that make examples; the owner of the computer may be working on it.</summary>
@@ -85,7 +87,7 @@ public sealed class SplitCampaign : ITrainingCampaign
         _forward?.Dispose();
         _trainer?.Dispose();
         Network = network;
-        var (loss, inputs) = network.Record();
+        var (loss, inputs) = network.Record(_options.Weigh);
         _trainer = new DeviceGraphTrainer(_backend, loss, inputs, network.Parameters(), [], _options.Batch,
             new(ClipNorm: 1f, AverageDecay: 0.999f, Libraries: _options.Libraries is { } folder ? new(folder) : null, HalfPrecision: _options.HalfPrecision));
         RecordedGraph.Forget(loss);

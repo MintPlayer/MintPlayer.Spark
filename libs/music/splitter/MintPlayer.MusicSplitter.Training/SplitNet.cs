@@ -130,11 +130,15 @@ public sealed class SplitNet
     /// that is silent in most places, such as the bass, go to nothing; the second asks for what is loud, as decibels do. The inputs are the loudness, the mix, the
     /// true parts, and the weight of each number.
     /// </summary>
-    public (Tensor Loss, Tensor[] Inputs) Record()
+    /// <param name="weigh">How much each part counts; empty for all alike.</param>
+    public (Tensor Loss, Tensor[] Inputs) Record(IReadOnlyList<float>? weigh = null)
     {
+        if (weigh is { Count: > 0 } && weigh.Count != SplitNetShape.Parts.Length) throw new ArgumentException($"There are {SplitNetShape.Parts.Length} parts, and not {weigh.Count}.", nameof(weigh));
         Tensor[] inputs = [Tensor.Zeros(1, SplitNetShape.Picture * Shape.Spots), .. Enumerable.Range(0, SplitNetShape.Parts.Length + 2).Select(_ => Tensor.Zeros(1, SplitNetShape.Mix * Shape.Spots))];
         var parts = Forward(inputs[0], inputs[1]);
-        return (Tensor.SumLosses([.. parts.SelectMany((part, p) => new[] { (part.L1Loss(inputs[2 + p], inputs[^1]), 1f), (part.SquaredLoss(inputs[2 + p], inputs[^1]), 1f) })]), inputs);
+        return (Tensor.SumLosses([.. parts.SelectMany((part, p) => new[] { (part.L1Loss(inputs[2 + p], inputs[^1]), Counts(p)), (part.SquaredLoss(inputs[2 + p], inputs[^1]), Counts(p)) })]), inputs);
+
+        float Counts(int part) => weigh is { Count: > 0 } ? weigh[part] : 1f;
     }
 
     /// <summary>The network as it is used: loudness and mix in, and all parts behind each other out.</summary>
