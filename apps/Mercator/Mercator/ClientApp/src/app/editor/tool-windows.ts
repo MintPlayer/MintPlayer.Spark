@@ -448,9 +448,26 @@ const withWindows = (layout: DockLayoutSnapshot, panes: readonly string[], dock:
  */
 export function withToolPaneShown(layout: DockLayoutSnapshot, pane: string, dock: ToolDock): DockLayoutSnapshot {
   if (dockOpenPanes(layout).includes(pane)) return showDockPane(layout, pane, dock.options);
-  const opened = withToolPane(layout, pane, dock);
+  const placed = withToolPane(layout, pane, dock);
+  const opened = isInstrumentPane(pane) && dock.width < WIDE_DOCK && placed.root !== null ? { ...placed, root: halfFor(placed.root, pane) } : placed;
   // One that floats would open behind the window that was used last.
   return dockOpenPanes({ root: null, floating: opened.floating }).includes(pane) ? showDockPane(opened, pane, dock.options) : opened;
+}
+
+/**
+ * The windows below the drawing with half of its room, when an instrument opens among them on a narrow screen: they are as high as a row of
+ * tools, which cuts an oscilloscope's wave off (docs/mercator_simulation_PRD.md S8). What the user made higher stays.
+ */
+function halfFor(node: DockLayoutNode, pane: string): DockLayoutNode {
+  if (node.kind === 'stack') return node;
+  const at = node.children.findIndex((child) => panesIn(child).includes(pane));
+  if (at < 0) return node;
+  const child = node.children[at];
+  if (node.direction !== 'vertical' || child.kind !== 'stack') return { ...node, children: node.children.map((other, i) => (i === at ? halfFor(other, pane) : other)) };
+  // Without sizes the dock fits the windows to their row.
+  const sizes = node.sizes ?? node.children.map((_, i) => (i === at ? 0 : 1));
+  const others = sizes.reduce((sum, size, i) => (i === at ? sum : sum + size), 0);
+  return sizes[at] >= others ? node : { ...node, sizes: sizes.map((size, i) => (i === at ? others : size)) };
 }
 
 /**

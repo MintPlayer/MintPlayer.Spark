@@ -95,7 +95,7 @@ You can run a circuit on its own sheet and measure it, without anything of that 
 5. **Click to measure.** A click on a wire gives its voltage, a click on a pin its current, and dragging from one wire to another the difference. The current at a pin is counted *into* the part, so it is negative where it comes out.
 6. **Use it.** Click a switch or a button. Hold the mouse over a potentiometer, or tap it, and a slider appears under it. In the Simulation window every one of them is listed too, and there you can give a switch a key.
 
-**The instruments' windows.** Double-click an instrument, or take **Open panel** from its context menu. It goes on measuring when its window is closed.
+**The instruments' windows.** Double-click an instrument, or take **Open panel** from its context menu. With a finger, tap it twice, or hold it while the circuit runs. It goes on measuring when its window is closed.
 
 | Command | Instrument |
 |---|---|

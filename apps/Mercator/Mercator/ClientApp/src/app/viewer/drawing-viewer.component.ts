@@ -454,7 +454,7 @@ import { SheetOverlayComponent } from './sheets/sheet-overlay.component';
 import type { CircuitProblem, ProblemAction } from './simulation/circuit-problems';
 import { SimulationDesk } from './simulation/simulation-desk';
 import { SimulationOverlayComponent } from './simulation/simulation-overlay.component';
-import { SimulationSheets } from './simulation/simulation-sheets';
+import { instrumentAt, InstrumentTaps, SimulationSheets } from './simulation/simulation-sheets';
 import type { SimulationRequest, SimulationResponse } from './simulation/simulation.protocol';
 import { FramesOverlayComponent } from './frames/frames-overlay.component';
 import { HistoryLedger } from './frames/history-ledger';
@@ -2499,6 +2499,32 @@ export class DrawingViewerComponent implements PartsHost {
     const instruments = this.simulation.instruments().filter(({ handle }) => this.selection.handles.has(handle));
     if (instruments.length === 0) this.log(this.lang.t('app.simSelectInstrument'));
     for (const { handle } of instruments) this.instrumentRequested.emit(handle);
+  }
+
+  private readonly instrumentTaps = new InstrumentTaps();
+
+  /** The instrument under a finger, with no command running. It is found by its place, so also in a tab that only looks (simulation PRD D36). */
+  private instrumentUnder(world: Vec2): string | null {
+    if (this.tool !== undefined || !this.pcbDesign) return null;
+    return instrumentAt(this.simulation.instruments(), this.sketch.layout?.owner ?? '', world, this.measureContext().radius)?.handle ?? null;
+  }
+
+  /** A finger's second tap on an instrument opens its window. */
+  private instrumentTapped(world: Vec2): boolean {
+    if (this.lastPointerType !== 'touch') return false;
+    const handle = this.instrumentUnder(world);
+    if (!this.instrumentTaps.second(handle, performance.now())) return false;
+    this.instrumentRequested.emit(handle!);
+    return true;
+  }
+
+  /** A finger held on an instrument opens its window while the circuit runs, and wherever its menu, which has the window too, can't open. */
+  private instrumentHeld({ css, world }: PickedPoint): boolean {
+    const handle = this.instrumentUnder(world);
+    if (handle === null) return false;
+    if (!this.simulation.active() && this.shapeMenuHeld(css)) return true;
+    this.instrumentRequested.emit(handle);
+    return true;
   }
 
   /** A place in the circuit that a line of the Simulation window is about, marked as a check's is. */
@@ -7395,7 +7421,7 @@ export class DrawingViewerComponent implements PartsHost {
       maxPixel: MAX_PIXEL,
       // A measuring tool's points and its cursor (§5.24); without a tool, the selection's, in a tab that edits (§5.37).
       pick: (point) => {
-        if (!active() || (!this.tool && !this.editSession.editing)) return;
+        if (!active() || this.instrumentTapped(point.world) || (!this.tool && !this.editSession.editing)) return;
         this.hoverCss = point.css;
         this.pick(point.world, point);
       },
@@ -7412,7 +7438,7 @@ export class DrawingViewerComponent implements PartsHost {
         this.scheduleMeasure();
       },
       // A held finger on a shape with Select armed opens the shape's menu (§5.54); elsewhere it aims.
-      held: (point) => active() && this.shapeMenuHeld(point.css),
+      held: (point) => active() && (this.instrumentHeld(point) || this.shapeMenuHeld(point.css)),
       // A held finger (§5.29): the loupe follows it, and so do the coordinates; the frame draws the loupe.
       aim: (point) => {
         if (!active()) return;

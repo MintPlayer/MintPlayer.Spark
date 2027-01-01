@@ -1,6 +1,6 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, input, OnInit, output, signal } from '@angular/core';
-import type { Beat, HeardBeats, HeardNote, Hearing, Networks } from '@mintplayer/music-transcribe';
-import { beatOf, hear, hearBeats, notesOf, RATE, steadyBeat, STRICTNESS } from '@mintplayer/music-transcribe';
+import type { Hearing } from '@mintplayer/music-transcribe';
+import { notesOf, RATE, STRICTNESS } from '@mintplayer/music-transcribe';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
@@ -17,12 +17,7 @@ import { SongStore } from '../song/song-store';
 import type { HeardSound } from './heard-notes';
 import { placeHeard } from './heard-notes';
 import { RecordingFiles } from './recording-files';
-
-/** A computer keeps half of its cores for everything else. */
-const workers = (): number => Math.min(4, Math.max(1, navigator.hardwareConcurrency >> 1));
-
-/** How much of the work is finding the notes; the rest is finding the beats. */
-const NOTES_SHARE = 0.8;
+import { beatIn, listen, mono } from './sound-listener';
 
 /** What a page can be told: the names are those of the texts in `app.audio.notes`. */
 type Problem = 'failed' | 'busy' | 'nothing';
@@ -85,23 +80,10 @@ export class MakeNotesComponent implements OnInit {
   private async listen(): Promise<void> {
     const { signal } = this.stopping;
     try {
-      const [networks, channels] = await Promise.all([this.networks(signal), this.recordings.load(this.sound().file, RATE)]);
-      const mono = channels.length === 1 ? channels[0] : channels[0].map((_, i) => channels.reduce((sum, c) => sum + c[i], 0) / channels.length);
-      const done = { notes: 0, beats: 0 };
-      const count = (what: keyof typeof done, part: number): void => {
-        done[what] = part;
-        this.percent.set(Math.floor((NOTES_SHARE * done.notes + (1 - NOTES_SHARE) * done.beats) * 100));
-      };
-      const beats = this.beats(mono, signal, (part) => count('beats', part));
-      const hearing = await hear(mono, {
-        networks,
-        workers: workers(),
-        signal,
-        createWorker: () => new Worker(new URL('./pitch.worker', import.meta.url), { type: 'module' }),
-        progress: (part) => count('notes', part),
-      });
+      const sound = mono(await this.recordings.load(this.sound().file, RATE));
+      const { hearing, beats } = await listen(sound, { signal, progress: (part) => this.percent.set(Math.floor(part * 100)) });
       const notes = notesOf(hearing, STRICTNESS[this.strictness()]);
-      const beat = this.beatIn(notes, await beats);
+      const beat = beatIn(notes, beats, this.store.song().tempos[0].bpm);
       this.inBar = beat.inBar;
       this.bpm.set(beat.bpm);
       this.first.set(Math.round(beat.first * 100) / 100);
@@ -114,36 +96,6 @@ export class MakeNotesComponent implements OnInit {
       console.error('The notes of a recording can\'t be heard:', error);
       this.problem.set('failed');
     }
-  }
-
-  private async load(name: string, signal: AbortSignal): Promise<ArrayBuffer> {
-    const response = await fetch(`/models/${name}`, { signal });
-    if (!response.ok) throw new Error(`The network could not be fetched (${response.status}).`);
-    return response.arrayBuffer();
-  }
-
-  private async networks(signal: AbortSignal): Promise<Networks> {
-    const [filters, networks] = await Promise.all([this.load('filters.bin', signal), this.load('note-networks.bin', signal)]);
-    return { filters: new Float32Array(filters), networks: new Uint8Array(networks), runtime: this.runtime() };
-  }
-
-  private readonly runtime = (): string => new URL('/models/ort-wasm-simd-threaded.wasm', document.baseURI).href;
-
-  /** Where the beats are; null when that fails, because the notes can say it too. */
-  private async beats(sound: Float32Array, signal: AbortSignal, progress: (part: number) => void): Promise<HeardBeats | null> {
-    try {
-      const network = new Uint8Array(await this.load('beat-network.bin', signal));
-      const createWorker = (): Worker => new Worker(new URL('./beat.worker', import.meta.url), { type: 'module' });
-      return await hearBeats({ network, sound, runtime: this.runtime() }, { createWorker, signal, progress });
-    } catch (error) {
-      if (!signal.aborted) console.error('The beats of a recording can\'t be heard:', error);
-      return null;
-    }
-  }
-
-  private beatIn(notes: readonly HeardNote[], beats: HeardBeats | null): Beat {
-    const start = notes[0]?.from ?? 0;
-    return (beats === null ? null : steadyBeat(beats, start)) ?? beatOf(notes) ?? { bpm: this.store.song().tempos[0].bpm, first: start };
   }
 
   protected setStrictness(event: Event): void {

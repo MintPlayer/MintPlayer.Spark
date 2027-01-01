@@ -1,0 +1,176 @@
+// From sound to the two pictures that the splitter gets, and from the parts that it answers back to sound. Nothing in it
+// is trained. A frame is one moment: 4,096 samples around it, faded in and out, as 2,048 tones.
+import { List } from "std.collections"
+import { Math } from "std.math"
+
+class Spectrum {
+  static const Rate: i32 = 44100
+  static const Size: i32 = 4096
+  static const Hop: i32 = 1024
+  // The highest of the 2,049 tones, at half the sample rate, is left out: 2,048 can be halved again and again.
+  static const Bins: i32 = 2048
+  // Moments in one window, 5.9 seconds.
+  static const Frames: i32 = 256
+  // What the plain numbers are divided by, so that music is around 1, with peaks up to about 100.
+  static const Scale: f64 = 4.0
+
+  private var fade: List<f64>
+  private var cosines: List<f64>
+  private var sines: List<f64>
+  private var order: List<i32>
+  // Work space, so that a picture does not make new lists for each of its frames.
+  private var re: List<f64>
+  private var im: List<f64>
+
+  constructor() {
+    this.fade = List<f64>()
+    this.cosines = List<f64>()
+    this.sines = List<f64>()
+    this.order = List<i32>()
+    this.re = List<f64>()
+    this.im = List<f64>()
+    for i in 0..4096 {
+      this.fade.add(0.5 - 0.5 * Math.cos(2.0 * Math.PI * f64(i) / 4096.0))
+      this.re.add(0.0)
+      this.im.add(0.0)
+      var turned = 0
+      var rest = i
+      for b in 0..12 {
+        turned = turned * 2 + rest % 2
+        rest = rest / 2
+      }
+      this.order.add(turned)
+    }
+    for i in 0..2048 {
+      this.cosines.add(Math.cos(2.0 * Math.PI * f64(i) / 4096.0))
+      this.sines.add(Math.sin(2.0 * Math.PI * f64(i) / 4096.0))
+    }
+  }
+
+  // How many frames a recording has. The first two lie before its beginning and the last two after its end, so that every
+  // sample is in four of them.
+  static fn framesIn(samples: i32): i32 { return (samples - 1) / 1024 + 5 }
+
+  // The plain spectrum of 256 frames, at [real left, real right, imaginary left, imaginary right][frame][tone] in one list.
+  // The network multiplies its shares with this one, and needs the four in this order.
+  fn mix(left: List<f64>, right: List<f64>, firstFrame: i32): List<f64> {
+    let picture = 256 * 2048
+    let out = List<f64>()
+    for i in 0..(4 * picture) { out.add(0.0) }
+    let samples = left.count
+    for f in 0..256 {
+      let start = (firstFrame + f - 2) * 1024 - 2048
+      if start < samples && start + 4096 > 0 {
+        // Two sounds at once: the left one as the real numbers, and the right one as the imaginary ones.
+        for i in 0..4096 {
+          let from = start + i
+          let there = from >= 0 && from < samples
+          let to = this.order[i]
+          this.re[to] = if there { left[from] * this.fade[i] } else { 0.0 }
+          this.im[to] = if there { right[from] * this.fade[i] } else { 0.0 }
+        }
+        this.transform(1.0)
+        for b in 0..2048 {
+          let mirrored = (4096 - b) % 4096
+          let at = f * 2048 + b
+          out[at] = (this.re[b] + this.re[mirrored]) / 8.0
+          out[picture + at] = (this.im[b] + this.im[mirrored]) / 8.0
+          out[2 * picture + at] = (this.im[b] - this.im[mirrored]) / 8.0
+          out[3 * picture + at] = (this.re[mirrored] - this.re[b]) / 8.0
+        }
+      }
+    }
+    return out
+  }
+
+  // How loud each spot of `mix` is, at [left, right][frame][tone]: silence is -2, and each 20 dB is 1 more.
+  static fn loudness(mix: List<f64>): List<f64> {
+    let half = 2 * 256 * 2048
+    let out = List<f64>()
+    for i in 0..half {
+      let a = mix[i]
+      let b = mix[half + i]
+      out.add(0.5 * Math.log10(a * a + b * b + 0.000001) + 1.0)
+    }
+    return out
+  }
+
+  // Adds frames `from` to `until` of a part to the sound that they belong to. `answer` has parts of the size of `mix` behind
+  // each other. A sample is finished when all four frames that it is in have been added.
+  fn addSound(answer: List<f64>, part: i32, from: i32, until: i32, firstFrame: i32, left: List<f64>, right: List<f64>) {
+    let picture = 256 * 2048
+    let samples = left.count
+    let first = part * 4 * picture
+    for f in from..until {
+      let start = (firstFrame + f - 2) * 1024 - 2048
+      if start < samples && start + 4096 > 0 {
+        for b in 0..2048 {
+          let at = first + f * 2048 + b
+          // Of tone 0 only the real number counts.
+          let realLeft = answer[at]
+          let realRight = answer[picture + at]
+          let imaginaryLeft = if b == 0 { 0.0 } else { answer[2 * picture + at] }
+          let imaginaryRight = if b == 0 { 0.0 } else { answer[3 * picture + at] }
+          let to = this.order[b]
+          this.re[to] = realLeft - imaginaryRight
+          this.im[to] = imaginaryLeft + realRight
+          if b > 0 {
+            let mirrored = this.order[4096 - b]
+            this.re[mirrored] = realLeft + imaginaryRight
+            this.im[mirrored] = realRight - imaginaryLeft
+          }
+        }
+        // The highest tone, which was left out.
+        let top = this.order[2048]
+        this.re[top] = 0.0
+        this.im[top] = 0.0
+        this.transform(-1.0)
+        // Four frames of a squared fade add up to one and a half.
+        let scale = 4.0 / 4096.0 / 1.5
+        for i in 0..4096 {
+          let to = start + i
+          if to >= 0 && to < samples {
+            left[to] = left[to] + this.re[i] * this.fade[i] * scale
+            right[to] = right[to] + this.im[i] * this.fade[i] * scale
+          }
+        }
+      }
+    }
+  }
+
+  // The Fourier transform of `re` and `im`, which are in the turned order already. -1 goes back, without dividing.
+  private fn transform(direction: f64) {
+    var half = 1
+    while half < 4096 {
+      let step = 2048 / half
+      for k in 0..half {
+        let c = this.cosines[k * step]
+        let s = 0.0 - this.sines[k * step] * direction
+        var a = k
+        while a < 4096 {
+          let b = a + half
+          let x = this.re[b] * c - this.im[b] * s
+          let y = this.re[b] * s + this.im[b] * c
+          this.re[b] = this.re[a] - x
+          this.im[b] = this.im[a] - y
+          this.re[a] = this.re[a] + x
+          this.im[a] = this.im[a] + y
+          a += 2 * half
+        }
+      }
+      half = half * 2
+    }
+  }
+}
+
+// A whole recording in windows that overlap, because the network hears the least at the ends of a window.
+class SplitWindows {
+  // Of each window the frames from 32 up to 224 count. The next window begins 192 further.
+  static const Edge: i32 = 32
+  static const Kept: i32 = 192
+
+  static fn count(samples: i32): i32 { return (Spectrum.framesIn(samples) + 191) / 192 }
+
+  // The first frame of a window, below 0 for the first one.
+  static fn firstFrame(index: i32): i32 { return index * 192 - 32 }
+}

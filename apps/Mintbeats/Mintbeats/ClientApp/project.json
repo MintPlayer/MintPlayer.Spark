@@ -48,6 +48,11 @@
             "output": "/models"
           },
           {
+            "glob": "*.bin",
+            "input": "libs/music/splitter/assets",
+            "output": "/models"
+          },
+          {
             "glob": "LICENSE-*.txt",
             "input": "libs/music/transcribe",
             "output": "/models"
