@@ -7,7 +7,7 @@ filters.bin (the tone filters, which make the pictures of the sound, and the two
 note-networks.bin (an ONNX file: the server has no content type for .onnx).
 
 Inputs, each [1, 8 harmonics, 172 frames, 264 tones]: `levels` for Basic Pitch, `picture` for ours. Outputs, each [1, 1, 172, 88 keys]: `notes`
-and `onsets`, from 0 to 1.
+and `onsets`, from 0 to 1. And `kinds`, [1, 6, 172, 88]: that a note begins of bass, keys, guitar, strings, voice and synth lead, by ours alone.
 """
 import pathlib, sys
 import numpy as np, onnx
@@ -43,7 +43,7 @@ nodes.append(helper.make_node('Concat', [notes, begins], ['pitch.both'], axis=1)
 onsets = convolve('onsetB', 'pitch.both', 3, 3, 33, 1, 1, 88, 'Sigmoid')
 assert at == len(weights), 'These are not the weights of Basic Pitch.'
 
-# Ours: of its 14 answers, 0 is that a note begins and 7 that one sounds, for all instruments together.
+# Ours: of its 14 answers, 0 is that a note begins and 7 that one sounds, for all instruments together; 1 to 6 are that one begins, for each kind.
 model = onnx.load(ours); graph = model.graph
 assert [i.name for i in graph.input] == ['input'] and [o.name for o in graph.output] == ['output']
 for node in graph.node:
@@ -57,10 +57,12 @@ for name, index, other in (('notes', 7, notes), ('onsets', 0, onsets)):
     nodes.append(helper.make_node('Sigmoid', [f'ours.{name}.sum'], [f'ours.{name}']))
     nodes.append(helper.make_node('Add', [f'ours.{name}', other], [f'{name}.added']))
     nodes.append(helper.make_node('Mul', [f'{name}.added', half], [name]))
+nodes.append(helper.make_node('Gather', ['output', constant('kinds.index', np.arange(1, 7, dtype=np.int64))], ['ours.kinds.sum'], axis=1))
+nodes.append(helper.make_node('Sigmoid', ['ours.kinds.sum'], ['kinds']))
 
 picture = lambda name: helper.make_tensor_value_info(name, TensorProto.FLOAT, [1, 8, 172, 264])
-answer = lambda name: helper.make_tensor_value_info(name, TensorProto.FLOAT, [1, 1, 172, 88])
-made = helper.make_model(helper.make_graph(nodes, 'notes', [picture('levels'), picture('picture')], [answer('notes'), answer('onsets')], values), opset_imports=model.opset_import, ir_version=model.ir_version, producer_name='mintplayer-music-transcribe')
+answer = lambda name, count=1: helper.make_tensor_value_info(name, TensorProto.FLOAT, [1, count, 172, 88])
+made = helper.make_model(helper.make_graph(nodes, 'notes', [picture('levels'), picture('picture')], [answer('notes'), answer('onsets'), answer('kinds', 6)], values), opset_imports=model.opset_import, ir_version=model.ir_version, producer_name='mintplayer-music-transcribe')
 helper.set_model_props(made, {p.key: p.value for p in model.metadata_props} | {'basic-pitch': 'Copyright 2022 Spotify AB, Apache License 2.0'})
 onnx.checker.check_model(made, full_check=True)
 file = pathlib.Path(assets) / 'note-networks.bin'

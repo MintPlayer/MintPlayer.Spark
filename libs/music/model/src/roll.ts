@@ -287,6 +287,45 @@ export const removeRollNotes = (song: Song, track: string, refs: readonly PitchR
     for (const [clip, events] of byClip(refs)) if (edits.song.tracks[track]?.clips[clip] !== undefined) takeOut(edits, track, clip, chosen(edits, track, clip, events));
   });
 
+/**
+ * Gives notes to another track, where they sound at the same time. A clip that is played in more places gives them in each of those. What finds no
+ * room there stays where it is.
+ */
+export function handRollNotes(song: Song, from: string, to: string, refs: readonly PitchRef[], newId: NewId): RollEdit {
+  const [source, target] = [song.tracks[from] as Track | undefined, song.tracks[to] as Track | undefined];
+  if (source === undefined || target === undefined || from === to) return NONE;
+  return rolled(song, (edits, notes) => {
+    const places = placedIn(song, source);
+    for (const [clip, events] of byClip(refs)) {
+      const own = places.filter((p) => p.clip.id === clip);
+      const gone: Taken[] = [];
+      for (const each of own.length === 0 ? [] : chosen(edits, from, clip, events)) {
+        const { lyrics: _lyrics, ...event } = each.event;
+        const left: Pitch[] = [];
+        // The strings of the one instrument say nothing about the other, and a piano has a staff for the low ones.
+        for (const pitch of each.pitches) {
+          const loose = withTab(pitch, { string: null, technique: null });
+          let isGiven = false;
+          for (const { start, end: stop } of own) {
+            const time = add(start, event.at);
+            if (compare(time, stop) >= 0) continue;
+            const place = clipToWrite(edits.song, to, time, newId);
+            if (place === null) continue;
+            for (const op of place.ops) edits.push(op);
+            const id = put(edits, to, place.clip, { ...event, id: newId(), staff: staffOf(target, toMidi(pitch)), voice: 0, at: subtract(time, place.start), pitches: [loose] });
+            if (id === null) continue;
+            isGiven = true;
+            notes.push({ clip: place.clip, event: id, midi: toMidi(pitch) });
+          }
+          if (isGiven) left.push(pitch);
+        }
+        if (left.length > 0) gone.push({ event: each.event, pitches: left, isWhole: left.length === each.event.pitches.length });
+      }
+      takeOut(edits, from, clip, gone);
+    }
+  });
+}
+
 const changeRollNotes = (song: Song, track: string, refs: readonly PitchRef[], change: (event: NoteEvent) => NoteEvent): readonly Op[] =>
   collect(song, (edits) => {
     for (const [clip, events] of byClip(refs)) {

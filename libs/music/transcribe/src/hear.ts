@@ -1,5 +1,5 @@
 import { Hearing, windowAt, windowsIn } from './listen';
-import type { Networks } from './net';
+import type { Activations, Networks } from './net';
 import { toneOf } from './tone';
 import { tuningOf } from './tuning';
 
@@ -8,10 +8,8 @@ import { tuningOf } from './tuning';
 /** The networks, and the tone and the tuning of the recording, first; then one window at a time. */
 export type HearRequest = { readonly networks: Networks; readonly tone: Float32Array | null; readonly cents: number } | { readonly index: number; readonly sound: Float32Array };
 
-export interface HearResponse {
+export interface HearResponse extends Activations {
   readonly index: number;
-  readonly notes: Float32Array;
-  readonly onsets: Float32Array;
 }
 
 /** The part of a Worker that is used here. */

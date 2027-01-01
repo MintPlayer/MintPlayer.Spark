@@ -188,6 +188,7 @@ export const EXPECTED_REPORTS = [
   { name: '@mintplayer/music-mp3', glob: 'libs/music/mp3/coverage/cobertura-coverage.xml' },
   { name: '@mintplayer/music-guitarpro', glob: 'libs/music/guitarpro/coverage/cobertura-coverage.xml' },
   { name: '@mintplayer/music-note-hearing', glob: 'libs/music/note-hearing/coverage/cobertura-coverage.xml' },
+  { name: '@mintplayer/music-splitter', glob: 'libs/music/splitter/coverage/cobertura-coverage.xml' },
   { name: '@mintplayer/music-notation', glob: 'libs/music/notation/coverage/cobertura-coverage.xml' },
   { name: '@mintplayer/music-print', glob: 'libs/music/print/coverage/cobertura-coverage.xml' },
   { name: '@mintplayer/music-sources', glob: 'libs/music/sources/coverage/cobertura-coverage.xml' },

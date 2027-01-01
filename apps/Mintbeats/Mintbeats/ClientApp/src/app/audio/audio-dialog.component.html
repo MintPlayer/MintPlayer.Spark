@@ -70,7 +70,10 @@
                   <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.audio.placeTitle' | t" [attr.aria-label]="('app.audio.place' | t) + ': ' + file.name" (click)="placeAgain(file)" data-audio-place>{{ 'app.audio.place' | t }}</button>
                   <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.audio.asInstrumentTitle' | t" [attr.aria-label]="('app.audio.asInstrument' | t) + ': ' + file.name" [attr.aria-expanded]="playing() === file.file" (click)="playing.set(playing() === file.file ? null : file.file)" data-audio-instrument>{{ 'app.audio.asInstrument' | t }}</button>
                   @if (file.isFromFile) {
-                    <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.audio.notes.title' | t" [attr.aria-label]="('app.audio.notes.make' | t) + ': ' + file.name" [attr.aria-expanded]="hearing() === file.file" (click)="hearing.set(hearing() === file.file ? null : file.file)" data-audio-notes>{{ 'app.audio.notes.make' | t }}</button>
+                    <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.audio.notes.title' | t" [attr.aria-label]="('app.audio.notes.make' | t) + ': ' + file.name" [attr.aria-expanded]="hearing() === file.file" (click)="toggle('hearing', file.file)" data-audio-notes>{{ 'app.audio.notes.make' | t }}</button>
+                    @if (canRecord() === true) {
+                      <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.audio.split.title' | t" [attr.aria-label]="('app.audio.split.make' | t) + ': ' + file.name" [attr.aria-expanded]="splitting() === file.file" (click)="toggle('splitting', file.file)" data-audio-split>{{ 'app.audio.split.make' | t }}</button>
+                    }
                   }
                   @if (!file.isUsed && !inUse().has(file.file)) {
                     <button type="button" [color]="colors.danger" [disabled]="working()" [attr.aria-label]="('app.audio.delete' | t) + ': ' + file.name" (click)="remove(file)" data-audio-delete>{{ 'app.audio.delete' | t }}</button>
@@ -86,6 +89,9 @@
                 }
                 @if (hearing() === file.file && store.mayEdit()) {
                   <app-make-notes [sound]="file" (made)="open.set(false)" />
+                }
+                @if (splitting() === file.file && store.mayEdit()) {
+                  <app-split-audio [sound]="file" [address]="address()" (made)="open.set(false)" />
                 }
               </li>
             } @empty {

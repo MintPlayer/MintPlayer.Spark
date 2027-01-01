@@ -14,6 +14,9 @@
         <bs-select [options]="grids()" [value]="grid()" (valueChange)="grid.set($event ?? grid())" [inputLabel]="'app.roll.grid' | t" data-grid />
       </div>
       <button type="button" [color]="colors.secondary" [disabled]="!isPlayed()" [title]="'app.roll.straightenTitle' | t" (click)="straighten()" data-straighten>{{ 'app.roll.straighten' | t }}</button>
+      @if (hasChosen() && others().length > 1) {
+        <bs-select [options]="others()" [value]="''" (valueChange)="hand($event)" [inputLabel]="'app.roll.toTrack' | t" [title]="'app.roll.toTrackTitle' | t" data-to-track />
+      }
       <button type="button" [color]="colors.secondary" [disabled]="!hasChosen()" [title]="'app.editor.remove' | t" [attr.aria-label]="'app.editor.remove' | t" (click)="remove()" data-remove>
         <spark-icon name="eraser" />
       </button>

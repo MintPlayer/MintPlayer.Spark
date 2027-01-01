@@ -6,10 +6,10 @@ import { BsButtonGroupComponent } from '@mintplayer/ng-bootstrap/button-group';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
 import { BsSelectComponent } from '@mintplayer/ng-bootstrap/select';
-import type { Fraction, NewId, PitchRef, RollEdit, RollNote, Song } from '@mintplayer/music-model';
+import type { Fraction, NewId, PitchRef, RollEdit, RollNote, Song, Track } from '@mintplayer/music-model';
 import {
-  add, addRollNote, apply, barAt, barLength, barStart, beatLength, compare, fraction, keyAt, meterAt, moveRollNotes, nearest, playAsWritten, playRollNotes,
-  removeRollNotes, resizeRollNotes, rollNotes, strikeRollNotes, toMidi, toNumber, ZERO,
+  add, addRollNote, apply, barAt, barLength, barStart, beatLength, compare, fraction, handRollNotes, keyAt, meterAt, moveRollNotes, nearest, playAsWritten, playRollNotes,
+  removeRollNotes, resizeRollNotes, rollNotes, strikeRollNotes, toMidi, toNumber, tracksOf, ZERO,
 } from '@mintplayer/music-model';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
@@ -56,6 +56,12 @@ interface Drag {
   readonly toX: number;
   readonly toY: number;
   readonly moved: boolean;
+}
+
+/** A track with nothing but recordings. */
+function isSound(track: Track): boolean {
+  const clips = Object.values(track.clips);
+  return clips.length > 0 && clips.every((clip) => clip.audio !== undefined);
 }
 
 const keyOf = (ref: PitchRef): string => `${ref.clip}/${ref.event}/${ref.midi}`;
@@ -383,6 +389,39 @@ export class RollComponent {
     if (track === null || refs.length === 0) return;
     this.edit('remove', (song) => ({ ops: removeRollNotes(song, track, refs), notes: [] }));
     this.spoken.set(fill(this.language.t('app.editor.removed'), { count: refs.length }));
+  }
+
+  /** The tracks that the chosen notes can go to: not one that only has recordings. A key means something else on drums, so those are apart. */
+  protected readonly others = computed(() => {
+    const [active, isDrums] = [this.store.active(), this.isDrums()];
+    return [
+      { value: '', label: this.language.t('app.roll.toTrack') },
+      ...tracksOf(this.store.song())
+        .filter((t) => t.id !== active && t.clefs.includes('percussion') === isDrums && !isSound(t))
+        .map((t) => ({ value: t.id, label: t.name })),
+    ];
+  });
+
+  /** Gives the chosen notes to another track. This one stays in view, to choose the next ones. */
+  protected hand(to: string | null): void {
+    const from = this.store.active();
+    const refs = this.chosen();
+    if (from === null || to === null || to === '' || refs.length === 0) return;
+    const { name } = this.store.song().tracks[to];
+    let count = 0;
+    void this.store.run(
+      'handOver',
+      (song, newId) => {
+        const edit = handRollNotes(song, from, to, refs, newId);
+        count = edit.notes.length;
+        return edit.ops;
+      },
+      () => {
+        // What found no room is still here, and stays chosen.
+        this.pick(refs);
+        this.spoken.set(fill(this.language.t('app.roll.toTrackDone'), { count, name }));
+      },
+    );
   }
 
   /** Plays what is chosen as it is written. */

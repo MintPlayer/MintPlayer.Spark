@@ -2,11 +2,13 @@ import { findInstrument } from '@mintplayer/music-bank';
 import type { PlayedKey } from '@mintplayer/music-formats';
 import { placeTake } from '@mintplayer/music-formats';
 import type { ClipAudio, Fraction, NewId, Op, Song } from '@mintplayer/music-model';
-import { add, addTrack, apply, barAt, barLength, barStart, fraction, meterAt, placeAudio, placedIn, removeClip, setKey, setMeter, setTempo, toNumber, tracksOf } from '@mintplayer/music-model';
+import {
+  add, addTrack, apply, barAt, barLength, barStart, fraction, meterAt, placeAudio, placedIn, removeClip, removeTrack, setKey, setMeter, setTempo, toNumber, tracksOf,
+} from '@mintplayer/music-model';
 import type { Beat, HeardNote } from '@mintplayer/music-transcribe';
 import { keyOf } from '@mintplayer/music-transcribe';
 import { newTrack } from '../editor/editor.service';
-import type { ImportPlan } from '../files/song-files';
+import type { ImportPlan, ImportRefusalCode } from '../files/song-files';
 import { bytesOf, noteCount, recordCount, SERVER_LIMITS } from '../files/song-files';
 
 // The notes that were heard in a recording, as edits of the song (docs/mintbeats_PRD.md D75).
@@ -46,6 +48,42 @@ function placeOf(song: Song, file: string) {
     .reduce<ReturnType<typeof placedIn>[number] | null>((first, p) => (first === null || toNumber(p.start) < toNumber(first.start) ? p : first), null);
 }
 
+/**
+ * Where a recording goes so that its second `origin` is heard at `at`, and with which second it begins. When a bar begins before the recording does,
+ * the recording comes in later, at a time that can be written, without what would have been before that.
+ */
+function beginning(origin: number, bpm: number, at: Fraction): { readonly at: Fraction; readonly start: number } {
+  const late = -origin > CLOSE ? Math.ceil(((-origin * bpm) / 240) * PART) : 0;
+  return { at: late === 0 ? at : add(at, fraction(late, PART)), start: Math.max(0, (late / PART) * (240 / bpm) + origin) };
+}
+
+/** The second of a recording at which the last of its bars begins that has the first note; one that is a little early belongs to the bar after it. */
+function originOf(song: Song, at: Fraction, beat: Beat, first: number): number {
+  const quarter = 60 / beat.bpm;
+  const length = toNumber(barLength(meterAt(song, barAt(song, at)))) * 4 * quarter;
+  return beat.first + Math.floor((first - beat.first + quarter / 4) / length) * length;
+}
+
+const tempoAt = (song: Song, at: Fraction): number => song.tempos.findLast((t) => toNumber(t.at) <= toNumber(at))?.bpm ?? song.tempos[0].bpm;
+
+/** The notes as they were played, counted in quarter notes from the second `origin`. */
+const playedKeys = (notes: readonly HeardNote[], origin: number, bpm: number): readonly PlayedKey[] =>
+  notes.map((n): PlayedKey => {
+    const [from, to] = [((n.from - origin) * bpm) / 60, ((n.to - origin) * bpm) / 60];
+    return { key: n.key, velocity: Math.round(Math.min(120, 35 + 90 * n.level)), from, to, until: to };
+  });
+
+/** The first of the server's limits that the song is over, when these edits made it. */
+function refusalOf(song: Song, ops: readonly Op[]): Extract<ImportPlan, { readonly refusal: unknown }> | null {
+  const refuse = (code: ImportRefusalCode, limit: number) => ({ refusal: { code, limit } });
+  if (tracksOf(song).length > SERVER_LIMITS.tracks) return refuse('tooManyTracks', SERVER_LIMITS.tracks);
+  if (tracksOf(song).some((track) => recordCount(track) > SERVER_LIMITS.recordsPerTrack)) return refuse('tooManyRecords', SERVER_LIMITS.recordsPerTrack);
+  if (song.bars > SERVER_LIMITS.bars) return refuse('tooManyBars', SERVER_LIMITS.bars);
+  if (tracksOf(song).reduce((sum, t) => sum + bytesOf(t), 0) > SERVER_LIMITS.songBytes) return refuse('songTooLarge', SERVER_LIMITS.songBytes);
+  if (ops.length > SERVER_LIMITS.changes) return refuse('tooManyChanges', SERVER_LIMITS.changes);
+  return null;
+}
+
 /** Puts the recording in the song so that its second `origin` is heard at `at`. */
 function layAudio(song: Song, sound: HeardSound, origin: number, bpm: number, at: Fraction, newId: NewId): readonly Op[] {
   const there = placeOf(song, sound.file);
@@ -65,11 +103,9 @@ function layAudio(song: Song, sound: HeardSound, origin: number, bpm: number, at
     if (made[0].type === 'track') track = made[0].track;
   }
   if (track === undefined) return ops;
-  // A bar that begins before the recording does: the recording comes in later, at a time that can be written, without what would have been before that.
-  const late = -origin > CLOSE ? Math.ceil(((-origin * bpm) / 240) * PART) : 0;
-  const start = Math.max(0, (late / PART) * (240 / bpm) + origin);
-  const audio: ClipAudio = { file: sound.file, name: there?.clip.audio?.name ?? sound.name, seconds: sound.seconds, start, volume: there?.clip.audio?.volume ?? 1 };
-  go(placeAudio(next, track, late === 0 ? at : add(at, fraction(late, PART)), audio, newId));
+  const place = beginning(origin, bpm, at);
+  const audio: ClipAudio = { file: sound.file, name: there?.clip.audio?.name ?? sound.name, seconds: sound.seconds, start: place.start, volume: there?.clip.audio?.volume ?? 1 };
+  go(placeAudio(next, track, place.at, audio, newId));
   return ops;
 }
 
@@ -82,10 +118,7 @@ export function placeHeard(before: Song, sound: HeardSound, { notes, beat, bar, 
   const song = apply(before, meter);
   const there = placeOf(song, sound.file);
   const at = barStart(song, there === null ? Math.min(bar, song.bars - 1) : barAt(song, there.start));
-  // The last bar of the recording that begins before its first note does; one that is a little early belongs to the bar after it.
-  const quarter = 60 / beat.bpm;
-  const length = toNumber(barLength(meterAt(song, barAt(song, at)))) * 4 * quarter;
-  const origin = beat.first + Math.floor((notes[0].from - beat.first + quarter / 4) / length) * length;
+  const origin = originOf(song, at, beat, notes[0].from);
 
   const ops: Op[] = [...meter];
   let next = song;
@@ -103,18 +136,77 @@ export function placeHeard(before: Song, sound: HeardSound, { notes, beat, bar, 
   const made = addTrack(next, newTrack(piano, name), newId);
   go(made);
   const track = made[0].type === 'track' ? made[0].track : '';
-  const keys = notes.map((n): PlayedKey => {
-    const [from, to] = [(n.from - origin) / quarter, (n.to - origin) / quarter];
-    return { key: n.key, velocity: Math.round(Math.min(120, 35 + 90 * n.level)), from, to, until: to };
-  });
-  const placed = placeTake(next, track, at, keys, newId);
+  const placed = placeTake(next, track, at, playedKeys(notes, origin, beat.bpm), newId);
   if (placed === null) return null;
   go(placed.ops);
+  return refusalOf(next, ops) ?? { ops, track: placed.track };
+}
 
-  if (tracksOf(next).length > SERVER_LIMITS.tracks) return { refusal: { code: 'tooManyTracks', limit: SERVER_LIMITS.tracks } };
-  if (recordCount(next.tracks[placed.track]) > SERVER_LIMITS.recordsPerTrack) return { refusal: { code: 'tooManyRecords', limit: SERVER_LIMITS.recordsPerTrack } };
-  if (next.bars > SERVER_LIMITS.bars) return { refusal: { code: 'tooManyBars', limit: SERVER_LIMITS.bars } };
-  if (tracksOf(next).reduce((sum, t) => sum + bytesOf(t), 0) > SERVER_LIMITS.songBytes) return { refusal: { code: 'songTooLarge', limit: SERVER_LIMITS.songBytes } };
-  if (ops.length > SERVER_LIMITS.changes) return { refusal: { code: 'tooManyChanges', limit: SERVER_LIMITS.changes } };
-  return { ops, track: placed.track };
+/** One part of a recording that was split. */
+export interface SplitPart {
+  readonly audio: HeardSound;
+  /** The instrument's id in the bank. */
+  readonly instrument: string;
+  /** What the track with its notes is called; the one with its sound has the name of `audio`. */
+  readonly notesName: string;
+  /** None for drums, which the app can't write yet. */
+  readonly notes: readonly HeardNote[];
+}
+
+/**
+ * The edits that put the parts of a recording in the song, in its place: for each part a track with its sound, and one with its notes. The notes are
+ * silent at first, because the sound plays the same. Null when there are no parts.
+ */
+export function placeParts(before: Song, whole: HeardSound, parts: readonly SplitPart[], { beat, bar, together }: Omit<HeardChoice, 'notes'>, newId: NewId): (ImportPlan & { readonly track?: string }) | null {
+  if (parts.length === 0) return null;
+  const ops: Op[] = [];
+  let next = before;
+  const go = (more: readonly Op[]): void => {
+    ops.push(...more);
+    next = apply(next, more);
+  };
+  const notes = parts.flatMap((part) => part.notes).sort((a, b) => a.from - b.from);
+  // The meter goes first: it says where the bars are.
+  if (together && beat.inBar !== undefined && beat.inBar !== 4 && hasNoMeter(before)) go(setMeter(before, { bar: 0, beats: beat.inBar, unit: 4 }));
+  const there = placeOf(next, whole.file);
+  let at = there?.start ?? barStart(next, Math.min(bar, next.bars - 1));
+  // Without another tempo the parts lie where the whole did, and their notes beside them.
+  let origin = there?.clip.audio?.start ?? 0;
+  let bpm = tempoAt(next, at);
+  if (together) {
+    at = barStart(next, barAt(next, at));
+    origin = originOf(next, at, beat, notes[0]?.from ?? beat.first);
+    bpm = beat.bpm;
+    go(setTempo(next, at, bpm));
+  }
+  const key = notes.length > 0 && hasNoKey(before) ? keyOf(notes) : null;
+  if (key !== null) go(setKey(next, { bar: 0, ...key }));
+  if (there !== null) go(removeClip(next, { track: there.track.id, placement: there.placement.id }));
+
+  let first: string | undefined;
+  const place = beginning(origin, bpm, at);
+  // Notes are written from the beginning of a bar, which the recording need not be at.
+  const line = barStart(next, barAt(next, at));
+  const zero = origin - (toNumber(at) - toNumber(line)) * (240 / bpm);
+  for (const part of parts) {
+    const instrument = findInstrument(part.instrument);
+    if (instrument === undefined) continue;
+    // Only the track itself, without the empty clip that notes are written in.
+    const sounding = addTrack(next, newTrack(instrument, part.audio.name), newId).slice(0, 1);
+    go(sounding);
+    const track = sounding[0].type === 'track' ? sounding[0].track : '';
+    first ??= track;
+    go(placeAudio(next, track, place.at, { ...part.audio, start: place.start, volume: there?.clip.audio?.volume ?? 1 }, newId));
+    // What was cut off with the beginning of the recording has no notes either.
+    const kept = part.notes.filter((n) => n.from >= origin - 60 / bpm / 4);
+    if (kept.length === 0) continue;
+    const silent = addTrack(next, { ...newTrack(instrument, part.notesName), mute: true }, newId);
+    go(silent);
+    const placed = placeTake(next, silent[0].type === 'track' ? silent[0].track : '', line, playedKeys(kept, zero, bpm), newId);
+    if (placed !== null) go(placed.ops);
+  }
+  if (first === undefined) return null;
+  // The track of the whole recording had nothing else.
+  if (there !== null && Object.keys(next.tracks[there.track.id].placements).length === 0) go(removeTrack(next, there.track.id));
+  return refusalOf(next, ops) ?? { ops, track: first };
 }

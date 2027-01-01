@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!-- Trains the network that splits music, on the graphics card, with MintPlayer.AI (docs/mintbeats_notes_and_tracks_PRD.md S33). A tool: nothing of the app uses it. -->
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<SparkApplication>false</SparkApplication>
+		<TargetFramework>net11.0</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<IsPackable>false</IsPackable>
+		<RootNamespace>MintPlayer.MusicSplitter.Training</RootNamespace>
+		<ServerGarbageCollection>false</ServerGarbageCollection>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="MintPlayer.AI.ReinforcementLearning.Core" Version="10.3.0" />
+		<PackageReference Include="MintPlayer.AI.ReinforcementLearning.Ilgpu" Version="10.3.0" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="../MintPlayer.MusicSplitter/MintPlayer.MusicSplitter.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<InternalsVisibleTo Include="MintPlayer.MusicSplitter.Tests" />
+	</ItemGroup>
+
+</Project>

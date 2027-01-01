@@ -450,6 +450,7 @@ mail-pickup/
 /libs/circuits/models/src/generated/
 /libs/circuits/models/dist/
 /libs/circuits/models/polyglot/
+/libs/music/splitter/src/generated/
 /libs/node_packages/ng-spark/scanning/src/gs1/
 # Mercator's transformation grids (CC BY 4.0 data): downloaded and checked by the core's Nx `generate` target
 # (tools/mercator-grids.mjs), served by the app at /grids/ (PRD §5.25).
@@ -467,3 +468,5 @@ apps/Mintbeats/.audio/
 
 # The practice material and the trained checkpoints of the note network (libs/music/note-hearing): only on the computer that trains.
 /data/notes/
+# The checkpoints of the splitter (libs/music/splitter), as those above.
+/data/splitter/
