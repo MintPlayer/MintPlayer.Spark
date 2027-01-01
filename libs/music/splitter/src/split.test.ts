@@ -15,11 +15,10 @@ function shares(parts: readonly number[], ended: { count: number }): SplitWorker
       if ('network' in message) return;
       queueMicrotask(() => {
         const mix = spectrum.mix(list(message.left), list(message.right), 4);
-        const sounds = parts.flatMap((part) => {
-          const [l, r] = [new Float32Array(REACH), new Float32Array(REACH)];
-          spectrum.addSound(mix.map((v) => v * part), 0, SplitWindows.Edge, SplitWindows.Edge + SplitWindows.Kept, 4 - SplitWindows.Edge, list(l), list(r));
-          return [l, r];
-        });
+        // The sound takes seconds on CI, so it is made once: the parts differ only in how loud they are.
+        const [l, r] = [new Float32Array(REACH), new Float32Array(REACH)];
+        spectrum.addSound(mix, 0, SplitWindows.Edge, SplitWindows.Edge + SplitWindows.Kept, 4 - SplitWindows.Edge, list(l), list(r));
+        const sounds = parts.flatMap((part) => [l.map((v) => v * part), r.map((v) => v * part)]);
         worker.onmessage?.({ data: { index: message.index, sounds } } as unknown as MessageEvent<SplitResponse>);
       });
     },
