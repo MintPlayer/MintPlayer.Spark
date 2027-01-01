@@ -72,6 +72,32 @@ public sealed class SplitCampaignTests : IDisposable
     }
 
     [Fact]
+    public void An_example_can_sound_like_a_poor_recording()
+    {
+        var songs = SplitSongs.Load(MakeSongs(("a", "one", false), ("b", "two", false))).Practice;
+        var batch = new SplitBatch(1);
+        var examples = new SplitExamples(songs, poor: 1);
+        const int tries = 40, place = 0;
+        int dull = 0, alike = 0;
+        for (int step = 0; step < tries; step++)
+        {
+            examples.Fill(batch, seed: 3, step, threads: 1);
+            var mix = batch.Mix.AsSpan(place * SoundSpectrum.MixSize, SoundSpectrum.MixSize);
+            bool silent = true;
+            for (int row = 0; row < mix.Length; row += SoundSpectrum.Bins) silent &= !mix.Slice(row + SoundSpectrum.Bins - 1, 1).ContainsAnyExcept(0f);
+            if (silent) dull++;
+            int side = SoundSpectrum.Frames * SoundSpectrum.Bins;
+            float apart = 0;
+            for (int i = 0; i < side; i++) apart = Math.Max(apart, Math.Abs(mix[i] - mix[side + i]));
+            if (apart < 1e-3f) alike++;
+            for (int i = 0; i < mix.Length; i += 997)
+                Math.Abs(mix[i] - batch.Parts.Sum(p => p[place * SoundSpectrum.MixSize + i])).Should().BeLessThan(1e-3f);
+        }
+        dull.Should().Be(tries);
+        alike.Should().BeInRange(1, tries - 1);
+    }
+
+    [Fact]
     public void The_fast_pictures_are_those_that_the_browser_draws()
     {
         var random = new Random(1);

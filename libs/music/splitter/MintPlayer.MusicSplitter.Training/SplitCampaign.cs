@@ -35,6 +35,8 @@ public sealed record SplitOptions
     public bool HalfPrecision { get; init; }
     /// <summary>Semitones that practice sounds are played higher or lower at most.</summary>
     public double Shift { get; init; }
+    /// <summary>How many of the practice examples, from 0 to 1, sound like a poor recording.</summary>
+    public double Poor { get; init; }
     /// <summary>How much the mistakes in each of <see cref="SplitNetShape.Parts"/> count; empty for all alike.</summary>
     public IReadOnlyList<float> Weigh { get; init; } = [];
     /// <summary>Windows of each test song that it is measured on.</summary>
@@ -73,7 +75,7 @@ public sealed class SplitCampaign : ITrainingCampaign
     {
         (_options, _backend, _say) = (options, backend, say ?? (_ => { }));
         _songs = SplitSongs.Load(options.Songs);
-        _examples = new(_songs.Practice, options.Shift);
+        _examples = new(_songs.Practice, options.Shift, options.Poor);
         var shape = options.Sizes.Count > 0 ? options.Sizes[0].Of(options.Shape) : options.Shape;
         _growth = new(new(shape.Channels, shape.Blocks), GrowthPlateau.State.Empty, 0);
         Put(new SplitNet(shape, new Xoshiro256StarStar(options.Seed)));

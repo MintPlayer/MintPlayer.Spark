@@ -39,7 +39,7 @@ switch (args.FirstOrDefault())
         SplitCampaign.WriteOnnx(new SplitNet(shape, new Xoshiro256StarStar(1)), a.Str("--to", "untrained.onnx"), 0);
         return 0;
     default:
-        Console.Error.WriteLine("train --songs folder [--data folder] [--hours 9] [--steps 50000] [--lr 0.001] [--seed 1] [--threads n] [--first-eval 5] [--eval-every 20] [--eval-only] [--shift 0 semitones] [--weigh 1,2,2,1: vocals, bass, drums, other] [--grow 16x1,24x1,24x2,32x2: channels x blocks, the next when the score stops going up; --steps then counts from the last]");
+        Console.Error.WriteLine("train --songs folder [--data folder] [--hours 9] [--steps 50000] [--lr 0.001] [--seed 1] [--threads n] [--first-eval 5] [--eval-every 20] [--eval-only] [--shift 0 semitones] [--poor 0: part of the examples that sound like a poor recording] [--weigh 1,2,2,1: vocals, bass, drums, other] [--grow 16x1,24x1,24x2,32x2: channels x blocks, the next when the score stops going up; --steps then counts from the last]");
         Console.Error.WriteLine("with --grow: [--look-every 1000 steps] [--patience 3 looks] [--better 0.05 dB]");
         Console.Error.WriteLine("bench | memory | examples --songs folder | onnx --to file");
         Console.Error.WriteLine("all: [--batch 4] [--fine 8] [--channels 32] [--levels 3] [--blocks 1] [--neck 8] [--apart 0] [--nvidia folder of cuBLAS and cuDNN] [--half]");
@@ -62,6 +62,7 @@ void Train()
         Shape = shape,
         Sizes = a.Str("--grow", "") is { Length: > 0 } sizes ? SplitSize.Ladder(sizes) : [],
         Shift = a.Dbl("--shift", 0),
+        Poor = a.Dbl("--poor", 0),
         Weigh = [.. a.Str("--weigh", "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(w => float.Parse(w, CultureInfo.InvariantCulture))],
         LookEvery = a.Int("--look-every", 1000),
         Patience = (a.Int("--patience", 3), a.Dbl("--better", 0.05)),

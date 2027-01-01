@@ -27,7 +27,8 @@ public sealed class SplitBatch(int size)
 /// more of than songs. An example depends only on the seed, the step and its place.
 /// </summary>
 /// <param name="shift">Half of the sounds are played faster or slower, by at most this many semitones. The songs have few different bass notes.</param>
-public sealed class SplitExamples(IReadOnlyList<SplitSong> songs, double shift = 0)
+/// <param name="poor">So many of the examples, from 0 to 1, sound like a poor recording: without the highest tones, and half of those narrower or with one channel.</param>
+public sealed class SplitExamples(IReadOnlyList<SplitSong> songs, double shift = 0, double poor = 0)
 {
     /// <summary>How loud music is made before the network gets it, as the root of the mean square.</summary>
     public const float Level = 0.1f;
@@ -70,8 +71,29 @@ public sealed class SplitExamples(IReadOnlyList<SplitSong> songs, double shift =
             if (random.NextDouble() < 0.5) (sound[2 * p], sound[2 * p + 1]) = (sound[2 * p + 1], sound[2 * p]);
             Louder(sound.AsSpan(2 * p, 2), Decibels(random.NextDouble(-5, 5)) * (random.NextDouble() < 0.5 ? -1 : 1));
         }
+        int bins = SoundSpectrum.Bins;
+        if (random.NextDouble() < poor)
+        {
+            if (random.NextDouble() < 0.5) Narrower(sound, random.NextDouble() < 0.5 ? 0 : (float)random.NextDouble());
+            // From 4 kHz, in equal steps of pitch, to all that there is.
+            bins = (int)(bins * Math.Pow(2, random.NextDouble(-2.5, 0)));
+        }
         Louder(sound, Level / Loudness(sound) * Decibels(random.NextDouble(-6, 6)));
-        Draw(sound, FirstFrame, batch, place);
+        Draw(sound, FirstFrame, batch, place, bins);
+    }
+
+    /// <summary>Brings left and right together: 1 leaves them as they are, and 0 makes them the same.</summary>
+    private static void Narrower(float[][] sound, float width)
+    {
+        for (int c = 0; c < sound.Length; c += 2)
+        {
+            float[] left = sound[c], right = sound[c + 1];
+            for (int i = 0; i < left.Length; i++)
+            {
+                float middle = (left[i] + right[i]) / 2, side = (left[i] - right[i]) / 2 * width;
+                (left[i], right[i]) = (middle + side, middle - side);
+            }
+        }
     }
 
     /// <summary>A window of a song as it is, beginning at one of its frames.</summary>
@@ -81,7 +103,7 @@ public sealed class SplitExamples(IReadOnlyList<SplitSong> songs, double shift =
         var sound = Silence();
         song.Read((firstFrame - FirstFrame) * SoundSpectrum.Hop, sound);
         Louder(sound, gain);
-        Draw(sound, FirstFrame, batch, place);
+        Draw(sound, FirstFrame, batch, place, SoundSpectrum.Bins);
     }
 
     /// <summary>What makes a song as loud as <see cref="Level"/>.</summary>
@@ -99,7 +121,8 @@ public sealed class SplitExamples(IReadOnlyList<SplitSong> songs, double shift =
     }
 
     /// <param name="sound">Goes back to those that nobody uses.</param>
-    private void Draw(float[][] sound, int firstFrame, SplitBatch batch, int place)
+    /// <param name="bins">There is silence from this tone up.</param>
+    private void Draw(float[][] sound, int firstFrame, SplitBatch batch, int place, int bins)
     {
         if (!_spectra.TryTake(out var spectrum)) spectrum = new();
         var mix = batch.Mix.AsSpan(place * SoundSpectrum.MixSize, SoundSpectrum.MixSize);
@@ -108,6 +131,8 @@ public sealed class SplitExamples(IReadOnlyList<SplitSong> songs, double shift =
         {
             var part = batch.Parts[p].AsSpan(place * SoundSpectrum.MixSize, SoundSpectrum.MixSize);
             spectrum.Draw(sound[2 * p], sound[2 * p + 1], firstFrame, part);
+            if (bins < SoundSpectrum.Bins)
+                for (int row = 0; row < part.Length; row += SoundSpectrum.Bins) part[(row + bins)..(row + SoundSpectrum.Bins)].Clear();
             for (int i = 0; i < mix.Length; i++) mix[i] += part[i]; // the parts add up to the song
         }
         FastSpectrum.Loudness(mix, batch.Loudness.AsSpan(place * SoundSpectrum.LoudnessSize, SoundSpectrum.LoudnessSize));
