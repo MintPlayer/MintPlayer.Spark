@@ -6,10 +6,10 @@ Started 2026-12-29. It continues stage 7 of [mintbeats_PRD.md](mintbeats_PRD.md)
 
 ## 0. Resume here
 
-- **State (2027-01-01):** S24, S25 and S26 are done. Milestones 1 and 2 (§8) are on master (#962). Milestone 3, a track per instrument, is in #963: the library of the splitter (`libs/music/splitter`) with its trained network, and **Split audio** in the popup.
-- **The network that the app has** (D95): that of the seventh round (§7.2) at step 107,433, stored in half precision (35 MB). It is the best of ours on recordings and in the exam. Its bass and drums are still behind SCNet and behind what S33 asked. The popup is the same for another splitter: what is behind it can be replaced.
-- **Next for the network, in a later pull request:** go on with the seventh round, which is set aside with 23,567 steps to go and its learning rate still high: `train --songs <songs> --data data/splitter/grow-slakh --apart 160 --half --nvidia <folder> --threads 6 --hours 24 --steps 90000 --grow 16x1,24x1,24x2,32x2,40x2,48x2 --shift 3 --poor 0.3 --weigh 1,2,2,1`. Then the exam (`own/exam.py`, `live/assign2.py`), the recordings (`own/realbass.py`), and `tools/half.py <splitnet.onnx> assets/splitter.bin`.
-- **Earlier rounds** (§7.2) are in `data/splitter`: `b2c32a160` (fourth), `grow` (fifth), `grow-more` (sixth).
+- **State (2027-01-01):** milestones 1, 2 and 3 (§8) are on master and on the live site (#962, #963).
+- **The splitter on the live site is not good enough** (owner, after trying it on a song of their own): the voice has much of the other instruments in it. §7.3 has what was found. The cause is our network, not the transform and not the app.
+- **Now** (branch `feat/mintbeats-better-splitter`, D96 to D99): MVSep Mega 53 (§7.4) gives voice, guitar, piano, bass, drums, strings and synth in one run, in 80 MB, and may be used. *Proposal:* it takes the place of our network in the app, with SCNet for the drums. First the owner listens to it. Mel-Band RoFormer in 4 bits (S34) is what we fall back on for the voice. S37, a network of our own, comes after it.
+- **The training of the first design is over** (§7.2). Its rounds are in `data/splitter` on the owner's computer: `b2c32a160` (fourth), `grow` (fifth), `grow-more` (sixth), `grow-slakh` (seventh, the one in the app, at step 107,433). Going on with it is not expected to help (§7.3).
 - **Files:** `data/notes/stage8` on the owner's computer (git ignores it): the scripts, and the split parts of the test song to listen to.
 
 ## 1. What the owner asked
@@ -237,6 +237,10 @@ Its "drift at the edges of windows" is no fault: every time in seconds goes thro
 | **D93** | The splitter begins small and grows while it trains: the next size comes when the score of the test songs has not gone up for a while. It begins from nothing, and the network of the fourth round is kept | The owner's idea (2026-12-30): they think a growing network learned faster when they trained the Rubik's cube solver with MintPlayer.AI. *Not measured yet for this network* (§7.2, fifth round) |
 | **D94** | No limit of 2 minutes for splitting a song. The time is measured, and the popup shows how far it is | The owner, 2026-12-30: "I wouldn't bother about that." The limit was a proposal in S33, never asked for by the owner |
 | **D95** | The app gets our own network now, though its bass and drums miss what S33 asked. It is improved in a later stage | The owner, 2027-01-01: "stop the training, deploy this net, make sure the import-mp3/wav feature keeps working and merge the current pull-request. We can improve the net even further in a later stage" |
+| **D96** | The splitting stays in the visitor's browser, never on the VPS | The owner, 2027-01-01: "I prefer not to do these complex computations running en masse on my VPS, since it would throttle my vps performance." This replaces the proposal of §7.1 |
+| **D97** | The voice comes from Mel-Band RoFormer with its weights in 4 bits, about 128 MB instead of 474 | The owner hears no difference between the two ("Both sound pretty much the same"), and finds it "by far the best" of Mel-Band RoFormer, SCNet and ours. *Measured:* §7.3 |
+| **D98** | A network of our own starts over with another design, and learns the voice from Mel-Band RoFormer. It goes in the app only after the owner has listened to it | The owner: "I'm willing to start over, trying to achieve the Melband results instead of the SCNet." Decibels alone let a network through whose voice they find the worst of the three |
+| **D99** | What counts is every instrument as a channel of its own (voice, guitar, bass, piano, and more), and the pitches of each over time | The owner, 2027-01-01: "We mostly need to be able to extract the different channels (guitar, bass, piano, voice, ...) and then for each channel determine the pitches over time" |
 
 ## 7. Spikes to come
 
@@ -249,6 +253,10 @@ Its "drift at the edges of windows" is no fault: every time in seconds goes thro
 | **S30** | Do held notes get cut in two (§3.1)? | fewer repeated notes on the 12 songs at the same F |
 | **S31** | Two guitars in one part (heard by the owner in the test song): can strummed chords and a melody line go to a track each, by how many strings begin together, by height and by place in the stereo sound? | right for 80 % of the notes on songs with two guitars whose parts are known; otherwise one guitar track |
 | **S32** | Splitters with a free licence: Mel-Band RoFormer for the voice, then SCNet for bass, drums and the rest. How near do they come to the parts that the owner liked, and how long do they take in a browser? | the voice as good to the owner's ear, and at most three times the length of the song. *Begun 2026-12-29, voice only* (`splitters/kim.py`): on the test song it differs from the voice of BS-RoFormer-SW by 18.3 dB less than that voice itself, is just as silent where nobody sings, and is 6 dB or more softer in 6 of the 274 seconds (4:01, 4:02, 4:07, 4:08, 4:25, 4:26). 37 s for the song on the RTX 3060, 474 MB (fp16). *In a browser* (WebGPU, the laptop's Intel graphics, fed with zeros, answers not checked): 13.9 s for 8 s of sound, so about 11 minutes for this song (extrapolated, a quarter overlap). *SCNet on what is left without the voice* (`splitters/free.py`): 10.5 s on the RTX 3060; against BS-RoFormer-SW bass agrees within 10.8 dB, drums 13.3, and the rest (its piano, guitar and other together) 11.6. To do: the owner's ear, the notes heard in the parts. SCNet alone, and where it can run: §7.1 |
+| **S34** | Mel-Band RoFormer in 4 bits in the browser: does it run with WebGPU and without, how long does a song take, how much memory, and is the voice the same as in Python? | a song of 4 minutes within 15 minutes with WebGPU; the voice within 20 dB of the full network; a clear message where a device can't do it |
+| **S35** | The rest of the song, after the voice is taken out, through SCNet: are bass, drums and other better than from the whole song? And are the notes of each part better than with our network? | at least as good as SCNet on the whole song, in decibels and to the owner's ear |
+| **S36** | Guitar and piano apart: which network may be used for it or as a teacher, and if none, can our own learn it from music whose parts are known (Slakh2100, our practice music)? | the owner finds the guitar and the piano usable; the notes of both in the right group more often than by the vote of D92 |
+| **S37** | A new design for our own network, for the voice first: a longer look over time and over all tones, a complex mask, and a loss that minds leaks. Small trials side by side before a long training | better than SCNet's voice against Mel-Band RoFormer on recordings that it never heard (12 dB on the test song), then the owner's ear |
 
 ### 7.1 SCNet alone, and where a splitter can run (2026-12-29)
 
@@ -484,6 +492,79 @@ Not taken: RGTM-PNO (piano made by a computer, which we can do ourselves), and t
 
 Each of these collections that a network in the app learned from is named in the `NOTICE.md` of its library and on the credits page (owner, 2026-12-29: credits for anything we use in this repository).
 
+### 7.3 The split on the live site, and what is wrong with it (2027-01-01)
+
+The owner split a song of their own on the live site, and the voice was full of the other instruments ("The dft leak on the voice channel is pretty huge"). In the order of the owner's ear, on that song: Mel-Band RoFormer ("by far the best"), SCNet ("also somewhat distorted"), ours last. Three sub-agents looked for the cause. All of this is *measured* on that song unless it says otherwise. Our network had practised with it.
+
+**Not the cause:**
+
+- **The transform and the app.** The TypeScript gives the parts of the Python reference (57 to 62 dB), without steps at the edges of windows. The four parts add up to the song (−29 dB). Playing them in a song changes nothing but their volume.
+- **Opus.** An upload is stored at 96 kbit/s, and the splitter reads that copy. That costs 0.1 dB of the voice and 0.5 to 1.2 dB of the other parts, against the teachers, compared with the mp3 itself. Worth mending, not what is heard.
+
+**The cause is the network:**
+
+| The voice, in dB | Ours | SCNet | Mel-Band RoFormer |
+|---|---|---|---|
+| Too much in it while somebody sings, against the voice | −20 | −27 | −31 |
+| Missing from it | −17 | −18 | −29 |
+| In the gaps (105 s), against the mix | −40 | −32 | −52 |
+| As the voice of Mel-Band RoFormer, while somebody sings | 9.7 | 12.2 | |
+
+(The third column is against BS-RoFormer-SW, the other two against Mel-Band RoFormer. Neither is the truth.)
+
+- What leaks is piano (38 %), synths (39 %) and guitar (18 %), from 150 Hz to 2 kHz, where the voice is. It is steady, and not the flicker of a wrong transform.
+- **Room in the method:** on 6 other recordings, perfect shares from 0 to 1 would give 17.2 dB for the voice, perfect complex ones 27.9. Ours gives 4.9 there.
+- **Why** is *inferred*: it looks mostly at what is near in time and pitch. SCNet, Mel-Band RoFormer and HT-Demucs all have recurrence or attention over the whole window (*read*). More practice songs and a larger network of the same design brought little (§7.2).
+- **Repairs afterwards** don't solve it. A gate with a soft floor makes the gaps 18 dB quieter, makes the voice worse in 4 of 6 songs, and does nothing while somebody sings.
+- **The instrumental version** of the song lines up with it (0.82 s later, no drift), but the song minus that is no clean voice: −12 dB is left in the gaps.
+
+**What the decibels hid.** 9 dB against the teacher looked fair and sounds bad. A network goes live only after the owner has heard it (D98), at the places where it is worst (`team/quality`, *worst error* and *worst leak*).
+
+**Which splitter was which.** What the owner liked on 2026-12-29 with guitar and piano apart was BS-RoFormer-SW, whose maker and licence nobody knows. Mel-Band RoFormer is by Kimberley Jensen, MIT, and gives only the voice.
+
+**Mel-Band RoFormer, smaller** (`team/melsmall.py`, blocks of 32 weights with a scale of their own, 8 s of 5 songs, against the full network):
+
+| | Size | The voice, dB |
+|---|---|---|
+| Half precision | 474 MB | |
+| 8 bits | 242 MB | 45 to 48 |
+| **4 bits** | **128 MB** | **21 to 23** |
+| 3 bits | 100 MB | 14 to 17 |
+| Our network, beside it | 35 MB | 7 to 9 |
+
+The table of the mel bands (8 million numbers, nearly all zero) is not in these sizes.
+
+### 7.4 One splitter for all instruments: MVSep Mega 53 (S36, 2027-01-01)
+
+**What it is.** A BS-RoFormer by Roman Solovyev (ZFTurbo), 53 instruments, [release v1.0.21](https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.21). *Read* in the maker's own words ([#245](https://github.com/ZFTurbo/Music-Source-Separation-Training/issues/245), 2026-09-25): "I have released the model weights for 53-stem model under the MIT License", and also "I do not hold the copyright to all audio data used to train this model". Which music that was, they have not said. The maker of SCNet says the same of its weights: MIT.
+
+**Why it suits us.** 26 million weights are shared by all instruments, and each instrument adds 12 million. What we don't need is left out of the file.
+
+**Quality**, *measured* (`team/mega.py`, `mega2.py`, `mega3.py`):
+
+| dB | Voice | Guitar | Piano | Bass | Drums |
+|---|---|---|---|---|---|
+| The owner's song, against BS-RoFormer-SW (the one they liked) | 20.0 | 5.2 | 12.7 | 14.5 | 0.9 |
+| 8 other recordings (20 s each), against our teachers | 15.5 | | | 10.8 | 9.4 |
+| Our network on those 8 | 7.0 | | | 5.1 | 8.5 |
+
+- The voice of Mel-Band RoFormer was 18.3 dB in the first row (§7.1). The second row favours neither: its teachers are Mel-Band RoFormer and SCNet.
+- **Drums are its weak side.** It hardly hears the electronic drums of the owner's song, not in its separate kick, snare and cymbals either (4.0 dB for all of them together). SCNet does.
+- Guitar differs from BS-RoFormer-SW. Which of the two is right takes ears, or songs whose parts are known.
+- Parts overlap, and don't add up to the song: piano, keys and synth share sound.
+
+**In the browser** (`team/mega_export2.py`, `mega_small.py`): seven parts, 10 s at a time, the attention in slices of 8 bands, at most 6 inputs for each step that joins (WebGPU refuses 62).
+
+| | Size | Against the original, dB (lowest and highest of the seven parts) |
+|---|---|---|
+| Half precision | 228 MB | 42 to 63 |
+| 8 bits | 123 MB | 26 to 44 |
+| **Core in 8 bits, the ends in 4** | **80 MB** | **25 to 35** |
+| All in 4 bits | 92 MB before tidying | 3 to 23: the guitar breaks |
+
+17 to 19 s for 10 s of sound with WebGPU on the owner's laptop (Intel graphics). With a quarter overlap that is about 11 minutes for a song of 4:35, for all seven parts. Mel-Band RoFormer in 4 bits takes 12 s for 8 s of sound, about 9 minutes, for the voice alone. *Not tested:* without WebGPU, a phone, and memory.
+
+
 ## 8. Milestones
 
 1. **What is heard is what is stored** (D81, D83, D85). *Measured* on the owner's song: 3,751 notes heard and 3,748 stored (before: 4,224 and 3,931), one overlap of the same key (before: 94), 6.2 notes at once, and a score in G flat major.
@@ -524,3 +605,5 @@ S23 comes before milestone 3, because that is where a wrong yardstick costs most
 - **2026-12-30:** the long run is ready. The exam turned out to be unfair to our network, and was put right. Two causes of its weak bass found, the first step and the loss; the fourth round has neither. The owner: "You can just continue however long you wish."
 - **2026-12-30, afternoon:** halfway, the fourth round gives the notes to the right group as often as SCNet does, but its bass and drums stay behind. The owner pointed out that MintPlayer.AI can widen and deepen a network by itself, which our training did not use, and proposed a fresh network that grows (D93). Built (`--grow`), tried, and begun at 17:36. The fourth round is set aside at step 33,946.
 - **2027-01-01, night:** the growing network is ready: the best on recordings, not in the exam. The owner: "You can do anything you want to in order to improve the neural network", with the goal to get closer to SCNet. The sixth round began with three times as many practice songs. Halfway it was no better in the exam; the cause was looked for and found in the practice material, and the seventh round was made ready with Slakh2100 and poor recordings.
+- **2027-01-01, afternoon:** the owner tried the live site: the voice leaks too much. A team of three looked for the cause and found it in our network (§7.3). The owner compared three splitters by ear, prefers Mel-Band RoFormer, wants nothing of this on the VPS, and is willing to start over. In 4 bits it sounds the same to them. Branch `feat/mintbeats-better-splitter` begun (D96 to D99, S34 to S37).
+- **2027-01-01, later:** S36 found MVSep Mega 53, MIT, with guitar and piano, and 80 MB for seven parts (§7.4). The owner has yet to listen to it.
