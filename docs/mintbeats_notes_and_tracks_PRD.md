@@ -6,13 +6,10 @@ Started 2026-12-29. It continues stage 7 of [mintbeats_PRD.md](mintbeats_PRD.md)
 
 ## 0. Resume here
 
-- **State (2026-12-30):** S24, S25 and S26 are done. Milestones 1 and 2 (§8) are on master (#962) and on the live site. Milestone 3, a track per instrument, is on branch `feat/mintbeats-track-per-instrument`: the library of the splitter (`libs/music/splitter`) and **Split audio** in the popup are built; the network is being trained.
-- **Now: S33** (§7.2), a splitter of our own that learns from SCNet and Mel-Band RoFormer, trained with MintPlayer.AI 10.3.0. The long run of 2026-12-29 gives 90.3 % of the notes to the right group (SCNet: 91.3 %), but its bass is weak. The fourth round (2026-12-30), with a finer look at the low tones, another loss and also music that a computer plays, gives 91.8 % after 29,008 of its 58,000 steps; it was set aside at step 33,946 (6.33 dB). The bass (2.3 dB, 5.4 asked) and the drums (5.6, 9.6 asked) stay behind. It can be continued: `train --songs <songs> --data data/splitter/b2c32a160 --blocks 2 --apart 160 --half --nvidia <folder> --threads 6 --hours 11 --steps 58000`.
-- **The fifth round** (D93, the owner's idea) is ready (2027-01-01 00:38, step 71,000, `data/splitter/grow`): a fresh network that began small and grew by itself. It is the best so far on recordings that it never heard (6.56 dB), but finds fewer bass notes in the exam.
-- **The sixth round** (§7.2, 2027-01-01 02:21 to about 06:45, `data/splitter/grow-more`): that network goes on with far more music, and mistakes in the bass and the drums count double. Halfway it is better on recordings (6.68 dB) and not in the exam.
-- **Next: the seventh round** (§7.2), which goes on from the sixth with songs of Slakh2100 and with poor recordings. When it stopped, the same command continues it: `train --songs <songs> --data data/splitter/grow-slakh --apart 160 --half --nvidia <folder> --threads 6 --hours 24 --steps 90000 --grow 16x1,24x1,24x2,32x2,40x2,48x2 --shift 3 --poor 0.3 --weigh 1,2,2,1`.
-- **Then:** the exam (`own/exam.py`, `live/assign2.py`) against what §7.2 asks; the best `splitnet.onnx` as `libs/music/splitter/assets/splitter.bin`; a try in the browser with a song of BabySlakh, with its time. **That file is not in git yet:** the popup can't split without it, so the branch can't go to master before it.
-- **If S33 fails,** SCNet does it, on the VPS or in the browser (§7.1). The popup is the same for both: the splitter behind it can be replaced.
+- **State (2027-01-01):** S24, S25 and S26 are done. Milestones 1 and 2 (§8) are on master (#962). Milestone 3, a track per instrument, is in #963: the library of the splitter (`libs/music/splitter`) with its trained network, and **Split audio** in the popup.
+- **The network that the app has** (D95): that of the seventh round (§7.2) at step 107,433, stored in half precision (35 MB). It is the best of ours on recordings and in the exam. Its bass and drums are still behind SCNet and behind what S33 asked. The popup is the same for another splitter: what is behind it can be replaced.
+- **Next for the network, in a later pull request:** go on with the seventh round, which is set aside with 23,567 steps to go and its learning rate still high: `train --songs <songs> --data data/splitter/grow-slakh --apart 160 --half --nvidia <folder> --threads 6 --hours 24 --steps 90000 --grow 16x1,24x1,24x2,32x2,40x2,48x2 --shift 3 --poor 0.3 --weigh 1,2,2,1`. Then the exam (`own/exam.py`, `live/assign2.py`), the recordings (`own/realbass.py`), and `tools/half.py <splitnet.onnx> assets/splitter.bin`.
+- **Earlier rounds** (§7.2) are in `data/splitter`: `b2c32a160` (fourth), `grow` (fifth), `grow-more` (sixth).
 - **Files:** `data/notes/stage8` on the owner's computer (git ignores it): the scripts, and the split parts of the test song to listen to.
 
 ## 1. What the owner asked
@@ -239,6 +236,7 @@ Its "drift at the edges of windows" is no fault: every time in seconds goes thro
 | **D92** | The instrument of "the rest" is a vote of its notes, by the answers of our note network for keys, guitar, strings and synth lead | *Measured* (`families/vote.py`, true notes without the bass): it names the most frequent instrument for all 12 guitar recordings and 8 of 12 songs of BabySlakh; always "piano" is right for none and 6. In 22 of the 24 it names one that plays at least a quarter of the notes. Voice, bass and drums are named by the splitter itself. The visitor can change each |
 | **D93** | The splitter begins small and grows while it trains: the next size comes when the score of the test songs has not gone up for a while. It begins from nothing, and the network of the fourth round is kept | The owner's idea (2026-12-30): they think a growing network learned faster when they trained the Rubik's cube solver with MintPlayer.AI. *Not measured yet for this network* (§7.2, fifth round) |
 | **D94** | No limit of 2 minutes for splitting a song. The time is measured, and the popup shows how far it is | The owner, 2026-12-30: "I wouldn't bother about that." The limit was a proposal in S33, never asked for by the owner |
+| **D95** | The app gets our own network now, though its bass and drums miss what S33 asked. It is improved in a later stage | The owner, 2027-01-01: "stop the training, deploy this net, make sure the import-mp3/wav feature keeps working and merge the current pull-request. We can improve the net even further in a later stage" |
 
 ## 7. Spikes to come
 
@@ -453,6 +451,20 @@ The test songs and the exam stay the same. It goes on from the end of the fifth 
 **From here on the exam is easier for ours than for SCNet.** No song of it is practised with, but the sampled instruments are the same, and SCNet did not learn from them. So the 26 unheard recordings decide which network is the best, and the exam's numbers are told with this beside them.
 
 *After 4,000 steps* (step 95,177): exam bass 3.8, drums 7.4, other 9.2, 93.7 % in the right group, 51 % of the bass notes found. The test songs: 6.69 dB.
+
+*Stopped at step 107,433* (2027-01-01 10:36, 16,433 of the 40,000 steps) to go in the app (D95). The test songs: 6.68 dB. All of ours beside each other, each at its end:
+
+| | Exam: bass | Drums | Other | Notes in the right group | Bass notes found | Recordings: voice | Bass | Drums | Other | Tones right |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Fifth round | 2.9 | 6.1 | 8.4 | 91.6 % | 37 % | 7.5 | 6.4 | 7.1 | 5.7 | 84.5 % |
+| Sixth | 2.9 | 6.3 | 8.3 | 91.7 % | 37 % | 7.6 | **6.6** | **7.3** | **5.8** | 84.9 % |
+| **Seventh, in the app** | **3.9** | **7.5** | **9.5** | **93.2 %** | **49 %** | **7.7** | 6.5 | 7.2 | 5.6 | **85.1 %** |
+| Asked (S33) | 5.4 | 9.6 | 6.8 | 91 % | | | | | | |
+| SCNet | 7.4 | 11.6 | 8.8 | 91.3 % | | | | | | |
+
+*Half as large:* `tools/half.py` stores the weights in half precision, and the browser turns them into ordinary numbers when it opens the network. 70 MB becomes 35. The split differs by less than −70 dB (*measured* on one recording), and the last row was measured with that file.
+
+*In the browser* (the owner's computer, four workers): an MP3 of 3:53 took 5 minutes, notes included, and 2.7 GB of memory. A WAV of a minute took 91 s while another program used the processor too. Both are from BabySlakh: bass, drums and other came out with an instrument each, the voice was rightly called silent, and the tracks were there after a reload.
 
 *Memory at 48x2:* 15.5 GB for a moment at each save (1.3 to 4.5 GB otherwise). On 2026-12-31 at 21:17 the training was stopped during a save because the computer had too little left; it went on from that save.
 

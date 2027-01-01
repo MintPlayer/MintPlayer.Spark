@@ -9,7 +9,7 @@ docs/mintbeats_notes_and_tracks_PRD.md, §7.2 (S33).
 | `MintPlayer.MusicSplitter/pg/spectrum.pg` | `Spectrum`: the two pictures of 5.9 seconds of sound that the network gets, and the way back from its answer to sound; `SplitWindows`: a recording in windows |
 | `MintPlayer.MusicSplitter.Training` | The network, the mixer of its practice examples, and the program that trains it on the graphics card, with MintPlayer.AI |
 | `src/split.ts`, `src/worker.ts` | `split`: a whole recording in several workers at once |
-| `assets/splitter.bin` | the trained network, an ONNX file. The app serves it under `/models` |
+| `assets/splitter.bin` | the trained network, an ONNX file made by `tools/half.py` from the `splitnet.onnx` of a training. The app serves it under `/models` |
 | `fixtures`, `tools` | What the C# and the TypeScript are compared with, and what writes that |
 
 The network reads how loud each spot is, says which share of it each part has, and multiplies the plain spectrum with that. The four pictures of that
