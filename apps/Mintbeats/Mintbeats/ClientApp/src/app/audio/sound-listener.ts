@@ -1,7 +1,7 @@
 import type { Beat, HeardBeats, HeardNote, Hearing, Networks } from '@mintplayer/music-transcribe';
 import { beatOf, hear, hearBeats, steadyBeat } from '@mintplayer/music-transcribe';
 import type { SplitSong } from '@mintplayer/music-splitter';
-import { split } from '@mintplayer/music-splitter';
+import { canSplitFinely, split } from '@mintplayer/music-splitter';
 
 // The networks that listen to a recording, each in workers of its own.
 
@@ -17,7 +17,7 @@ export interface Listening {
   readonly progress: (part: number) => void;
 }
 
-const runtime = (): string => new URL('/models/ort-wasm-simd-threaded.wasm', document.baseURI).href;
+const runtime = (kind = ''): string => new URL(`/models/ort-wasm-simd-threaded${kind}.wasm`, document.baseURI).href;
 
 async function load(name: string, signal: AbortSignal): Promise<ArrayBuffer> {
   const response = await fetch(`/models/${name}`, { signal });
@@ -71,7 +71,24 @@ export function beatIn(notes: readonly HeardNote[], beats: HeardBeats | null, us
 
 /** The parts of a sound with one or two channels at the RATE of music-splitter. */
 export async function splitSound(channels: readonly Float32Array[], { signal, progress }: Listening): Promise<SplitSong> {
-  const network = new Uint8Array(await load('splitter.bin', signal));
-  const createWorker = (): Worker => new Worker(new URL('./split.worker', import.meta.url), { type: 'module' });
-  return split(channels, { network: { network, runtime: runtime() }, workers: listeners(), signal, progress, createWorker });
+  const bytes = async (name: string): Promise<Uint8Array> => new Uint8Array(await load(name, signal));
+  const mayBeFine = await canSplitFinely();
+  const [simple, fine] = await Promise.all([bytes('splitter-simple.bin'), mayBeFine ? bytes('splitter-fine.bin') : null]);
+  return split(channels, {
+    simple: {
+      network: simple,
+      runtime: runtime(),
+      workers: listeners(),
+      createWorker: () => new Worker(new URL('./split-simple.worker', import.meta.url), { type: 'module' }),
+    },
+    fine: fine === null ? undefined : {
+      network: fine,
+      runtime: runtime('.asyncify'),
+      workers: 1,
+      createWorker: () => new Worker(new URL('./split-fine.worker', import.meta.url), { type: 'module' }),
+    },
+    signal,
+    progress,
+    gaveUp: (error) => console.warn('The graphics chip can\'t split this recording, so it is split in fewer parts:', error),
+  });
 }
