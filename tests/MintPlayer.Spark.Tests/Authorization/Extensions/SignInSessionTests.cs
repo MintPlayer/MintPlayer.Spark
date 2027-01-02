@@ -312,6 +312,21 @@ public class SignInSessionTests : SparkTestDriver
             .StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
+    /// <summary>D19: none of this repository's apps hands them out.</summary>
+    [Fact]
+    public void No_app_turns_bearer_tokens_on()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root.FullName, "MintPlayer.Spark.slnx")))
+            root = root.Parent ?? throw new InvalidOperationException("The repository was not found above the test's output.");
+
+        var programs = Directory.GetDirectories(Path.Combine(root.FullName, "apps"))
+            .Select(app => Path.Combine(app, Path.GetFileName(app), "Program.cs")).Where(File.Exists).ToArray();
+
+        programs.Should().HaveCountGreaterThan(8);
+        programs.Where(p => File.ReadAllText(p).Contains(nameof(SparkAuthenticationOptions.BearerTokens))).Should().BeEmpty();
+    }
+
     // ---- the proof (D14 to D16) -----------------------------------------------------------------------------
 
     public static TheoryData<string, string, string> AccountChanges => new()

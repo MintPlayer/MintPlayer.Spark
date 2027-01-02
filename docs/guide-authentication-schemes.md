@@ -23,7 +23,7 @@ answer for module traffic", which is exactly the property F4 and F12 existed to 
 | Surface | Authentication (who are you) | Authorization (what may you do) |
 |---|---|---|
 | Spark endpoints — browser | Identity cookie | `security.json` |
-| Spark endpoints — API client | Identity bearer, or external JWT (`Spark:JwtBearer`) | `security.json` |
+| Spark endpoints — API client | external JWT (`Spark:JwtBearer`), or Identity bearer where the app turns it on (`BearerTokens`) | `security.json` |
 | Spark endpoints — anonymous | none | `security.json` (the `anonymous` group only) |
 | Inter-module: `/spark/sync/apply`, `/spark/replication/apply`, `/spark/replication/digest` | client certificate → `Module:{Name}` | **`security.json`** |
 | OAuth protocol: `/connect/token`, introspect, revoke | `client_id` + secret | the protocol's own rules — **not** `security.json` |
@@ -125,7 +125,7 @@ end.
 | Scheme | Registered by | Credential | Ambient | In composite |
 |---|---|---|---|---|
 | `Identity.Application` | `AddIdentityApiEndpoints` via `spark.AddAuthentication<TUser>()` | Session cookie | **Yes** | Yes |
-| `Identity.Bearer` | same | `Bearer` access token | No | Yes |
+| `Identity.Bearer` | same; nothing hands out its tokens unless `BearerTokens` is on ([below](#bearer-tokens-are-off-by-default)) | `Bearer` access token | No | Yes |
 | `Identity.External` | same | Transient cookie during an OAuth round trip | — | No |
 | `Identity.TwoFactorUserId` | same | Cookie holding a **partially** authenticated user between password and second factor — and, since passkeys, the in-flight WebAuthn ceremony state (see [passkeys](guide-passkeys.md)) | — | **No** |
 | `Identity.TwoFactorRememberMe` | same | "Don't ask again on this device" cookie | — | No |
@@ -138,6 +138,61 @@ kind of caller:
 |---|---|---|---|---|
 | `Spark:ModuleCertificate` | `spark.AddModuleCertificateAuthentication()` (Replication) | Client certificate, identity from `CN`, pinned per module | No | Yes |
 | `Spark:JwtBearer` | `spark.AddJwtBearerCredential(...)` (Authorization) | OAuth2/OIDC access token from a configured authority | No | Yes |
+
+### A sign-in is a session on the server
+
+The sign-in cookie is checked against a record in the app's own database, `SignInSessions` (#919). Every app with
+`AddAuthentication<TUser>()` has it, on every store, with nothing to configure. A cookie whose session ended is anonymous,
+on whichever device or in whichever copy it is. **Missing means ended**: so do an expired session and a database that
+doesn't answer.
+
+| What happens | Other devices | This device |
+|---|---|---|
+| Signing out | stay signed in | ends |
+| New password | end | stays signed in, with a new session |
+| Password reset | end | isn't signed in |
+| Suspension | end | ends |
+| Two factors on or off, a new key or new recovery codes | end | stays signed in, with a new session |
+| New email address | end | ends |
+| Account deleted | end | ends |
+| External login unlinked, passkey removed | only the sessions started with it end | stays signed in |
+| External login linked, passkey added | stay signed in | stays signed in |
+
+- It ends at once, in every process, because each request reads the record. An open `/spark/live` socket closes too.
+- **Your own code is covered.** Whatever saves a user with a new security stamp ends all sessions of that user
+  (`UserManager.UpdateSecurityStampAsync`, for example). To end them without that, call `ISparkSignInSessions.EndAllAsync(userId)`.
+- **What signing out doesn't end:** AI agents and personal access tokens (the Agents page disconnects those), a bearer token
+  (below), and the session at an identity provider, or at the apps that signed in through yours.
+- The check lives in the cookie's handler and not in its events, so `ConfigureApplicationCookie` and `EventsType` stay
+  yours. An app that gives `Identity.Application` another handler doesn't start.
+- On a relational store the table is part of the schema: run `--spark-synchronize-model` and commit the migration.
+
+### Bearer tokens are off by default
+
+`POST /spark/auth/login` signs in with a cookie (`?useCookies=true`, or `useSessionCookies=true`), and answers 400 to a
+request that asks for neither. Identity's bearer tokens aren't bound to a session: a copied one works until it expires, and
+its refresh token gives new ones, whatever the user signs out of. An app that needs them says so, which also maps
+`POST /spark/auth/refresh`:
+
+```csharp
+spark.AddAuthentication<SparkUser>(configure: auth => auth.BearerTokens = true);
+```
+
+For scripts and AI agents, use a personal access token instead: the user sees it, and can end it.
+
+### What a session alone may not do
+
+A change that gives lasting access needs more than being signed in: a sign-in of at most `AccountChangeMaxAge` ago
+(15 minutes), or proof of who the user is. That covers linking a login, adding a passkey, a first password, a new email
+address, two-factor changes and seeing the key, a new personal access token, and more rights for an agent. Otherwise a
+borrowed session could add a way in that outlives it.
+
+- The server answers 403 with `reauthentication_required`. `POST /spark/auth/manage/reauthenticate` takes the
+  password or a passkey, and gives the browser a new session. `GET` on it says what the user can prove with.
+- `@mintplayer/ng-spark` does this by itself: `sparkAuthInterceptor` opens the dialog and sends the request again.
+- A user with no password and no passkey signs out and in again.
+- **For an action of your own:** inject `ISparkReauthentication` and `await reauthentication.RequireAsync()` before the
+  change, in an endpoint or a custom action.
 
 ### Passkeys are a credential, not a scheme
 
@@ -504,9 +559,8 @@ Each demo's `App_Data/securityPosture.txt` states its anonymous surface in one c
   proves the principal is anonymous, and `CredentialSchemeTests` proves the antiforgery gate stays
   armed — but nothing asserts that a garbage bearer token yields exactly the `anonymous` group's rights on a real
   permission check.
-- **Logout is not proven to revoke anything.** `LogoutTests` asserts that `SignOutAsync` was *called*
-  with the right scheme, against a mock. No test logs in, logs out, and retries with the stale
-  cookie.
+- ~~**Logout is not proven to revoke anything.**~~ Closed by #919: `SignInSessionTests` signs in, signs out and sends the
+  old cookie again, on every store.
 - **A 2FA-pending principal is not tested against a Spark endpoint.** It is excluded by construction
   — the two-factor schemes are never registered as credentials, so the composite never consults them
   — which is a strong argument but not a test. The equivalent guarantee *is* tested for the identity
@@ -543,7 +597,7 @@ Since #460 M5 most of it is **Spark's own** (endpoint classes in `Endpoints/Acco
 `resendConfirmationEmail`, `confirmEmail`, `forgotPassword`, `resetPassword` and `POST manage/info`
 are filtered out of `MapIdentityApi` and mapped by Spark with the same contracts, alongside the
 account routes `MapIdentityApi` never had (`confirm-email`, `manage/password`, `manage/profile`,
-`manage/2fa/authenticator-uri`, `manage/personal-data`, `DELETE manage/account`). Only `login`,
+`manage/2fa/authenticator-uri`, `manage/reauthenticate`, `manage/personal-data`, `DELETE manage/account`). Only `login`,
 `refresh`, `manage/2fa` and `GET manage/info` are still Microsoft's. An application that signs users
 in exclusively through an external provider does not want most of it, and `SparkLocalCredentials`
 chooses how much is mapped:
@@ -559,7 +613,7 @@ spark.AddGitHub(options => { /* … */ });
 | `register` | POST | Spark | ✓ | — | — |
 | `resendConfirmationEmail` | POST | Spark | ✓ | — | — |
 | `login` | POST | Identity | ✓ | ✓ | — |
-| `refresh` | POST | Identity | ✓ | ✓ | — |
+| `refresh`, only with `BearerTokens` | POST | Identity | ✓ | ✓ | — |
 | `forgotPassword` | POST | Spark | ✓ | ✓ | — |
 | `resetPassword` | POST | Spark | ✓ | ✓ | — |
 | `manage/info` | POST | Spark | ✓ | ✓ | — |
@@ -570,6 +624,8 @@ spark.AddGitHub(options => { /* … */ });
 | `manage/2fa` | POST | Identity | ✓ | ✓ | ✓ |
 | `manage/profile` | GET, POST | Spark | ✓ | ✓ | ✓ |
 | `manage/2fa/authenticator-uri` | GET | Spark | ✓ | ✓ | ✓ |
+| `manage/reauthenticate` | GET, POST | Spark | ✓ | ✓ | ✓ |
+| `manage/reauthenticate/passkey-options`, only with passkeys | POST | Spark | ✓ | ✓ | ✓ |
 | `manage/personal-data` | GET | Spark | ✓ | ✓ | ✓ |
 | `manage/account` | DELETE | Spark | ✓ | ✓ | ✓ |
 

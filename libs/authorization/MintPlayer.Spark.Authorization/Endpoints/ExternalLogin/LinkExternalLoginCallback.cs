@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using MintPlayer.AspNetCore.Endpoints;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Authorization.Configuration;
+using MintPlayer.Spark.Authorization.Endpoints.Account;
 using MintPlayer.Spark.Authorization.Extensions;
 using MintPlayer.Spark.Authorization.Identity;
 
@@ -85,7 +86,7 @@ internal sealed partial class LinkExternalLoginCallback<TUser> : IGetEndpoint
 
         // Nothing about the session changed except which credentials reach it, and the external
         // cookie is spent; refreshing keeps this consistent with the unlink path.
-        await signInManager.RefreshSignInAsync(user);
+        await SparkAccount.RefreshUnchangedCookieAsync(signInManager, httpContext.User, user);
         antiforgery.GetAndStoreTokens(httpContext);
         return SparkAuthenticationExtensions.ExternalLoginOutcome(httpContext, safeReturnUrl, error: null);
     }

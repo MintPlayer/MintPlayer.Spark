@@ -58,7 +58,7 @@ may no longer read, ends its subscription with `gone` — the same answer for bo
 | `MaxSocketsPerUser` | `5` | Per signed-in user, else per IP address; the next socket is closed with `4429`. |
 | `Heartbeat` | `00:00:30` | A `ping` frame after this much silence (below nginx's default 60 s `proxy_read_timeout`). |
 | `SendTimeout` | `00:00:10` | A frame the client has not taken by then aborts the socket (slow consumer). |
-| `Revalidate` | `00:01:00` | Every subscription is re-evaluated at least this often. |
+| `Revalidate` | `00:01:00` | Every subscription is re-evaluated at least this often, and the sign-in session is checked again. |
 | `MaxSocketLifetime` | `00:30:00` | The socket closes with `4401` at this age or at the login ticket's expiry, whichever is first; the client reconnects with its current cookie. |
 | `IndexWait` | `00:00:05` | How long a query re-run waits for the indexes over a changed collection to catch up first (a failure bound). When it runs out, the page is read anyway (a warning is logged) and read again, waiting again, after a back-off that starts at `Throttle` and doubles; once the back-off reaches `Revalidate`, `Revalidate` takes over. A page read stale (a row's new values in its old place) is therefore corrected once the index caught up, without another write. |
 | `MaxMessageBytes` | `65536` | The largest client frame accepted, and the largest message a channel of your own may send. |
@@ -209,7 +209,7 @@ assign `set`.
 
 | Code | Meaning | Client |
 |---|---|---|
-| `4401` | Re-authenticate: the login ticket expired or the socket reached `MaxSocketLifetime`. | Reconnect at once and resubscribe (the cookie is validated afresh). |
+| `4401` | Re-authenticate: the login ticket expired, the socket reached `MaxSocketLifetime`, or the sign-in session ended (reason `Session ended`; at once in the process that ended it, elsewhere within `Revalidate`). | Reconnect at once and resubscribe (the cookie is validated afresh). After `Session ended`, wait 1.5 s first: a new password also gives this browser a new cookie, which may still be on its way. |
 | `4429` | Too many sockets for this user. | Do not reconnect until asked; surface it. |
 | `1009` | A client frame was too large. | A bug: do not retry blindly. |
 | `1000`, `1001`, `1006`, other | Normal close, server going away, network loss, slow consumer (abort). | Reconnect with backoff and jitter, then resubscribe everything (each subscription gets a fresh `po`/`result`). |

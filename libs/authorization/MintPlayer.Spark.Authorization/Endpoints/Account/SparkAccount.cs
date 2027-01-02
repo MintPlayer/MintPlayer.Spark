@@ -110,6 +110,17 @@ internal static class SparkAccount
             await signInManager.RefreshSignInAsync(user);
     }
 
+    /// <summary>
+    /// The same after a change that leaves the security stamp as it is. ⚠️ Only while the cookie still has the user's stamp: a
+    /// request that was under way when the password changed elsewhere would otherwise renew an ended session into a valid one.
+    /// </summary>
+    internal static async Task RefreshUnchangedCookieAsync<TUser>(SignInManager<TUser> signInManager, ClaimsPrincipal principal, TUser user)
+        where TUser : SparkUser
+    {
+        if (await signInManager.ValidateSecurityStampAsync(principal) is not null)
+            await RefreshCookieAsync(signInManager, principal, user);
+    }
+
     /// <summary>The 403 on which the client asks who the user is, and sends the request again (#919 D17).</summary>
     internal static IResult ReauthenticationRequired()
         => Results.Json(new { error = Abstractions.Authentication.SparkReauthenticationRequiredException.Code }, statusCode: StatusCodes.Status403Forbidden);

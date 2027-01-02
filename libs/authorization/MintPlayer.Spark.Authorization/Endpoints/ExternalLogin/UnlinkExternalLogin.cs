@@ -86,7 +86,7 @@ internal sealed partial class UnlinkExternalLogin<TUser> : IPostEndpoint
 
         await removed.EndAsync(user.Id!, startedWith => SignInMethods.IsExternal(startedWith, provider, providerKey));
         // This device stays signed in, with a new session, also when that login started it.
-        await SparkAccount.RefreshCookieAsync(signInManager, httpContext.User, user);
+        await SparkAccount.RefreshUnchangedCookieAsync(signInManager, httpContext.User, user);
         return Results.Ok(new { unlinked = true });
     }
 }

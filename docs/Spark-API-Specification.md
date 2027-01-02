@@ -307,7 +307,7 @@ One multiplexed socket per browser tab for every `"live": true` object and query
 - **Client → server** (one JSON object per text frame): `subscribe`, `update`, `unsubscribe`, each naming its subscription in `sub`. A `po` subscription's body is exactly that of `POST /spark/po/load`; a `query` subscription's is exactly that of `POST /spark/queries/execute`; a `channel` subscription's is `{ kind, key }`.
 - **Server → client**: `po`, `poPatch`, `gone`, `result`, `patch`, `open` and `message` (a channel), `error` (`unavailable` / `invalid` / `limit` / `failed`), `ping`. Every push of an object or a query re-runs the matching HTTP read under the viewer's principal; a channel's access is asked again at least every `Revalidate`.
 - **Non-matching requests**: `400 Bad Request` if the request isn't a WebSocket upgrade.
-- **Close codes**: `4401` re-authenticate (ticket expiry or `MaxSocketLifetime`), `4429` too many sockets for this user, `1009` frame too large.
+- **Close codes**: `4401` re-authenticate (ticket expiry, `MaxSocketLifetime`, or the sign-in session ended), `4429` too many sockets for this user, `1009` frame too large.
 
 ---
 

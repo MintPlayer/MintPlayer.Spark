@@ -56,7 +56,7 @@ public class ExternalLoginManagementTests : SparkTestDriver
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
             var identity = new ClaimsIdentity(
-                [new Claim(ClaimTypes.NameIdentifier, "users/alice")], TestScheme);
+                [new Claim(ClaimTypes.NameIdentifier, "users/alice")], IdentityConstants.ApplicationScheme);
             return Task.FromResult(AuthenticateResult.Success(
                 new AuthenticationTicket(new ClaimsPrincipal(identity), TestScheme)));
         }
@@ -77,6 +77,7 @@ public class ExternalLoginManagementTests : SparkTestDriver
             logins ?? [new UserLoginInfo("GitHub", "gh-1", "GitHub")]);
         _userManager.HasPasswordAsync(_user).Returns(hasPassword);
         _userManager.UpdateAsync(_user).Returns(IdentityResult.Success);
+        _signInManager.ValidateSecurityStampAsync(Arg.Any<ClaimsPrincipal>()).Returns(_user);
         _userManager.AddLoginAsync(_user, Arg.Any<UserLoginInfo>()).Returns(IdentityResult.Success);
 
         var host = await new HostBuilder()

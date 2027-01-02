@@ -246,7 +246,7 @@ internal sealed partial class SparkPasskeyAccount<TUser> : ISparkPasskeyAccount
         // The phone that was lost is still signed in with it (#919 D12). This device stays, with a new session.
         var startedWithIt = SignInMethods.Passkey(id);
         await removed.EndAsync(current.Id!, startedWith => string.Equals(startedWith, startedWithIt, StringComparison.Ordinal));
-        await SparkAccount.RefreshCookieAsync(signInManager, httpContextAccessor.HttpContext!.User, current);
+        await SparkAccount.RefreshUnchangedCookieAsync(signInManager, httpContextAccessor.HttpContext!.User, current);
         return SparkPasskeyOutcome.Done;
     }
 }
