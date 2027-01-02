@@ -27,11 +27,16 @@ internal sealed partial class AuthenticatorUri<TUser> : IGetEndpoint
     [Inject] private readonly IOptions<SparkAuthenticationOptions> options;
     [Inject] private readonly SparkQrCodeRenderer qrCodeRenderer;
     [Inject] private readonly IHostEnvironment? environment;
+    [Inject] private readonly Abstractions.Authentication.ISparkReauthentication reauthentication;
 
     public async Task<IResult> HandleAsync(HttpContext httpContext)
     {
         if (await userManager.GetUserAsync(httpContext.User) is not { } user)
             return Results.NotFound();
+
+        // Whoever reads the key has the second factor for good.
+        if (!await reauthentication.IsRecentAsync())
+            return SparkAccount.ReauthenticationRequired();
 
         var key = await userManager.GetAuthenticatorKeyAsync(user);
         if (string.IsNullOrEmpty(key))

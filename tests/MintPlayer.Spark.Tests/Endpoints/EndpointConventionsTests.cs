@@ -175,6 +175,8 @@ public class EndpointConventionsTests
         new("SparkIdentityProviderExtensions.cs", "Map",
             "not a route: OidcUserEndpoints.Map closes the user-generic /connect endpoints and maps them "
             + "through MapEndpoint<T>()"),
+        new("SplitGrowth.cs", "Map",
+            "not a route: it maps the channels of a smaller network onto those of a larger one (#973)"),
         new("WebhookReceiverEndpoints.cs", "MapPost",
             "#691 D36 (docs/apps_webhooks_PRD.md): MintPlayer.Webhooks.Receiver.AspNetCore is a standalone package for any ASP.NET Core app (no "
             + "Spark, no endpoint generator), MapWebhookReceiver takes the caller's route pattern, and the signature "

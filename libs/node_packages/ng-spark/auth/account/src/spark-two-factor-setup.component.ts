@@ -279,7 +279,12 @@ export class SparkTwoFactorSetupComponent {
       this.authenticator.set(null);
       return;
     }
-    const uri = await this.auth.authenticatorUri();
+    let uri = await this.auth.authenticatorUri();
+    // The user was asked who they are only now, and the key is made by the request before it.
+    if (!uri.success && uri.error === 'no_authenticator_key') {
+      await this.auth.twoFactor();
+      uri = await this.auth.authenticatorUri();
+    }
     this.authenticator.set(uri.success && uri.value ? uri.value : null);
     if (!uri.success) this.messages.set(accountMessages(uri));
   }

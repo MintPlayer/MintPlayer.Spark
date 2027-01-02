@@ -37,6 +37,15 @@ public class ExternalLoginManagementTests : SparkTestDriver
 
     private UserManager<SparkUser> _userManager = null!;
     private SignInManager<SparkUser> _signInManager = null!;
+    private readonly IUserLoginStore<SparkUser> _store = Substitute.For<IUserLoginStore<SparkUser>>();
+    private bool _recent = true;
+
+    /// <summary>The proof of who the user is: the manager here is a stub, which has no sign-in to be recent.</summary>
+    private sealed class Proof(Func<bool> recent) : MintPlayer.Spark.Abstractions.Authentication.ISparkReauthentication
+    {
+        public Task<bool> IsRecentAsync() => Task.FromResult(recent());
+        public Task<bool> IsWithinAsync(TimeSpan maxAge) => Task.FromResult(recent());
+    }
     private readonly SparkUser _user = new() { Id = "users/alice", Email = "alice@test.org" };
 
     /// <summary>Signs every request in, so the endpoints' own behaviour is what is under test.</summary>
@@ -47,7 +56,7 @@ public class ExternalLoginManagementTests : SparkTestDriver
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
             var identity = new ClaimsIdentity(
-                [new Claim(ClaimTypes.NameIdentifier, "users/alice")], TestScheme);
+                [new Claim(ClaimTypes.NameIdentifier, "users/alice")], IdentityConstants.ApplicationScheme);
             return Task.FromResult(AuthenticateResult.Success(
                 new AuthenticationTicket(new ClaimsPrincipal(identity), TestScheme)));
         }
@@ -67,8 +76,8 @@ public class ExternalLoginManagementTests : SparkTestDriver
         _userManager.GetLoginsAsync(_user).Returns(
             logins ?? [new UserLoginInfo("GitHub", "gh-1", "GitHub")]);
         _userManager.HasPasswordAsync(_user).Returns(hasPassword);
-        _userManager.RemoveLoginAsync(_user, Arg.Any<string>(), Arg.Any<string>())
-            .Returns(IdentityResult.Success);
+        _userManager.UpdateAsync(_user).Returns(IdentityResult.Success);
+        _signInManager.ValidateSecurityStampAsync(Arg.Any<ClaimsPrincipal>()).Returns(_user);
         _userManager.AddLoginAsync(_user, Arg.Any<UserLoginInfo>()).Returns(IdentityResult.Success);
 
         var host = await new HostBuilder()
@@ -112,6 +121,8 @@ public class ExternalLoginManagementTests : SparkTestDriver
                             .RequireAuthenticatedUser().Build());
                     services.AddScoped(_ => _signInManager);
                     services.AddScoped(_ => _userManager);
+                    services.AddScoped<IUserStore<SparkUser>>(_ => _store);
+                    services.AddScoped<MintPlayer.Spark.Abstractions.Authentication.ISparkReauthentication>(_ => new Proof(() => _recent));
                 })
                 .Configure(app =>
                 {
@@ -193,8 +204,8 @@ public class ExternalLoginManagementTests : SparkTestDriver
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await response.Content.ReadAsStringAsync()).Should().Contain("last_credential");
-        await _userManager.DidNotReceive().RemoveLoginAsync(
-            Arg.Any<SparkUser>(), Arg.Any<string>(), Arg.Any<string>());
+        await _store.DidNotReceive().RemoveLoginAsync(
+            Arg.Any<SparkUser>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -211,7 +222,10 @@ public class ExternalLoginManagementTests : SparkTestDriver
             "/spark/auth/external-logins/unlink?provider=GitHub&providerKey=gh-1", null);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        await _userManager.Received(1).RemoveLoginAsync(_user, "GitHub", "gh-1");
+        // Through the store: UserManager's own renews the security stamp, which signs out every device (#919 D12).
+        await _store.Received(1).RemoveLoginAsync(_user, "GitHub", "gh-1", Arg.Any<CancellationToken>());
+        await _userManager.Received(1).UpdateAsync(_user);
+        await _userManager.DidNotReceive().RemoveLoginAsync(Arg.Any<SparkUser>(), Arg.Any<string>(), Arg.Any<string>());
         await _signInManager.Received(1).RefreshSignInAsync(_user);
     }
 
@@ -250,8 +264,8 @@ public class ExternalLoginManagementTests : SparkTestDriver
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await response.Content.ReadAsStringAsync()).Should().Contain("login_not_found");
-        await _userManager.DidNotReceive().RemoveLoginAsync(
-            Arg.Any<SparkUser>(), Arg.Any<string>(), Arg.Any<string>());
+        await _store.DidNotReceive().RemoveLoginAsync(
+            Arg.Any<SparkUser>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     /// <summary>
@@ -358,6 +372,24 @@ public class ExternalLoginManagementTests : SparkTestDriver
 
         _signInManager.Received(1).ConfigureExternalAuthenticationProperties(
             "GitLab", Arg.Any<string?>(), "users/alice");
+    }
+
+    /// <summary>#919 D15: at the start, and again when the provider sends the user back.</summary>
+    [Theory]
+    [InlineData("external-logins/link?provider=GitLab&returnUrl=%2Faccount&popup=1")]
+    [InlineData("link-external-login-callback?popup=1&returnUrl=%2Faccount")]
+    public async Task Attaching_asks_for_a_recent_proof_of_who_the_user_is(string url)
+    {
+        _recent = false;
+        using var server = await StartHostAsync(SparkExternalLoginLinking.WhenSignedIn);
+        _signInManager.GetExternalLoginInfoAsync(Arg.Any<string>())
+            .Returns(new ExternalLoginInfo(new ClaimsPrincipal(new ClaimsIdentity()), "GitLab", "gl-9", "GitLab"));
+        using var client = server.CreateClient();
+
+        var response = await client.GetAsync("/spark/auth/" + url);
+
+        ExternalLoginPopupPayload.ErrorFrom(await response.Content.ReadAsStringAsync()).Should().Be("reauthentication_required");
+        await _userManager.DidNotReceiveWithAnyArgs().AddLoginAsync(default!, default!);
     }
 
     /// <summary>#490 D1: the attach challenge takes the sign-in challenge's nonce rule.</summary>

@@ -29,6 +29,8 @@ internal sealed partial class UpdateInfo<TUser> : IPostEndpoint<InfoRequest>
     [Inject] private readonly SparkAccountMail<TUser> accountMail;
     [Inject] private readonly IOptions<SparkAuthenticationOptions> options;
     [Inject] private readonly IHttpContextAccessor httpContextAccessor;
+    [Inject] private readonly SignInManager<TUser> signInManager;
+    [Inject] private readonly Abstractions.Authentication.ISparkReauthentication reauthentication;
 
     protected override ValueTask<IResult> OnBindFailedAsync(HttpContext context, EndpointBindingException? failure)
         => SparkAccount.BindFailed(context, failure);
@@ -54,6 +56,10 @@ internal sealed partial class UpdateInfo<TUser> : IPostEndpoint<InfoRequest>
         if (!string.IsNullOrEmpty(request.NewEmail) && !SparkAccount.IsValidEmail(request.NewEmail))
             return SparkAccount.Problem(IdentityResult.Failed(userManager.ErrorDescriber.InvalidEmail(request.NewEmail)));
 
+        // Whoever reads the mail of the new address can reset the password.
+        if (changesEmail && !await reauthentication.IsRecentAsync())
+            return SparkAccount.ReauthenticationRequired();
+
         if (!string.IsNullOrEmpty(request.NewPassword))
         {
             if (string.IsNullOrEmpty(request.OldPassword))
@@ -67,6 +73,8 @@ internal sealed partial class UpdateInfo<TUser> : IPostEndpoint<InfoRequest>
             var changed = await userManager.ChangePasswordAsync(user, request.OldPassword, request.NewPassword);
             if (!changed.Succeeded)
                 return SparkAccount.Problem(changed);
+
+            await SparkAccount.RefreshCookieAsync(signInManager, context.User, user);
         }
 
         if (changesEmail)

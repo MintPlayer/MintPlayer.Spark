@@ -10,9 +10,10 @@ import {
 } from '@angular/common/http';
 import { provideRouter, Router, Routes } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
 
 import { sparkAuthInterceptor } from './spark-auth.interceptor';
+import { SparkReauthenticationService } from '@mintplayer/ng-spark/auth/reauthentication';
 import { SPARK_AUTH_CONFIG, defaultSparkAuthConfig } from '@mintplayer/ng-spark/auth/models';
 import { nextNavigationEnd, StubComponent } from '../../src/test-utils';
 
@@ -27,14 +28,17 @@ describe('sparkAuthInterceptor', () => {
   let http: HttpClient;
   let httpTesting: HttpTestingController;
   let harness: RouterTestingHarness;
+  const prove = vi.fn();
 
   beforeEach(async () => {
+    prove.mockReset();
     TestBed.configureTestingModule({
       providers: [
         provideRouter(routes),
         provideHttpClient(withInterceptors([sparkAuthInterceptor])),
         provideHttpClientTesting(),
         { provide: SPARK_AUTH_CONFIG, useValue: defaultSparkAuthConfig },
+        { provide: SparkReauthenticationService, useValue: { prove } },
       ],
     });
     harness = await RouterTestingHarness.create();
@@ -44,6 +48,53 @@ describe('sparkAuthInterceptor', () => {
 
     http = TestBed.inject(HttpClient);
     httpTesting = TestBed.inject(HttpTestingController);
+  });
+
+  describe('a 403 reauthentication_required', () => {
+    const forbidden = { status: 403, statusText: 'Forbidden' };
+    const post = (body: unknown) => new Promise<unknown>((resolve, reject) => {
+      http.post('/spark/auth/manage/info', body).subscribe({ next: resolve, error: reject });
+    });
+
+    for (const answer of [{ error: 'reauthentication_required' }, { result: { error: 'reauthentication_required' }, operations: [] }]) {
+      it(`asks who the user is and sends the request again (${'result' in answer ? 'an envelope' : 'a plain answer'})`, async () => {
+        prove.mockResolvedValue(true);
+        const done = post({ newEmail: 'a@b.c' });
+        httpTesting.expectOne('/spark/auth/manage/info').flush(answer, forbidden);
+        const again = await vi.waitFor(() => httpTesting.expectOne('/spark/auth/manage/info'));
+        expect(again.request.body).toEqual({ newEmail: 'a@b.c' });
+        again.flush({ ok: true });
+        expect(await done).toEqual({ ok: true });
+        expect(prove).toHaveBeenCalledTimes(1);
+      });
+    }
+
+    it('sends it again once only', async () => {
+      prove.mockResolvedValue(true);
+      const done = post({});
+      httpTesting.expectOne('/spark/auth/manage/info').flush({ error: 'reauthentication_required' }, forbidden);
+      (await vi.waitFor(() => httpTesting.expectOne('/spark/auth/manage/info'))).flush({ error: 'reauthentication_required' }, forbidden);
+      await expect(done).rejects.toMatchObject({ status: 403 });
+      expect(prove).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the refusal when the user cancels', async () => {
+      prove.mockResolvedValue(false);
+      const done = post({});
+      httpTesting.expectOne('/spark/auth/manage/info').flush({ error: 'reauthentication_required' }, forbidden);
+      await expect(done).rejects.toMatchObject({ status: 403 });
+      httpTesting.expectNone('/spark/auth/manage/info');
+    });
+
+    it('asks nothing for a request that brought a wrong password, or for another refusal', async () => {
+      const wrong = post({ password: 'x' });
+      httpTesting.expectOne('/spark/auth/manage/info').flush({ error: 'reauthentication_required' }, forbidden);
+      await expect(wrong).rejects.toMatchObject({ status: 403 });
+      const other = post({});
+      httpTesting.expectOne('/spark/auth/manage/info').flush({ error: 'no' }, forbidden);
+      await expect(other).rejects.toMatchObject({ status: 403 });
+      expect(prove).not.toHaveBeenCalled();
+    });
   });
 
   it('passes successful responses through untouched (no navigation)', async () => {

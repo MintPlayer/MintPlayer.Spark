@@ -45,9 +45,9 @@ class FakeWebSocket {
     this.onmessage?.({ data: JSON.stringify(frame) } as MessageEvent);
   }
 
-  serverClose(code: number) {
+  serverClose(code: number, reason = '') {
     this.readyState = 3;
-    this.onclose?.({ code } as CloseEvent);
+    this.onclose?.({ code, reason } as CloseEvent);
   }
 
   ops(op?: string) {
@@ -409,6 +409,22 @@ describe('SparkLiveService', () => {
       expect(sockets()).toHaveLength(2);
       lastSocket().open();
       expect(lastSocket().ops('subscribe').map(s => s.sub)).toEqual(['s1', 's2']);
+    });
+
+    it('waits for the new cookie when the sign-in session ended, and resubscribes', () => {
+      const live = configure();
+      const watch = collect<LiveQueryEvent>(live.watchQuery(request));
+      lastSocket().open();
+
+      lastSocket().serverClose(4401, 'Session ended');
+      vi.advanceTimersByTime(1000);
+      expect(sockets()).toHaveLength(1);
+      vi.advanceTimersByTime(1000);
+
+      expect(sockets()).toHaveLength(2);
+      lastSocket().open();
+      expect(lastSocket().ops('subscribe')).toHaveLength(1);
+      expect(watch.completed).toBe(false);
     });
 
     it('a 4401 again within seconds stops and surfaces it', () => {

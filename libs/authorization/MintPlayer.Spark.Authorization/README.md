@@ -88,8 +88,8 @@ hand. They live under `/spark/auth/`:
 |---|---|---|---|
 | `/spark/auth/register` | POST | Full | Register (`email`, `password`, `userName`); mails a confirmation link |
 | `/spark/auth/resendConfirmationEmail` | POST | Full | Re-send the confirmation link (unconfirmed accounts only) |
-| `/spark/auth/login` | POST | Full, SignInOnly | Log in with **email or user name** (cookie with `?useCookies=true`, else bearer) |
-| `/spark/auth/refresh` | POST | Full, SignInOnly | Refresh a bearer token |
+| `/spark/auth/login` | POST | Full, SignInOnly | Log in with **email or user name** (`?useCookies=true`; without it a 400, or a bearer token where `BearerTokens` is on) |
+| `/spark/auth/refresh` | POST | Full, SignInOnly | Refresh a bearer token; mapped only where `BearerTokens` is on |
 | `/spark/auth/forgotPassword` | POST | Full, SignInOnly | Mail a reset link — also to an **unconfirmed** address |
 | `/spark/auth/resetPassword` | POST | Full, SignInOnly | Complete a reset; **confirms the email** |
 | `/spark/auth/confirmEmail` | GET | all | Legacy mailbox link (plain-text answer) |
@@ -99,14 +99,18 @@ hand. They live under `/spark/auth/`:
 | `/spark/auth/manage/profile` | GET / POST | all | User name, `preferredCulture` (mail language) + app fields (`ISparkProfileContributor<TUser>`) |
 | `/spark/auth/manage/2fa` | POST | all | Microsoft's 2FA management (creates the authenticator key) |
 | `/spark/auth/manage/2fa/authenticator-uri` | GET | all | `{ sharedKey, authenticatorUri, qrCodeSvg }`, `Cache-Control: no-store` |
+| `/spark/auth/manage/reauthenticate` | GET / POST | all | What the user can prove with / `{ password }` or `{ credentialJson }`: proof before a lasting change |
 | `/spark/auth/manage/personal-data` | GET | all | GDPR export: the account + `ISparkPersonalDataContributor` sections |
 | `/spark/auth/manage/account` | DELETE | all | GDPR deletion, re-authentication required |
 | `/spark/auth/me` | GET | all | Current user info |
-| `/spark/auth/logout` | POST | all | Log out (requires XSRF token) |
+| `/spark/auth/logout` | POST | all | Log out: ends the session on the server (requires XSRF token) |
 | `/spark/auth/csrf-refresh` | POST | all | Get a fresh CSRF token |
 
 Every mutating route carries the antiforgery stamp, anonymous ones included; the one stated
-exemption is Microsoft's bearer `/refresh` (its credential travels in the body).
+exemption is Microsoft's bearer `/refresh` (its credential travels in the body), which isn't mapped by default.
+
+A sign-in is a session on the server. What ends it, and which changes ask for the password or a passkey again, is in
+[the guide](../../../docs/guide-authentication-schemes.md#a-sign-in-is-a-session-on-the-server).
 
 #### Sign-in identifier (#460 D4)
 

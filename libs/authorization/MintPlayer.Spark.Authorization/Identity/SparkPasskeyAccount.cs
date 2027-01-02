@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Authorization.Configuration;
+using MintPlayer.Spark.Authorization.Endpoints.Account;
 using MintPlayer.Spark.Authorization.Extensions;
 
 namespace MintPlayer.Spark.Authorization.Identity;
@@ -88,6 +89,8 @@ internal sealed partial class SparkPasskeyAccount<TUser> : ISparkPasskeyAccount
     [Inject] private readonly UserManager<TUser> userManager;
     [Inject] private readonly SignInManager<TUser> signInManager;
     [Inject] private readonly IOptions<SparkAuthenticationOptions> options;
+    [Inject] private readonly Abstractions.Authentication.ISparkReauthentication reauthentication;
+    [Inject] private readonly IRemovedSignInMethod removed;
 
     private TUser? user;
     private bool resolved;
@@ -130,6 +133,9 @@ internal sealed partial class SparkPasskeyAccount<TUser> : ISparkPasskeyAccount
         if (await UserAsync() is not { } current)
             return null;
 
+        // Before the browser is asked for anything: RegisterAsync asks again, and is the one that counts.
+        await reauthentication.RequireAsync();
+
         var entity = new PasskeyUserEntity
         {
             Id = await userManager.GetUserIdAsync(current),
@@ -152,6 +158,9 @@ internal sealed partial class SparkPasskeyAccount<TUser> : ISparkPasskeyAccount
 
         if (string.IsNullOrWhiteSpace(credentialJson))
             return SparkPasskeyOutcome.Refused;
+
+        // A passkey signs in for good, so a session alone doesn't get to add one (#919 D15).
+        await reauthentication.RequireAsync();
 
         PasskeyAttestationResult attestation;
         try
@@ -231,6 +240,13 @@ internal sealed partial class SparkPasskeyAccount<TUser> : ISparkPasskeyAccount
         }
 
         var result = await userManager.RemovePasskeyAsync(current, id);
-        return result.Succeeded ? SparkPasskeyOutcome.Done : SparkPasskeyOutcome.Refused;
+        if (!result.Succeeded)
+            return SparkPasskeyOutcome.Refused;
+
+        // The phone that was lost is still signed in with it (#919 D12). This device stays, with a new session.
+        var startedWithIt = SignInMethods.Passkey(id);
+        await removed.EndAsync(current.Id!, startedWith => string.Equals(startedWith, startedWithIt, StringComparison.Ordinal));
+        await SparkAccount.RefreshUnchangedCookieAsync(signInManager, httpContextAccessor.HttpContext!.User, current);
+        return SparkPasskeyOutcome.Done;
     }
 }

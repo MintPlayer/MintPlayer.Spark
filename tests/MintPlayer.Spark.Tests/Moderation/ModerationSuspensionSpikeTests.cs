@@ -26,10 +26,12 @@ public class ModerationSuspensionSpikeTests(ITestOutputHelper output) : MintPlay
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(30);
 
     [Fact]
-    public async Task S_MOD_C_a_cookie_survives_until_the_next_stamp_validation_and_a_bearer_token_until_it_expires()
+    public async Task S_MOD_C_a_cookie_ends_at_once_and_a_bearer_token_when_it_expires()
     {
         var clock = new MoClock { Now = DateTimeOffset.UtcNow };
         await using var host = await AccountTestHost.StartAsync(Database,
+            // Off by default (#919 D18): that no suspension ends these at once is why.
+            configure: o => o.BearerTokens = true,
             services: s =>
             {
                 s.RemoveAll<TimeProvider>();
@@ -93,8 +95,8 @@ public class ModerationSuspensionSpikeTests(ITestOutputHelper output) : MintPlay
         output.WriteLine($"S-MOD-C refresh after suspension: {(int)refreshed.StatusCode}; new password sign-in: {(int)relogin.StatusCode}");
 
         rows.Should().Equal(
-            "0 min: cookie=True bearer=True",
-            "29 min: cookie=True bearer=True",
+            "0 min: cookie=False bearer=True",
+            "29 min: cookie=False bearer=True",
             "31 min: cookie=False bearer=True",
             "59 min: cookie=False bearer=True",
             "61 min: cookie=False bearer=False");

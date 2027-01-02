@@ -93,6 +93,34 @@ public class LiveSessionTests(ITestOutputHelper output) : OrganizationsTestHost
         }
     }
 
+    /// <summary>#919 D21: in this process at once, and otherwise when the socket asks again.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_socket_of_a_session_that_ended_closes_and_another_users_stays(bool inThisProcess)
+    {
+        ExtraServices = services => services.Configure<SparkLiveOptions>(o => o.Revalidate = TimeSpan.FromSeconds(inThisProcess ? 60 : 1));
+        var ann = await UserWithPasswordAsync("ann");
+        var bob = await UserWithPasswordAsync("bob");
+        await using var hers = await ConnectAsync(await SignInAsync(ann.UserName!));
+        await using var his = await ConnectAsync(await SignInAsync(bob.UserName!));
+
+        if (inThisProcess)
+        {
+            await Factory.GetService<MintPlayer.Spark.Abstractions.Authentication.ISparkSignInSessions>().EndAllAsync(ann.Id!);
+        }
+        else
+        {
+            using var session = Factory.OpenSession();
+            foreach (var one in await session.LoadStartingWithAsync<SignInSession>(SignInSessionIds.Prefix(ann.Id!), 0, 100, null))
+                session.Delete(one);
+            await session.SaveChangesAsync();
+        }
+
+        (await hers.ClosedAsync(TimeSpan.FromSeconds(30))).Should().Be((WebSocketCloseStatus)LiveCodes.CloseReauthenticate);
+        his.State.Should().Be(WebSocketState.Open);
+    }
+
     [Fact]
     public async Task L8_a_save_with_the_etag_from_before_a_push_is_still_refused_with_409()
     {

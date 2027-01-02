@@ -26,6 +26,7 @@ internal sealed partial class SetPassword<TUser> : IPostEndpoint<SparkSetPasswor
     [Inject] private readonly UserManager<TUser> userManager;
     [Inject] private readonly SignInManager<TUser> signInManager;
     [Inject] private readonly IHttpContextAccessor httpContextAccessor;
+    [Inject] private readonly Abstractions.Authentication.ISparkReauthentication reauthentication;
 
     protected override ValueTask<IResult> OnBindFailedAsync(HttpContext context, EndpointBindingException? failure)
         => SparkAccount.BindFailed(context, failure);
@@ -49,7 +50,9 @@ internal sealed partial class SetPassword<TUser> : IPostEndpoint<SparkSetPasswor
         }
         else
         {
-            // A social-only account adding its first password.
+            // A social-only account adding its first password. There is no current one to ask for, so the sign-in has to be recent.
+            if (!await reauthentication.IsRecentAsync())
+                return SparkAccount.ReauthenticationRequired();
             result = await userManager.AddPasswordAsync(user, request.NewPassword);
         }
 

@@ -141,6 +141,24 @@ public class SparkAuthenticationOptions
     public bool AllowUnconfirmedRegistration { get; set; }
 
     /// <summary>
+    /// Whether <c>POST /spark/auth/login</c> may answer with an access token and a refresh token, for a client that can't keep a
+    /// cookie, and whether <c>/spark/auth/refresh</c> exists. Off by default.
+    /// </summary>
+    /// <remarks>
+    /// ⚠️ <b>These tokens belong to no session, so signing out does not end them.</b> A new password or a ban stops the refresh
+    /// token; an access token works until it expires, an hour by default. Personal access tokens and the identity provider's
+    /// tokens are something else, and work without this.
+    /// </remarks>
+    public bool BearerTokens { get; set; }
+
+    /// <summary>
+    /// How long ago the user may have signed in, or proved who they are since, to change what gives access to the account:
+    /// linking a login, adding a passkey, a first password, a new email address, two factors, a personal access token. Longer
+    /// ago, and they are asked for their password or passkey first. Defaults to 15 minutes.
+    /// </summary>
+    public TimeSpan AccountChangeMaxAge { get; set; } = TimeSpan.FromMinutes(15);
+
+    /// <summary>
     /// How recent a sign-in must be for operations that require re-authentication when no password is
     /// supplied (account deletion). Defaults to 5 minutes.
     /// </summary>

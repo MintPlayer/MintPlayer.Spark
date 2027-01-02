@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
 using MintPlayer.AspNetCore.Endpoints;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Live;
 
 namespace MintPlayer.Spark.Endpoints.Live;
@@ -64,7 +65,7 @@ internal sealed partial class LiveSocket : IEndpoint
 
         try
         {
-            await new LiveConnection(socket, services, deadline).RunAsync(httpContext.RequestAborted);
+            await new LiveConnection(socket, services, deadline, httpContext.Features.Get<ISparkSignInSessionFeature>()).RunAsync(httpContext.RequestAborted);
         }
         finally
         {

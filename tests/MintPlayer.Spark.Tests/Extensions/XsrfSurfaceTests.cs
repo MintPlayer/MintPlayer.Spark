@@ -125,6 +125,7 @@ public class XsrfSurfaceTests(XsrfSurfaceHosts hosts) : SparkSharedTestDriver(ho
         "POST /spark/auth/manage/info",
         "POST /spark/auth/manage/password",
         "POST /spark/auth/manage/profile",
+        "POST /spark/auth/manage/reauthenticate",
         "POST /spark/auth/register",
         "POST /spark/auth/resendConfirmationEmail",
         "POST /spark/auth/resetPassword",
@@ -142,7 +143,7 @@ public class XsrfSurfaceTests(XsrfSurfaceHosts hosts) : SparkSharedTestDriver(ho
     ];
 
     /// <summary>
-    /// Auth endpoints that state nothing (only <c>refresh</c> since #460 M5 — see above). It is <b>anonymous</b>: the caller presents no
+    /// Auth endpoints that state nothing (none: <c>refresh</c> was the last, and is mapped only with <c>BearerTokens</c>, #919 D18). It is <b>anonymous</b>: the caller presents no
     /// ambient credential, so there is nothing for a forgery to ride and the inverted default does
     /// not fire either. Gating them would break programmatic sign-up without closing an attack —
     /// an attacker can POST these from their own server just as easily as from a victim's browser,
@@ -153,10 +154,7 @@ public class XsrfSurfaceTests(XsrfSurfaceHosts hosts) : SparkSharedTestDriver(ho
     /// the victim's browser.
     /// </para>
     /// </summary>
-    private static readonly string[] AuthUnprotected =
-    [
-        "POST /spark/auth/refresh",
-    ];
+    private static readonly string[] AuthUnprotected = [];
 
     [Fact]
     public void Core_spark_surface_matches_its_declared_antiforgery_positions()

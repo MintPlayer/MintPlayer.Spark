@@ -23,7 +23,8 @@ public class AccountRouteClassificationTests(SparkSharedDatabase database)
         ["POST /spark/auth/register"] = Full,
         ["POST /spark/auth/resendConfirmationEmail"] = Full,
         ["POST /spark/auth/login"] = Full + SignInOnly,
-        ["POST /spark/auth/refresh"] = Full + SignInOnly,
+        // No mode: bearer tokens are off unless the app turns them on (#919 D18).
+        ["POST /spark/auth/refresh"] = "",
         ["POST /spark/auth/forgotPassword"] = Full + SignInOnly,
         ["POST /spark/auth/resetPassword"] = Full + SignInOnly,
         ["GET /spark/auth/confirmEmail"] = Full + SignInOnly + Disabled,
@@ -37,6 +38,8 @@ public class AccountRouteClassificationTests(SparkSharedDatabase database)
         ["POST /spark/auth/manage/profile"] = Full + SignInOnly + Disabled,
         ["GET /spark/auth/manage/personal-data"] = Full + SignInOnly + Disabled,
         ["DELETE /spark/auth/manage/account"] = Full + SignInOnly + Disabled,
+        ["GET /spark/auth/manage/reauthenticate"] = Full + SignInOnly + Disabled,
+        ["POST /spark/auth/manage/reauthenticate"] = Full + SignInOnly + Disabled,
     };
 
     private static string Code(SparkLocalCredentials mode) => mode switch

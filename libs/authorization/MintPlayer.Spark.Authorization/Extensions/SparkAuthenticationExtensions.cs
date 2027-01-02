@@ -69,6 +69,20 @@ internal static class SparkAuthenticationExtensions
             .AddSignInManager<SparkSignInManager<TUser>>()
             .AddUserValidator<SparkUserNameValidator<TUser>>();
 
+        // The sign-in cookie names a session in the store, so signing out ends it on the server (docs/sign_in_sessions_PRD.md).
+        SparkCookieAuthenticationHandler.Register(builder.Services);
+        builder.Services.PostConfigure<SecurityStampValidatorOptions>(validator =>
+        {
+            var previous = validator.OnRefreshingPrincipal;
+            validator.OnRefreshingPrincipal = async context =>
+            {
+                SignInFacts.Carry(context.CurrentPrincipal, context.NewPrincipal);
+                if (previous is not null)
+                    await previous(context);
+            };
+        });
+        builder.Services.TryAddScoped<Abstractions.Authentication.ISparkReauthentication, SparkReauthentication<TUser>>();
+
         builder.Services.AddScoped<IUserStore<TUser>, UserStore<TUser>>();
         builder.Services.AddScoped<IRoleStore<SparkRole>, RoleStore>();
         builder.Services.AddScoped<SparkExternalLoginLinker<TUser>>();
@@ -164,6 +178,7 @@ internal static class SparkAuthenticationExtensions
         // #464/#490 Q4b: a remote (external-login) scheme registered behind Spark's back is refused
         // before anything is mapped — the sign-in page would offer it with no email policy.
         SparkExternalSchemeGuard.GuardAgainstUndeclaredRemoteSchemes(endpoints.ServiceProvider);
+        SparkCookieAuthenticationHandler.Guard(endpoints.ServiceProvider);
 
         // Microsoft's mapper is all-or-nothing and its defaults attach no IAntiforgeryMetadata, so
         // both the filtering and the CSRF stamping live in LocalCredentialEndpointFilter.
@@ -186,6 +201,9 @@ internal static class SparkAuthenticationExtensions
         endpoints.MapEndpoint<AuthenticatorUri<TUser>>();
         endpoints.MapEndpoint<PersonalData<TUser>>();
         endpoints.MapEndpoint<DeleteAccount<TUser>>();
+        endpoints.MapEndpoint<ReauthenticationState<TUser>>();
+        endpoints.MapEndpoint<ReauthenticationPasskeyOptions<TUser>>();
+        endpoints.MapEndpoint<Reauthenticate<TUser>>();
 
         // Passkey sign-in, gated on SparkPasskeys. MapIdentityApi contributes nothing here —
         // measured, it maps no passkey route at all.
@@ -295,6 +313,11 @@ internal static class SparkAuthenticationExtensions
         /// signed in yet. Like <see cref="LinkConfirmationSent"/>, not an error.
         /// </summary>
         public const string ConfirmEmailSent = "confirm_email_sent";
+
+        /// <summary>
+        /// Linking asks for a recent proof of who the user is, and the session has none (#919 D15).
+        /// </summary>
+        public const string ReauthenticationRequired = Abstractions.Authentication.SparkReauthenticationRequiredException.Code;
 
         /// <summary>
         /// The provider identity is already attached to an account — possibly this one, possibly

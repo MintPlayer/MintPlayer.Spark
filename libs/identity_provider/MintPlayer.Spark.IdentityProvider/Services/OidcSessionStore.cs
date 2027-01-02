@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using System.Security.Claims;
@@ -154,9 +155,9 @@ internal sealed partial class OidcSessionStore
     }
 
     /// <summary>Gives a fresh provider sign-in its session id (cookie <c>OnSigningIn</c>).</summary>
-    public static void StampSessionId(ClaimsPrincipal principal)
+    public static void StampSessionId(AuthenticationProperties properties)
     {
-        if (principal.Identity is ClaimsIdentity identity && identity.FindFirst(OidcSessions.SessionIdClaim) is null)
-            identity.AddClaim(new Claim(OidcSessions.SessionIdClaim, NewSessionId()));
+        if (!properties.Items.ContainsKey(OidcSessions.SessionIdItem))
+            properties.Items[OidcSessions.SessionIdItem] = NewSessionId();
     }
 }

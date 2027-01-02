@@ -68,6 +68,8 @@ export type SparkExternalLoginError =
   | 'link_confirmation_sent'
   | 'login_already_associated'
   | 'link_failed'
+  /** Linking needs a recent proof of who the user is. */
+  | 'reauthentication_required'
   /** The provider reported an error, or the correlation of its answer failed. */
   | 'remote_failure'
   /** The challenge refused the nonce (HTTP 400). It never travels in a popup payload. */
@@ -79,6 +81,7 @@ export type SparkExternalLoginError =
 export const SPARK_EXTERNAL_LOGIN_ERRORS: readonly SparkExternalLoginError[] = [
   'no_login_info', 'email_not_verified', 'account_creation_failed', 'email_already_registered',
   'sign_in_to_link', 'link_confirmation_sent', 'login_already_associated', 'link_failed',
+  'reauthentication_required',
   'remote_failure', 'invalid_nonce', 'popup_blocked', 'popup_closed',
 ];
 

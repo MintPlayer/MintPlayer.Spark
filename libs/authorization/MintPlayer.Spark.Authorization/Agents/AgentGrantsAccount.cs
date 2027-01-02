@@ -26,6 +26,7 @@ internal sealed partial class AgentGrantsAccount
     [Inject] private readonly IServiceProvider services;
     [Inject] private readonly IEnumerable<ISparkConnectedApplicationSource> sources;
     [Inject] private readonly TimeProvider time;
+    [Inject] private readonly Abstractions.Authentication.ISparkReauthentication? reauthentication;
     [Inject] private readonly ILogger<AgentGrantsAccount> logger;
 
     private const int MaxNameLength = 100;
@@ -101,6 +102,10 @@ internal sealed partial class AgentGrantsAccount
         if (user is null)
             return AgentResult<AgentTokenCreated>.Fail("agent_unknown_user");
 
+        // A token outlives the session that made it (#919 D15).
+        if (reauthentication is null || !await reauthentication.IsRecentAsync())
+            return AgentResult<AgentTokenCreated>.Fail(Abstractions.Authentication.SparkReauthenticationRequiredException.Code);
+
         var token = PersonalAccessTokens.Create(userId, out var tokenId);
         var max = exposure.AppPermissions(TokenAgent(principal, tokenId, name));
         if (await ValidateAsync(exposure, request.Permissions, request.Types, max, cancellationToken) is { } invalid)
@@ -140,6 +145,11 @@ internal sealed partial class AgentGrantsAccount
         var max = exposure.AppPermissions(AgentOf(grant, principal));
         if (await ValidateAsync(exposure, request.Permissions, request.Types, max, cancellationToken) is { } invalid)
             return AgentResult<bool>.Fail(invalid);
+
+        // Taking rights away needs no proof; giving more, or letting a disconnected agent in again, does (#919 D15).
+        var reconnects = grant.RevokedAt is not null || StatusOf(grant, await users.GetAsync(userId, cancellationToken), time.GetUtcNow()) != "active";
+        if ((reconnects || Widens(grant, request)) && (reauthentication is null || !await reauthentication.IsRecentAsync()))
+            return AgentResult<bool>.Fail(Abstractions.Authentication.SparkReauthenticationRequiredException.Code);
 
         grant.Permissions = request.Permissions;
         grant.Types = Normalize(request.Types);
@@ -222,6 +232,18 @@ internal sealed partial class AgentGrantsAccount
         return null;
     }
 
+    /// <summary>Whether the request allows anything the grant doesn't.</summary>
+    private static bool Widens(AgentGrant grant, AgentGrantUpdateRequest request)
+    {
+        if ((request.Permissions & ~grant.Permissions) != 0)
+            return true;
+        if (grant.Types is null)
+            return false;
+        return request.Types is null || request.Types.Any(type =>
+            grant.Types.FirstOrDefault(t => string.Equals(t.Name, type.Name, StringComparison.Ordinal)) is not { } had
+            || (type.Permissions & ~had.Permissions) != 0);
+    }
+
     private static List<AgentGrantType>? Normalize(List<AgentGrantType>? types)
         => types?.GroupBy(t => t.Name, StringComparer.Ordinal).Select(g => new AgentGrantType { Name = g.Key, Permissions = g.First().Permissions }).ToList();
 
@@ -268,6 +290,7 @@ internal sealed record AgentResult<T>(T? Value, string? Error, bool IsNotFound)
 
     public IResult ToHttp() => IsNotFound
         ? Results.NotFound()
+        : Error == Abstractions.Authentication.SparkReauthenticationRequiredException.Code ? Endpoints.Account.SparkAccount.ReauthenticationRequired()
         : Error is not null ? Results.BadRequest(new { error = Error }) : Results.Ok(Value);
 }
 

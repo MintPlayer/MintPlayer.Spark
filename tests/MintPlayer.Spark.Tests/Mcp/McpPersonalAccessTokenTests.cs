@@ -60,6 +60,29 @@ public class McpPersonalAccessTokenTests(McpSharedDatabase database)
         (grant.ExpiresAt!.Value - grant.CreatedAt).Should().Be(TimeSpan.FromDays(90), "the default lifetime (D11)");
     }
 
+    /// <summary>#919 D15: a token outlives the session that makes it, so a session alone doesn't get one, nor more rights for one.</summary>
+    [Fact]
+    public async Task A_token_and_more_rights_need_a_recent_proof_and_fewer_rights_do_not()
+    {
+        var maxAge = TimeSpan.FromMinutes(15);
+        await using var factory = McpAccountHost.Create(Database, authentication: auth => auth.AccountChangeMaxAge = maxAge);
+        await McpAccountHost.CreateUserAsync(factory, Name("proof"));
+        var browser = await McpBrowser.SignInAsync(factory.CreateClient(), Name("proof"));
+        using var made = await browser.PostTokenAsync(new { name = "before", permissions = "Read" });
+        var key = JsonNode.Parse(await made.Content.ReadAsStringAsync())!["key"]!.GetValue<string>();
+
+        // No sign-in is this recent.
+        factory.GetService<Microsoft.Extensions.Options.IOptions<MintPlayer.Spark.Authorization.Configuration.SparkAuthenticationOptions>>().Value.AccountChangeMaxAge = TimeSpan.FromTicks(-1);
+        using var create = await browser.PostTokenAsync(new { name = "after", permissions = "Read" });
+        using var widen = await browser.SendAsync(HttpMethod.Post, "/spark/auth/manage/agents/update", new { key, permissions = "Read, Write", types = (object?)null });
+        using var narrow = await browser.SendAsync(HttpMethod.Post, "/spark/auth/manage/agents/update", new { key, permissions = "Read", types = new[] { new { name = "GuardedDoc", permissions = "Read" } } });
+
+        create.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await create.Content.ReadAsStringAsync()).Should().Contain("reauthentication_required");
+        widen.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        narrow.StatusCode.Should().Be(HttpStatusCode.OK, await narrow.Content.ReadAsStringAsync());
+    }
+
     [Fact]
     public async Task A_lifetime_beyond_a_year_is_refused()
     {
@@ -208,6 +231,8 @@ public class McpPersonalAccessTokenTests(McpSharedDatabase database)
 
         (await ListToolsAsync(client, McpBrowser.Token(first))).Status.Should().Be(HttpStatusCode.Unauthorized);
         (await ListToolsAsync(client, McpBrowser.Token(second))).Status.Should().Be(HttpStatusCode.Unauthorized);
+        // The change signed the user out too (#919 D11).
+        browser = await McpBrowser.SignInAsync(factory.CreateClient(), Name("stamp"));
         (await browser.AgentsAsync())["grants"]!.AsArray().Select(g => g!["status"]!.GetValue<string>())
             .Should().Equal(["revoked", "revoked"], "the page says why the tokens stopped working");
     }

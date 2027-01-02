@@ -98,6 +98,8 @@ The schema is an EF Core migration, written by the command you already run after
 dotnet run --no-launch-profile -- --spark-synchronize-model
 ```
 
+The first migration is called `SparkModel`. Name each later one: `--spark-synchronize-model --name <Name>`.
+
 It updates `App_Data/Model/*.json` and, when the schema changed, writes the next migration into
 `Migrations/<Provider>` (`PostgreSql` or `SqlServer`) in the host project. Review the migration and commit it with the
 model. There is no `dotnet ef` and no design-time factory. The migration writer is

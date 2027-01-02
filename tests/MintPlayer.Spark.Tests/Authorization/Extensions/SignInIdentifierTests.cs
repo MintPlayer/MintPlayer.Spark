@@ -32,12 +32,12 @@ public class SignInIdentifierTests : SparkTestDriver
         await host.WaitForConsistencyAsync();
         using var client = host.Client();
 
-        var byEmail = await client.PostAsJsonAsync("/spark/auth/login", Login("jane@example.com"));
-        var byName = await client.PostAsJsonAsync("/spark/auth/login", Login("jdoe"));
-        var unknown = await client.PostAsJsonAsync("/spark/auth/login", Login("nobody"));
+        var byEmail = await client.PostAsJsonAsync("/spark/auth/login?useCookies=true", Login("jane@example.com"));
+        var byName = await client.PostAsJsonAsync("/spark/auth/login?useCookies=true", Login("jdoe"));
+        var unknown = await client.PostAsJsonAsync("/spark/auth/login?useCookies=true", Login("nobody"));
 
         byEmail.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await byEmail.Content.ReadAsStringAsync()).Should().Contain("accessToken");
+        AccountTestHost.CookieHeader(byEmail).Should().Contain(".AspNetCore.Identity.Application=");
         byName.StatusCode.Should().Be(HttpStatusCode.OK);
         unknown.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
@@ -59,7 +59,7 @@ public class SignInIdentifierTests : SparkTestDriver
     public async Task Sign_in_accepts_only_the_identifier_kinds_the_application_allows(
         SparkSignInIdentifiers allowed, bool byEmail, bool useCookies)
     {
-        await using var host = await AccountTestHost.StartAsync(Database, configure: o => o.SignInIdentifiers = allowed);
+        await using var host = await AccountTestHost.StartAsync(Database, configure: o => { o.SignInIdentifiers = allowed; o.BearerTokens = true; });
         var user = await host.CreateUserAsync("kinds", "kinds@example.com");
         await host.WaitForConsistencyAsync();
         using var client = host.Client();
@@ -178,8 +178,8 @@ public class SignInIdentifierTests : SparkTestDriver
         await host.WaitForConsistencyAsync();
         using var client = host.Client();
 
-        var byOldName = await client.PostAsJsonAsync("/spark/auth/login", Login("old@example.com"));
-        var byEmail = await client.PostAsJsonAsync("/spark/auth/login", Login("current@example.com"));
+        var byOldName = await client.PostAsJsonAsync("/spark/auth/login?useCookies=true", Login("old@example.com"));
+        var byEmail = await client.PostAsJsonAsync("/spark/auth/login?useCookies=true", Login("current@example.com"));
 
         byOldName.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         byEmail.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -212,8 +212,8 @@ public class SignInIdentifierTests : SparkTestDriver
         await host.WaitForConsistencyAsync();
         using var client = host.Client();
 
-        var withBsPassword = await client.PostAsJsonAsync("/spark/auth/login", Login("a@example.com", "Bravo-password-1"));
-        var withAsPassword = await client.PostAsJsonAsync("/spark/auth/login", Login("a@example.com", "Alpha-password-1"));
+        var withBsPassword = await client.PostAsJsonAsync("/spark/auth/login?useCookies=true", Login("a@example.com", "Bravo-password-1"));
+        var withAsPassword = await client.PostAsJsonAsync("/spark/auth/login?useCookies=true", Login("a@example.com", "Alpha-password-1"));
 
         withBsPassword.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         withAsPassword.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -266,7 +266,7 @@ public class SignInIdentifierTests : SparkTestDriver
     [InlineData(false)]
     public async Task SP_A_second_factor_by_user_name(bool useCookies)
     {
-        await using var host = await AccountTestHost.StartAsync(Database);
+        await using var host = await AccountTestHost.StartAsync(Database, configure: o => o.BearerTokens = true);
         var (key, _) = await EnableTwoFactorAsync(host, "tfa-user", "tfa@example.com");
         await host.WaitForConsistencyAsync();
         using var client = host.Client();
@@ -291,7 +291,7 @@ public class SignInIdentifierTests : SparkTestDriver
     [InlineData(false)]
     public async Task SP_A_recovery_code_by_email_is_single_use(bool useCookies)
     {
-        await using var host = await AccountTestHost.StartAsync(Database);
+        await using var host = await AccountTestHost.StartAsync(Database, configure: o => o.BearerTokens = true);
         var (_, id) = await EnableTwoFactorAsync(host, "rc-user", "rc@example.com");
         var codes = await host.WithScopeAsync(async sp =>
         {

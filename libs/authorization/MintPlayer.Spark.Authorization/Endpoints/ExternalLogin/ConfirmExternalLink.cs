@@ -61,7 +61,7 @@ internal sealed partial class ConfirmExternalLink<TUser> : IGetEndpoint
         // sending them back to a sign-in page after that would ask them to prove it twice.
         var user = await userManager.FindByIdAsync(result.UserId!);
         if (user is not null)
-            await signInManager.SignInAsync(user, isPersistent: true);
+            await signInManager.SignInAsync(user, isPersistent: true, result.LoginProvider);
 
         return Results.Redirect(QueryHelpers.AddQueryString(
             safeReturnUrl, "sparkLinkConfirmation", "linked"));

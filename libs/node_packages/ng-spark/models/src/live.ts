@@ -107,6 +107,8 @@ export type LiveServerFrame =
 
 /** Close codes with a meaning of their own; any other code is reconnected with backoff. */
 export const LIVE_CLOSE_REAUTHENTICATE = 4401;
+/** The reason beside {@link LIVE_CLOSE_REAUTHENTICATE} when the sign-in session of the socket ended. */
+export const LIVE_CLOSE_REASON_SESSION_ENDED = 'Session ended';
 export const LIVE_CLOSE_TOO_MANY_SOCKETS = 4429;
 export const LIVE_CLOSE_MESSAGE_TOO_LARGE = 1009;
 

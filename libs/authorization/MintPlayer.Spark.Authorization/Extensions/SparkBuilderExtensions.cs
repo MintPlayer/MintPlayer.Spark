@@ -37,13 +37,16 @@ public static class SparkBuilderAuthorizationExtensions
         Action<IdentityOptions>? configureIdentity = null)
         where TUser : SparkUser, new()
     {
-        // #536: users, roles, grants and pending links are documents of whichever store the application chose. A store
+        // #536: users, roles, grants, pending links and sign-in sessions are documents of whichever store the application chose. A store
         // with a schema needs their tables (D36); the user type is the application's own. The backfill marker has none: the
         // backfill runs on RavenDB only.
         global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<TUser>(builder.Services);
         global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<SparkRole>(builder.Services);
         global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<global::MintPlayer.Spark.Authorization.Agents.AgentGrant>(builder.Services);
         global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<SparkPendingExternalLogin>(builder.Services);
+        global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<SignInSession>(builder.Services);
+        // Sessions that expired are swept on every store that can; the app has nothing to turn on (#919 D25).
+        builder.Registry.RequireDocumentExpiration("Authorization");
 
         var options = new SparkAuthenticationOptions();
         configure?.Invoke(options);
@@ -103,7 +106,9 @@ public static class SparkBuilderAuthorizationExtensions
         // which half did it, and the antiforgery gate needs exactly that: the cookie is ambient and
         // must be defended against CSRF, the bearer is not and must not be obstructed by it.
         builder.AddCredentialScheme(IdentityConstants.ApplicationScheme, isAmbient: true);
-        builder.AddCredentialScheme(IdentityConstants.BearerScheme);
+        // Off unless the app asks for it: no session ends these tokens (#919 D18).
+        if (options.BearerTokens)
+            builder.AddCredentialScheme(IdentityConstants.BearerScheme);
 
         builder.AddAgentAccess();
         // Setup 2's mapping (MCP PRD D22): Identity's login lookup for this user type.

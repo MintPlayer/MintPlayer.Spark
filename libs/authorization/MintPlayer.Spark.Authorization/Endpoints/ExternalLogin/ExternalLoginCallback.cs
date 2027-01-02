@@ -202,7 +202,7 @@ internal sealed partial class ExternalLoginCallback<TUser> : IGetEndpoint
                     return SparkAuthenticationExtensions.ExternalLoginOutcome(httpContext, safeReturnUrl, ExternalLoginErrors.ConfirmEmailSent);
             }
 
-            await signInManager.SignInAsync(user, isPersistent: true);
+            await signInManager.SignInAsync(user, isPersistent: true, info.LoginProvider);
         }
 
         // Store OAuth tokens for later API use

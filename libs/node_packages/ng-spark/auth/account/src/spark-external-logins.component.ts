@@ -4,7 +4,7 @@ import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsCardComponent, BsCardHeaderComponent } from '@mintplayer/ng-bootstrap/card';
 import { BsSpinnerComponent } from '@mintplayer/ng-bootstrap/spinner';
-import { SparkAuthService } from '@mintplayer/ng-spark/auth/core';
+import { SparkAuthService, SparkAuthTranslationService } from '@mintplayer/ng-spark/auth/core';
 import {
   SPARK_EXTERNAL_PROVIDERS,
   SparkExternalLoginError,
@@ -12,6 +12,7 @@ import {
   SparkExternalProviderPresentation,
 } from '@mintplayer/ng-spark/auth/models';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/auth/pipes';
+import { SparkReauthenticationService } from '@mintplayer/ng-spark/auth/reauthentication';
 
 /**
  * Connected logins (#460, D16): the providers attached to the account (remove, unless it is the last
@@ -75,6 +76,8 @@ import { TranslateKeyPipe } from '@mintplayer/ng-spark/auth/pipes';
 })
 export class SparkExternalLoginsComponent {
   private readonly auth = inject(SparkAuthService);
+  private readonly translation = inject(SparkAuthTranslationService);
+  private readonly reauthentication = inject(SparkReauthenticationService);
   private readonly router = inject(Router);
   private readonly presentations: SparkExternalProviderPresentation[] = inject(SPARK_EXTERNAL_PROVIDERS, { optional: true }) ?? [];
   protected readonly colors = Color;
@@ -135,12 +138,16 @@ export class SparkExternalLoginsComponent {
    */
   async link(provider: string): Promise<void> {
     this.errorKey.set('');
+    // Before the window opens: a refusal would only show inside it.
+    if (!await this.reauthentication.ensure()) return;
     const result = await this.auth.linkProvider(provider, { returnUrl: this.router.url });
     if (!result.success) this.showLinkError(result.error);
     await this.refresh();
   }
 
+  /** Asked first: it also disconnects the user's agents and personal access tokens. */
   async unlink(provider: string, providerKey: string): Promise<void> {
+    if (!confirm(this.translation.t('auth.confirmRemoveLogin'))) return;
     this.errorKey.set('');
     this.busy.set(true);
     try {

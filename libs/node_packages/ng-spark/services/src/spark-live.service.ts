@@ -3,6 +3,7 @@ import { DestroyRef, Injectable, Injector, NgZone, PLATFORM_ID, Signal, assertIn
 import { BehaviorSubject, Observable, Subscription, isObservable, of } from 'rxjs';
 import {
   LIVE_CLOSE_MESSAGE_TOO_LARGE,
+  LIVE_CLOSE_REASON_SESSION_ENDED,
   LIVE_CLOSE_REAUTHENTICATE,
   LIVE_CLOSE_TOO_MANY_SOCKETS,
   LiveChannelEvent,
@@ -60,6 +61,7 @@ const BASE_DELAY_MS = 1000;
 const MAX_DELAY_MS = 30000;
 /** A second 4401 this soon after reconnecting for one is not a lifetime rotation: the login is gone. */
 const REAUTH_LOOP_MS = 5000;
+const SESSION_ENDED_DELAY_MS = 1500;
 const OPEN = 1;
 
 /**
@@ -341,12 +343,12 @@ export class SparkLiveService {
       socket.onclose = event => {
         if (this.socket !== socket) return;
         this.socket = null;
-        this.onClose(event.code);
+        this.onClose(event.code, event.reason);
       };
     });
   }
 
-  private onClose(code: number): void {
+  private onClose(code: number, reason?: string): void {
     if (this.entries.size === 0) return;
     // Every subscription starts over on the next socket with a fresh snapshot.
     for (const entry of this.entries.values()) entry.state = null;
@@ -357,6 +359,12 @@ export class SparkLiveService {
     }
     if (code === LIVE_CLOSE_MESSAGE_TOO_LARGE) {
       this.failAll('messageTooLarge', 'A live request was too large.');
+      return;
+    }
+    // The sign-in session ended. When this browser did it (a new password, a proof of who the user is), the answer with the
+    // new cookie is still on its way, and a socket opened now would be an anonymous one for as long as it lasts.
+    if (code === LIVE_CLOSE_REAUTHENTICATE && reason === LIVE_CLOSE_REASON_SESSION_ENDED) {
+      this.openAfter(SESSION_ENDED_DELAY_MS);
       return;
     }
     if (code === LIVE_CLOSE_REAUTHENTICATE) {
@@ -373,6 +381,10 @@ export class SparkLiveService {
 
     const delay = Math.min(BASE_DELAY_MS * Math.pow(2, this.attempt), MAX_DELAY_MS) * (0.5 + Math.random() / 2);
     this.attempt++;
+    this.openAfter(delay);
+  }
+
+  private openAfter(delay: number): void {
     this.ngZone.runOutsideAngular(() => {
       this.reconnectTimer = setTimeout(() => {
         this.reconnectTimer = null;

@@ -1,3 +1,4 @@
+using ExternalLoginErrors = MintPlayer.Spark.Authorization.Extensions.SparkAuthenticationExtensions.ExternalLoginErrors;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using MintPlayer.AspNetCore.Endpoints;
@@ -37,8 +38,9 @@ internal sealed partial class LinkExternalLoginChallenge<TUser> : IGetEndpoint
     [QueryParam] public string? Nonce { get; set; }
 
     [Inject] private readonly SignInManager<TUser> signInManager;
+    [Inject] private readonly Abstractions.Authentication.ISparkReauthentication reauthentication;
 
-    public Task<IResult> HandleAsync(HttpContext httpContext)
+    public async Task<IResult> HandleAsync(HttpContext httpContext)
     {
         var provider = Provider ?? string.Empty;
         var returnUrl = ReturnUrl;
@@ -46,10 +48,15 @@ internal sealed partial class LinkExternalLoginChallenge<TUser> : IGetEndpoint
 
         // #490 D1: same nonce rule as the sign-in challenge.
         if (SparkExternalLoginNonce.Reject(Nonce) is { } invalidNonce)
-            return Task.FromResult(invalidNonce);
+            return invalidNonce;
 
         var safeReturnUrl = SparkAuthenticationExtensions.SanitizeReturnUrl(
             string.IsNullOrEmpty(returnUrl) ? null : returnUrl);
+
+        // A linked login signs in for good, so a session alone doesn't get to add one (#919 D15). The callback asks again.
+        if (!await reauthentication.IsRecentAsync())
+            return SparkAuthenticationExtensions.ExternalLoginOutcome(httpContext, safeReturnUrl, ExternalLoginErrors.ReauthenticationRequired);
+
         // #490 M6: errorUrl as on the sign-in challenge.
         var callbackUrl = SparkExternalLoginNonce.AppendCallbackFlags(
             SparkAuthenticationExtensions.AppendErrorUrl(
@@ -63,6 +70,6 @@ internal sealed partial class LinkExternalLoginChallenge<TUser> : IGetEndpoint
         // reject a callback that lands in a different session.
         var properties = signInManager.ConfigureExternalAuthenticationProperties(
             provider, callbackUrl, userId: httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier));
-        return Task.FromResult(Results.Challenge(properties, [provider]));
+        return Results.Challenge(properties, [provider]);
     }
 }

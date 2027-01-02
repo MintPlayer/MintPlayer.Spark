@@ -87,6 +87,8 @@ internal static class LocalCredentialEndpointFilter
         var identityApi = throwaway.MapGroup("/spark/auth").MapIdentityApi<TUser>();
         StampAntiforgery(identityApi);
         StampEndpointTypes(identityApi);
+        var bearerTokens = endpoints.ServiceProvider.GetService<IOptions<SparkAuthenticationOptions>>()?.Value.BearerTokens == true;
+        AddFilters<TUser>(identityApi, bearerTokens);
 
         GuardAgainstUnrecognizedIdentityRoutes(throwaway);
 
@@ -94,7 +96,7 @@ internal static class LocalCredentialEndpointFilter
         // so the metadata is already on the endpoints being copied across.
         var kept = throwaway.DataSources
             .SelectMany(source => source.Endpoints)
-            .Where(endpoint => IsAllowed(endpoint, mode))
+            .Where(endpoint => IsAllowed(endpoint, mode, bearerTokens))
             .ToArray();
 
         endpoints.DataSources.Add(new FixedEndpointDataSource(kept));
@@ -318,7 +320,31 @@ internal static class LocalCredentialEndpointFilter
                 route.Metadata.Add(new EndpointTypeMetadata(endpointType));
         });
 
-    private static bool IsAllowed(Endpoint endpoint, SparkLocalCredentials mode)
+    /// <summary>What Spark adds to the two of Microsoft's endpoints that give something away (#919 D15, D18).</summary>
+    private static void AddFilters<TUser>(IEndpointConventionBuilder convention, bool bearerTokens)
+        where TUser : SparkUser, new()
+        => convention.Add(builder =>
+        {
+            if (builder is not RouteEndpointBuilder { RoutePattern.RawText: { } raw } route)
+                return;
+            if (raw.EndsWith("/manage/2fa", StringComparison.OrdinalIgnoreCase))
+                route.FilterFactories.Add((_, next) => context => new TwoFactorEndpointFilter<TUser>().InvokeAsync(context, next));
+            else if (!bearerTokens && raw.EndsWith("/login", StringComparison.OrdinalIgnoreCase))
+                route.FilterFactories.Add((_, next) => context => WithCookie(context, next));
+        });
+
+    /// <summary>
+    /// Without <c>useCookies</c> or <c>useSessionCookies</c> Microsoft's handler answers with tokens. A 400 that says so, before
+    /// the password is looked at, rather than a cookie the client didn't ask for.
+    /// </summary>
+    private static ValueTask<object?> WithCookie(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+        => context.Arguments.OfType<bool>().Any(wanted => wanted)
+            ? next(context)
+            : new(TypedResults.Problem(
+                "This application signs in with a cookie: add ?useCookies=true. Tokens are off (SparkAuthenticationOptions.BearerTokens).",
+                statusCode: StatusCodes.Status400BadRequest));
+
+    private static bool IsAllowed(Endpoint endpoint, SparkLocalCredentials mode, bool bearerTokens)
     {
         if (endpoint is not RouteEndpoint route || route.RoutePattern.RawText is not { } raw)
             return true;
@@ -334,6 +360,9 @@ internal static class LocalCredentialEndpointFilter
             return false;
 
         if (Matches("/manage/info") && IsMutating(route.Metadata))
+            return false;
+
+        if (!bearerTokens && Matches("/refresh"))
             return false;
 
         if (mode != SparkLocalCredentials.Disabled)

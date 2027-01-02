@@ -123,6 +123,33 @@ internal sealed partial class AgentGrantStore
         return true;
     }
 
+    /// <summary>
+    /// Disconnects every agent and token of the user, as a new security stamp does, for a change that leaves the stamp as it is
+    /// (#919 D13): a token stops, an embedded server's agent signs in again, an external server's agent waits until the user
+    /// allows it again.
+    /// </summary>
+    public async Task DisconnectAllAsync(string userId)
+    {
+        string? after = null;
+        while (true)
+        {
+            using var session = store.OpenSession();
+            var page = await session.LoadStartingWithAsync<AgentGrant>(AgentGrantIds.Prefix(userId), 0, 256, after);
+            foreach (var grant in page)
+                grant.SecurityStamp = Disconnected;
+            if (page.Count > 0)
+                await session.SaveChangesAsync();
+            foreach (var grant in page)
+                Invalidate(grant.Id.Value);
+            if (page.Count < 256)
+                return;
+            after = page[^1].Id.Value;
+        }
+    }
+
+    /// <summary>No user's security stamp: Identity's are 32 base-32 characters.</summary>
+    private const string Disconnected = "disconnected";
+
     /// <summary>Drops the cached read of <paramref name="id"/>.</summary>
     public void Invalidate(string id) => cache.TryRemove(id, out _);
 

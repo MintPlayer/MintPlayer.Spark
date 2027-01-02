@@ -1,9 +1,11 @@
 using ExternalLoginErrors = MintPlayer.Spark.Authorization.Extensions.SparkAuthenticationExtensions.ExternalLoginErrors;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
 using MintPlayer.AspNetCore.Endpoints;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Authorization.Configuration;
+using MintPlayer.Spark.Authorization.Endpoints.Account;
 using MintPlayer.Spark.Authorization.Extensions;
 using MintPlayer.Spark.Authorization.Identity;
 
@@ -32,6 +34,11 @@ internal sealed partial class LinkExternalLoginCallback<TUser> : IGetEndpoint
     [Inject] private readonly SignInManager<TUser> signInManager;
     [Inject] private readonly UserManager<TUser> userManager;
     [Inject] private readonly IAntiforgery antiforgery;
+    [Inject] private readonly IOptions<SparkAuthenticationOptions> options;
+    [Inject] private readonly Abstractions.Authentication.ISparkReauthentication reauthentication;
+
+    /// <summary>As long as the framework keeps the state of a sign-in at a provider.</summary>
+    private static readonly TimeSpan AtTheProvider = TimeSpan.FromMinutes(15);
 
     public async Task<IResult> HandleAsync(HttpContext httpContext)
     {
@@ -47,6 +54,11 @@ internal sealed partial class LinkExternalLoginCallback<TUser> : IGetEndpoint
             await userManager.GetUserIdAsync(user));
         if (info is null)
             return SparkAuthenticationExtensions.ExternalLoginOutcome(httpContext, safeReturnUrl, ExternalLoginErrors.NoLoginInfo);
+
+        // The challenge asked for it, and its state is this user's. Again here, with the time a person may take at the provider, so
+        // that a login can't be added however an external cookie came about (#919 D15).
+        if (!await reauthentication.IsWithinAsync(options.Value.AccountChangeMaxAge + AtTheProvider))
+            return SparkAuthenticationExtensions.ExternalLoginOutcome(httpContext, safeReturnUrl, ExternalLoginErrors.ReauthenticationRequired);
 
         var result = await userManager.AddLoginAsync(user, info);
         if (!result.Succeeded)
@@ -74,7 +86,7 @@ internal sealed partial class LinkExternalLoginCallback<TUser> : IGetEndpoint
 
         // Nothing about the session changed except which credentials reach it, and the external
         // cookie is spent; refreshing keeps this consistent with the unlink path.
-        await signInManager.RefreshSignInAsync(user);
+        await SparkAccount.RefreshUnchangedCookieAsync(signInManager, httpContext.User, user);
         antiforgery.GetAndStoreTokens(httpContext);
         return SparkAuthenticationExtensions.ExternalLoginOutcome(httpContext, safeReturnUrl, error: null);
     }

@@ -46,14 +46,17 @@ public partial class UserStore<TUser> :
     // The groups security.json declares, whose names roles keep (see IUserRoleStore below). Absent without core's loader
     // (a bare AddSparkAuthentication, the store's unit tests): a role then keeps the name the store was handed.
     [Inject] private readonly ISecurityConfigurationLoader? securityConfiguration;
+    // Absent in a store built by hand (the store's unit tests): there are no sessions to end then.
+    [Inject] private readonly Abstractions.Authentication.ISparkSignInSessions? signInSessions;
     private ISparkSession? session;
     private bool disposed;
 
     // Each user as this store handed it out: the lookup keys (email, user name, logins) it held, which UpdateAsync moves
-    // the reservations from, and its version, which re-attaches it after a failed save dropped the session.
+    // the reservations from, its version, which re-attaches it after a failed save dropped the session, and its security
+    // stamp, whose change ends the user's sign-in sessions.
     private readonly Dictionary<string, Handout> handouts = new(StringComparer.OrdinalIgnoreCase);
 
-    private sealed record Handout(HashSet<string> Keys, string? Version);
+    private sealed record Handout(HashSet<string> Keys, string? Version, string? Stamp);
 
     private ISparkSession Session
     {
@@ -84,7 +87,7 @@ public partial class UserStore<TUser> :
     private TUser? Loaded(TUser? user)
     {
         if (user?.Id is { } id && !handouts.ContainsKey(id))
-            handouts[id] = new(LookupKeysOf(user), Session.GetVersion(user));
+            handouts[id] = new(LookupKeysOf(user), Session.GetVersion(user), user.SecurityStamp);
         return user;
     }
 
@@ -113,17 +116,17 @@ public partial class UserStore<TUser> :
         return users;
     }
 
-    /// <summary>The lookup keys <paramref name="user"/> holds in the store: as handed out, else read now.</summary>
-    private async Task<HashSet<string>> StoredKeysAsync(TUser user, CancellationToken cancellationToken)
+    /// <summary>The lookup keys and the security stamp <paramref name="user"/> has in the store: as handed out, else read now.</summary>
+    private async Task<Handout> StoredAsync(TUser user, CancellationToken cancellationToken)
     {
         if (user.Id is null)
-            return new(StringComparer.OrdinalIgnoreCase);
+            return new(new(StringComparer.OrdinalIgnoreCase), null, user.SecurityStamp);
         if (handouts.TryGetValue(user.Id, out var handout))
-            return handout.Keys;
+            return handout;
         using var probe = store.OpenSession();
         return await probe.LoadAsync<TUser>(user.Id, cancellationToken) is { } stored
-            ? LookupKeysOf(stored)
-            : new(StringComparer.OrdinalIgnoreCase);
+            ? new(LookupKeysOf(stored), null, stored.SecurityStamp)
+            : new(new(StringComparer.OrdinalIgnoreCase), null, user.SecurityStamp);
     }
 
     #region IUserStore
@@ -167,7 +170,7 @@ public partial class UserStore<TUser> :
             return ReservationTaken(user, ex);
         }
 
-        handouts[userId] = new(keys, Session.GetVersion(user));
+        handouts[userId] = new(keys, Session.GetVersion(user), user.SecurityStamp);
         return IdentityResult.Success;
     }
 
@@ -179,7 +182,8 @@ public partial class UserStore<TUser> :
         // The reservations move with the email, the user name and the logins, in the same save: a new key is claimed
         // and an old one released only if the user document is written. A change of case keeps the same key.
         await AttachAsync(user, cancellationToken);
-        var oldKeys = await StoredKeysAsync(user, cancellationToken);
+        var before = await StoredAsync(user, cancellationToken);
+        var oldKeys = before.Keys;
         var newKeys = LookupKeysOf(user);
         if (user.Id is { } id)
         {
@@ -211,7 +215,14 @@ public partial class UserStore<TUser> :
         }
 
         if (user.Id is not null)
-            handouts[user.Id] = new(newKeys, Session.GetVersion(user));
+        {
+            handouts[user.Id] = new(newKeys, Session.GetVersion(user), user.SecurityStamp);
+            // A new security stamp says that what signed this user in before no longer counts. Here and not at each caller,
+            // so that an app's own code that changes the stamp is covered too (#919 D11). A caller whose own device should
+            // stay signed in signs it in again, which starts a new session.
+            if (signInSessions is not null && !string.Equals(before.Stamp, user.SecurityStamp, StringComparison.Ordinal))
+                await signInSessions.EndAllAsync(user.Id);
+        }
         return IdentityResult.Success;
     }
 
@@ -225,7 +236,7 @@ public partial class UserStore<TUser> :
         // (MCP live checks, round 1: "account could not be created" on every external sign-in). Only the user's own
         // reservations are released: another account's must never be freed by this one.
         var id = user.Id!;
-        var stored = await StoredKeysAsync(user, cancellationToken);
+        var stored = (await StoredAsync(user, cancellationToken)).Keys;
         foreach (var key in stored.Union(LookupKeysOf(user), StringComparer.OrdinalIgnoreCase))
             Session.Release(key, id);
         foreach (var passkey in user.Passkeys)
@@ -234,6 +245,8 @@ public partial class UserStore<TUser> :
         Session.Delete(user.GetType(), id);
         await Session.SaveChangesAsync(cancellationToken);
         handouts.Remove(id);
+        if (signInSessions is not null)
+            await signInSessions.EndAllAsync(id);
         return IdentityResult.Success;
     }
 
