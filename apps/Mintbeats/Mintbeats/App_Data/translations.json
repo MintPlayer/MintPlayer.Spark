@@ -522,9 +522,9 @@
       },
       "split": {
         "about": {
-          "en": "Voice, bass, drums and the rest get a track of their own. This takes a minute or two and happens on your own device.",
-          "fr": "La voix, la basse, la batterie et le reste reçoivent chacun leur piste. Cela prend une minute ou deux et se fait sur votre appareil.",
-          "nl": "Stem, bas, drums en de rest krijgen elk een eigen track. Dat duurt een minuut of twee en gebeurt op je eigen toestel."
+          "en": "Voice, guitar, piano, bass, drums and the other instruments get a track of their own. This happens on your own device and takes about four times as long as the song, or longer. Keep this page open.",
+          "fr": "La voix, la guitare, le piano, la basse, la batterie et les autres instruments reçoivent chacun leur piste. Cela se fait sur votre appareil et prend environ quatre fois la durée du morceau, ou plus. Gardez cette page ouverte.",
+          "nl": "Stem, gitaar, piano, bas, drums en de andere instrumenten krijgen elk een eigen track. Dat gebeurt op je eigen toestel en duurt ongeveer vier keer zo lang als het nummer, of langer. Hou deze pagina open."
         },
         "add": {
           "en": "Put the parts in the song",
@@ -562,10 +562,20 @@
             "fr": "Batterie",
             "nl": "Drums"
           },
+          "guitar": {
+            "en": "Guitar",
+            "fr": "Guitare",
+            "nl": "Gitaar"
+          },
           "other": {
             "en": "Other instruments",
             "fr": "Autres instruments",
             "nl": "Andere instrumenten"
+          },
+          "piano": {
+            "en": "Piano",
+            "fr": "Piano",
+            "nl": "Piano"
           },
           "vocals": {
             "en": "Voice",
@@ -577,6 +587,11 @@
           "en": "Nothing of this was heard.",
           "fr": "Rien de tel n'a été entendu.",
           "nl": "Hier is niets van gehoord."
+        },
+        "simple": {
+          "en": "This device can't take the guitar and the piano apart. They are with the other instruments.",
+          "fr": "Cet appareil ne peut pas séparer la guitare et le piano. Ils sont avec les autres instruments.",
+          "nl": "Dit toestel kan de gitaar en de piano niet apart nemen. Ze zitten bij de andere instrumenten."
         },
         "title": {
           "en": "Give each instrument of this recording a track of its own",

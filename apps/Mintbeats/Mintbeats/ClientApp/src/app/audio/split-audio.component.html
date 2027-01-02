@@ -6,6 +6,9 @@
   <bs-alert color="warning" role="alert" data-split-refusal>{{ text }}</bs-alert>
 }
 @if (rows().length > 0) {
+  @if (!isFine()) {
+    <p class="note" data-split-simple>{{ 'app.audio.split.simple' | t }}</p>
+  }
   <ul>
     @for (row of rows(); track row.part) {
       <li [attr.data-split-part]="row.part">

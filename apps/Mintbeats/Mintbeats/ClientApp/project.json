@@ -58,7 +58,12 @@
             "output": "/models"
           },
           {
-            "glob": "ort-wasm-simd-threaded.wasm",
+            "glob": "LICENSE-*.txt",
+            "input": "libs/music/splitter",
+            "output": "/models"
+          },
+          {
+            "glob": "ort-wasm-simd-threaded{,.asyncify}.wasm",
             "input": "node_modules/onnxruntime-web/dist",
             "output": "/models"
           }
