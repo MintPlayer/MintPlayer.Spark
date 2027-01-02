@@ -46,21 +46,35 @@ export const mono = (channels: readonly Float32Array[]): Float32Array =>
   channels.length === 1 ? channels[0] : channels[0].map((_, i) => channels.reduce((sum, c) => sum + c[i], 0) / channels.length);
 
 /** The notes and the beats of a sound with one channel at the RATE of music-transcribe. */
-export async function listen(sound: Float32Array, { signal, progress }: Listening): Promise<{ readonly hearing: Hearing; readonly beats: HeardBeats | null }> {
+export async function listen(sound: Float32Array, listening: Listening): Promise<{ readonly hearing: Hearing; readonly beats: HeardBeats | null }> {
+  const { hearings: [hearing], beats } = await listenApart(sound, [sound], listening);
+  return { hearing, beats };
+}
+
+/** The beats of a whole sound, and the notes of each of its parts. */
+export async function listenApart(
+  whole: Float32Array,
+  parts: readonly Float32Array[],
+  { signal, progress }: Listening,
+): Promise<{ readonly hearings: readonly Hearing[]; readonly beats: HeardBeats | null }> {
   const done = { notes: 0, beats: 0 };
   const count = (what: keyof typeof done, part: number): void => {
     done[what] = part;
     progress(NOTES_SHARE * done.notes + (1 - NOTES_SHARE) * done.beats);
   };
-  const beats = beatsOf(sound, { signal, progress: (part) => count('beats', part) });
-  const hearing = await hear(sound, {
-    networks: await networks(signal),
-    workers: listeners(),
-    signal,
-    createWorker: () => new Worker(new URL('./pitch.worker', import.meta.url), { type: 'module' }),
-    progress: (part) => count('notes', part),
-  });
-  return { hearing, beats: await beats };
+  const beats = beatsOf(whole, { signal, progress: (part) => count('beats', part) });
+  const own = await networks(signal);
+  const hearings: Hearing[] = [];
+  for (const [i, sound] of parts.entries()) {
+    hearings.push(await hear(sound, {
+      networks: own,
+      workers: listeners(),
+      signal,
+      createWorker: () => new Worker(new URL('./pitch.worker', import.meta.url), { type: 'module' }),
+      progress: (part) => count('notes', (i + part) / parts.length),
+    }));
+  }
+  return { hearings, beats: await beats };
 }
 
 /** The tempo, and where a bar begins; `usual` is the tempo when nothing says it. */

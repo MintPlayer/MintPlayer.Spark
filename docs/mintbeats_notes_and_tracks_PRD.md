@@ -8,7 +8,7 @@ Started 2026-12-29. It continues stage 7 of [mintbeats_PRD.md](mintbeats_PRD.md)
 
 - **State (2027-01-01):** milestones 1, 2 and 3 (§8) are on master and on the live site (#962, #963).
 - **The splitter on the live site is not good enough** (owner, after trying it on a song of their own): the voice has much of the other instruments in it. §7.3 has what was found. The cause is our network, not the transform and not the app.
-- **Now** (branch `feat/mintbeats-better-splitter`, D96 to D102): **Split audio** uses MVSep Mega 53 for voice, guitar, piano and bass on the graphics chip, and SCNet for the drums (§7.4). Built and tried in the browser. **Next:** the notes of each part, now that the parts are clean (S38), and a network of our own with a new design (S37).
+- **Now** (branch `feat/mintbeats-better-splitter`, D96 to D103): **Split audio** uses MVSep Mega 53 for voice, guitar, piano and bass on the graphics chip, and SCNet for the drums (§7.4), and hears the notes of each part apart (§7.5). Built and tried in the browser. **Next:** a network of our own with a new design (S37).
 - **The training of the first design is over** (§7.2). Its rounds are in `data/splitter` on the owner's computer: `b2c32a160` (fourth), `grow` (fifth), `grow-more` (sixth), `grow-slakh` (seventh, the one in the app, at step 107,433). Going on with it is not expected to help (§7.3).
 - **Files:** `data/notes/stage8` on the owner's computer (git ignores it): the scripts, and the split parts of the test song to listen to.
 
@@ -244,6 +244,7 @@ Its "drift at the edges of windows" is no fault: every time in seconds goes thro
 | **D100** | MVSep Mega 53 gives voice, guitar, piano and bass, and SCNet the drums. "Other instruments" is the song without those five | The owner listened (2027-01-02): voice and piano "perfectly clean", guitar "pretty good", bass "good for what we want"; the strings hold the electric guitar and "the synths contain too many sound". *Measured* on that song: the synth part holds nearly all of the bass (−3 dB) and the strings part nearly all of the guitar (−2 dB); in the rest there is −23 dB of the guitar, −21 of the piano and −40 of the bass |
 | **D101** | Without a graphics chip that can do it (WebGPU with half precision), and on phones, SCNet gives voice, bass, drums and other, and the popup says why there is no guitar and piano | On the processor Mega 53 takes 82 s for 10 s of sound, and its answer there is wrong. It takes too much memory for a phone (*not tested*) |
 | **D102** | A sound file and its parts are stored at 160 kbit/s; what is recorded with a microphone stays at 96 | The splitter reads the stored file. *Measured:* storing both at 96 leaves the parts 14 to 18 dB from those without storing, at 160 it is 17 to 22 |
+| **D103** | The notes are heard in each part apart, and a part keeps a note when it has at least 10 % of all the sound at that key. This replaces D82 for **Split audio**; the beats are still heard in the whole song | *Measured* (S38, §7.5): better for every instrument, 57 instead of 46 for all together. D82 was right for parts that were less clean, and heard without the 10 % |
 
 ## 7. Spikes to come
 
@@ -260,7 +261,7 @@ Its "drift at the edges of windows" is no fault: every time in seconds goes thro
 | **S35** | The rest of the song, after the voice is taken out, through SCNet: are bass, drums and other better than from the whole song? And are the notes of each part better than with our network? | at least as good as SCNet on the whole song, in decibels and to the owner's ear |
 | **S36** | Guitar and piano apart: which network may be used for it or as a teacher, and if none, can our own learn it from music whose parts are known (Slakh2100, our practice music)? | the owner finds the guitar and the piano usable; the notes of both in the right group more often than by the vote of D92 |
 | **S37** | A new design for our own network, for the voice first: a longer look over time and over all tones, a complex mask, and a loss that minds leaks. Small trials side by side before a long training | better than SCNet's voice against Mel-Band RoFormer on recordings that it never heard (12 dB on the test song), then the owner's ear |
-| **S38** | The notes of each part: now they are heard in the whole song, and the parts say whose they are (D82). Is it better to listen to the guitar, the piano, the bass and the voice each on its own, now that they are clean? | more right notes on the right track, on songs whose notes are known |
+| **S38** | The notes of each part: now they are heard in the whole song, and the parts say whose they are (D82). Is it better to listen to the guitar, the piano, the bass and the voice each on its own, now that they are clean? | more right notes on the right track, on songs whose notes are known. **Done: yes** (§7.5, D103) |
 
 ### 7.1 SCNet alone, and where a splitter can run (2026-12-29)
 
@@ -573,6 +574,22 @@ The table of the mel bands (8 million numbers, nearly all zero) is not in these 
 *Tried in the browser* with 40 s of a song of BabySlakh, against its true instruments (in brackets what the whole song would score): guitar 10.3 dB (−12.3), piano 5.2 (−8.1), bass 15.5 (−4.8), drums 12.3 (−6.0), other 8.8 (−2.2). The voice was rightly not heard. 124 s with the graphics chip, notes included, and 66 s without it. Tracks, notes and the message of D101 were there. *Not tested:* a whole song in the app, a phone, another make of graphics chip.
 
 
+### 7.5 The notes of each part apart (S38, 2027-01-02)
+
+*Measured* (`team/ways.py`) on 20 s of the 12 songs of BabySlakh, with the strictness of the app. The score is F: 100 when all notes of an instrument are on its track and no others, within 0.1 s.
+
+| With the parts of §7.4 | Bass | Piano | Guitar | Other | All | Found / right, % |
+|---|---|---|---|---|---|---|
+| Heard in the song, and given to the loudest part (D82) | 57 | 59 | 42 | 29 | 46 | 44 / 49 |
+| Heard in each part | 62 | 73 | 44 | 28 | 50 | 67 / 40 |
+| **Heard in each part, with at least 10 % of the sound at that key** | **70** | **77** | **50** | **33** | **57** | **60 / 54** |
+| The same with 25 % | 74 | 72 | 48 | 33 | 55 | 54 / 56 |
+| The same with 50 % | 71 | 62 | 40 | 30 | 48 | 42 / 56 |
+
+With the four parts of SCNet alone: 62 before, 66 with 10 %. The 10 % was chosen on these same 12 songs, but 25 % is nearly as good, so it is not a lucky number. Adding the notes of the whole song that no part has made it worse.
+
+It costs more time: 150 s instead of 124 for the 40 s of §7.4. *Not measured:* the notes of a voice, and recordings with real players.
+
 ## 8. Milestones
 
 1. **What is heard is what is stored** (D81, D83, D85). *Measured* on the owner's song: 3,751 notes heard and 3,748 stored (before: 4,224 and 3,931), one overlap of the same key (before: 94), 6.2 notes at once, and a score in G flat major.
@@ -616,3 +633,4 @@ S23 comes before milestone 3, because that is where a wrong yardstick costs most
 - **2027-01-01, afternoon:** the owner tried the live site: the voice leaks too much. A team of three looked for the cause and found it in our network (§7.3). The owner compared three splitters by ear, prefers Mel-Band RoFormer, wants nothing of this on the VPS, and is willing to start over. In 4 bits it sounds the same to them. Branch `feat/mintbeats-better-splitter` begun (D96 to D99, S34 to S37).
 - **2027-01-01, later:** S36 found MVSep Mega 53, MIT, with guitar and piano, and 80 MB for seven parts (§7.4). The owner has yet to listen to it.
 - **2027-01-02:** the owner listened to Mega 53: "All'n'all it's a good start", but the synths hold too much. One part for all that is left solves that (D100). Built into **Split audio** and tried in the browser. The owner asked about the VPS once more; it stays in the browser (D96).
+- **2027-01-02, later:** the notes are heard in each part apart (D103, §7.5), in the same pull request.

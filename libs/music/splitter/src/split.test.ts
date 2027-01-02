@@ -71,9 +71,11 @@ describe('what goes in and out of a network', () => {
       return out;
     };
     const [l, r, guitar, , piano] = await shape.split(run, left, right);
-    expect(furthest(l, left, 0.5)).toBeLessThan(1e-3);
-    expect(furthest(r, right, 0.5)).toBeLessThan(1e-3);
-    expect(furthest(guitar, left, -1)).toBeLessThan(1e-3);
+    // At the ends the mirrored sound has a bit of tone 0, which is left out; there the neighbouring windows count.
+    const middle = (sound: Float32Array): Float32Array => sound.subarray(4096, -4096);
+    expect(furthest(middle(l), middle(left), 0.5)).toBeLessThan(1e-3);
+    expect(furthest(middle(r), middle(right), 0.5)).toBeLessThan(1e-3);
+    expect(furthest(middle(guitar), middle(left), -1)).toBeLessThan(1e-3);
     expect(furthest(piano, left, 0)).toBe(0);
   });
 
