@@ -1874,6 +1874,8 @@ else, so an agent writes them beside C1–C4. C2–C4, C6 and C8–C9 are the ap
   - a power input without a power output or a power port on its net;
   - duplicate and unannotated designators;
   - a part without a footprint;
+  - a wired pin without a pad on its part's footprint (`pinNoPad`, an error, 2027-01-02): the board would miss that connection and show nothing. It goes by
+    `pinPads`, as the sync does, for the footprint of each implementation, and is also said when a part is placed on a board or gets another footprint;
   - a label whose name occurs only once, a net with two names, and a wire end that touches nothing.
 
   The app's marker window is a dock window ("Checks", which P3's DRC shares): the markers by severity, a click shows the marker

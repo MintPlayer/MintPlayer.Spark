@@ -114,6 +114,47 @@ export function padsOfNet(design: PcbDesign, parts: ReadonlyMap<number, Schemati
   return [...pads];
 }
 
+/** A pin with a wire that has no pad on its part's footprint. */
+export interface PinWithoutPad extends NetPin {
+  readonly designator: string;
+  /** The footprint's block. */
+  readonly footprint: string;
+}
+
+/**
+ * The pins that are joined to another one and of whose pads (`pinPads`) none is on their part's footprint: the board never gets that connection, and
+ * nothing on the board shows it. `padsOf` gives the pad numbers of a footprint's block; undefined for a block that is not there. Each pin once, also one
+ * that several gates share.
+ */
+export function pinsWithoutPad(design: PcbDesign, parts: readonly SchematicPartFacts[], nets: readonly NetFacts[], padsOf: (footprint: string) => readonly string[] | undefined): PinWithoutPad[] {
+  const partsById = partsByIdOf(parts);
+  const components = new Map(design.components.map((component) => [component.id, component]));
+  const known = new Map<string, ReadonlySet<string> | null>();
+  const numbersOf = (footprint: string): ReadonlySet<string> | null => {
+    const read = known.get(footprint);
+    if (read !== undefined) return read;
+    const pads = padsOf(footprint);
+    const made = pads === undefined ? null : new Set(pads);
+    known.set(footprint, made);
+    return made;
+  };
+  const found = new Map<string, PinWithoutPad>();
+  for (const { pins } of nets) {
+    if (pins.length < 2) continue;
+    for (const pin of pins) {
+      const part = partsById.get(pin.part);
+      if (part === undefined || part.footprint === '') continue;
+      const numbers = numbersOf(part.footprint);
+      if (numbers === null) continue;
+      const pads = pinPads(components.get(part.component), part.footprint, pin.gate, pin.number);
+      if (pads.some((pad) => numbers.has(pad))) continue;
+      const key = [pin.part, pin.number, ...pads].join('|');
+      if (!found.has(key)) found.set(key, { ...pin, designator: part.designator, footprint: part.footprint });
+    }
+  }
+  return [...found.values()];
+}
+
 const partsByIdOf = (parts: readonly SchematicPartFacts[]): Map<number, SchematicPartFacts> => new Map(parts.map((part) => [part.id, part]));
 
 /**

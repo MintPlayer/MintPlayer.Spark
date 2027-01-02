@@ -28,6 +28,7 @@ import {
   makerOf,
   panelOf,
   PartBoards,
+  pinsWithoutPad,
   partGoesBelow,
   planChanges,
   planNets,
@@ -37,6 +38,7 @@ import {
   type BoardSyncPlan,
   type NetFacts,
   type NetPlan,
+  type PinWithoutPad,
   type SchematicPartFacts,
   type SyncSide,
   type TrayChoice,
@@ -165,6 +167,15 @@ export const boardFootprints = (document: CadDocument, placed: readonly PlacedCo
 
 /** The numbers of a footprint block's pads. */
 export const padNumbers = (block: BlockRecord): string[] => block.entities.filter((entity): entity is PcbPad => entity instanceof PcbPad).map((pad) => pad.number).filter((number) => number !== '');
+
+/** The pins with a wire that have no pad on the footprint their part has in an implementation; with null, on the one the schematic gives it. */
+export function offFootprint(document: CadDocument, design: PcbDesign, { schematic, parts }: Pick<DesignSheets, 'schematic' | 'parts'>, implementation: PcbImplementation | null): PinWithoutPad[] {
+  const facts = [...partFacts(parts).values()].map((part) => (implementation === null ? part : { ...part, footprint: footprintOfPart(implementation, part.id, part.footprint) }));
+  return pinsWithoutPad(design, facts, netFacts(schematic, netlist(schematic).nets), (footprint) => {
+    const block = document.blockRecords.get(footprint);
+    return block === null ? undefined : padNumbers(block);
+  });
+}
 
 /** One way to build the design, as the schematic wants its boards. */
 export interface ImplementationPlan {

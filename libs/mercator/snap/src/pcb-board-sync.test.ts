@@ -1,6 +1,6 @@
 import { PcbComponent, PcbDesign, PcbFootprintChoice, PcbNet, PcbPinPads } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
-import { boardSync, footprintPadNets, padKey, pinPads, planChanges, planNets, type BoardPartFacts, type NetFacts, type SchematicPartFacts, type SyncSide } from './pcb-board-sync';
+import { boardSync, footprintPadNets, padKey, pinPads, pinsWithoutPad, planChanges, planNets, type BoardPartFacts, type NetFacts, type SchematicPartFacts, type SyncSide } from './pcb-board-sync';
 
 // docs/mercator_pcb_PRD.md §5.6 B2 (D4): the board kept in step with the schematic.
 
@@ -137,6 +137,33 @@ describe('the board kept in step (§5.6 B2)', () => {
 });
 
 // docs/mercator_multi_board_PRD.md D6, D42: a net is one net on the boards of every implementation.
+describe('a wired pin without a pad', () => {
+  const nets = [net('A', pin(1, '1'), pin(2, '1')), net('B', pin(1, '3'), pin(2, '2')), net('OPEN', pin(2, '4'))];
+  const pads = (numbers: Record<string, string[]>) => (footprint: string): string[] | undefined => numbers[footprint];
+
+  it('is named with its part and footprint, and one without a wire is not', () => {
+    const found = pinsWithoutPad(design(), [part(1), part(2)], nets, pads({ R_0603: ['1', '2'] }));
+    expect(found).toEqual([{ part: 1, gate: 'A', number: '3', designator: 'R1', footprint: 'R_0603' }]);
+  });
+
+  it('goes by the footprint\'s own map, and is content with one of a pin\'s pads', () => {
+    const made = design();
+    made.components[0].footprints[1].pinPads[0].pads = ['2', 'TAB'];
+    made.components[0].footprints[1].pinPads[1].pads = ['K'];
+    const found = pinsWithoutPad(made, [part(1, 'R_0805')], [net('A', pin(1, '1'), pin(1, '2'))], pads({ R_0805: ['1', '2'] }));
+    expect(found.map(({ number }) => number)).toEqual(['2']);
+  });
+
+  it('is not looked for on a part without a footprint, or with one that is not in the drawing', () => {
+    expect(pinsWithoutPad(design(), [part(1, ''), part(2, 'Gone')], nets, pads({}))).toEqual([]);
+  });
+
+  it('is named once when several gates share it', () => {
+    const shared = ['A', 'B'].map((gate) => ({ part: 1, gate, number: '9' }));
+    expect(pinsWithoutPad(design(), [part(1)], [{ name: 'GND', pins: shared }], pads({ R_0603: ['1', '2'] }))).toHaveLength(1);
+  });
+});
+
 describe('the boards of several implementations', () => {
   const nets = [net('VCC', pin(1, '1'), pin(2, '1')), net('GND', pin(1, '2'), pin(2, '2'))];
   const pads = (one: number, two: number): [string, number][] => [['1', one], ['2', two]];
