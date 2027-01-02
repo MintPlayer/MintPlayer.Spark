@@ -65,7 +65,7 @@ import type { Opened } from '../view.worker';
 import type { ViewRequest } from '../view.protocol';
 import { numberInsert } from './annotation-modify';
 import { arrangeCommand as arrangeEdit, newFootprint, placeOnBoard } from './pcb-arrange';
-import { circuitOf, designPlan, designSchematic, onBoard, padNetsOf, padNumbers, placedParts, planOf } from './pcb-board';
+import { circuitOf, designPlan, designSchematic, offFootprint, onBoard, padNetsOf, padNumbers, placedParts, planOf } from './pcb-board';
 import { changePartSettings, changeSimulation } from './pcb-simulation';
 import { joinOnSheets } from './pcb-sheet-join';
 import { addViaCommand, otherSideCommand, plateHolesCommand, viaSizesCommand } from './pcb-repairs';
@@ -405,13 +405,17 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
   if (op.op === 'placeBoard') {
     // §5.6 B2: a part from the tray, its footprint on the board with its pads' nets.
     const { command, placed, said: why } = await placeOnBoard(host, documentOf(view), design, board, header, name, [op]);
-    return placed === 0 ? nothing(why[0]) : finish(host, request, command, started, said);
+    if (placed === 0) return nothing(why[0]);
+    await finish(host, request, command, started, said);
+    return sayPinsWithoutPad(host, board.id, [op.part]);
   }
 
   if (op.op === 'arrange') {
     // Command UI PRD D45: Place all, as one step.
     const { command, said: why } = await arrangeEdit(host, documentOf(view), design, board, header, name, op);
-    return command.operations.length === 0 ? nothing(why[0] ?? 'pcbMoveNoParts') : finish(host, request, command, started, [...said, ...why]);
+    if (command.operations.length === 0) return nothing(why[0] ?? 'pcbMoveNoParts');
+    await finish(host, request, command, started, [...said, ...why]);
+    return sayPinsWithoutPad(host, board.id, op.place.map(({ part }) => part));
   }
 
   if (op.op === 'route') {
@@ -597,7 +601,8 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
   if (op.op === 'boards') {
     // Multi-board PRD D2, D42, D43: the boards and the ways the design is built.
     const refusal = await boardsModify(host, request, op.change, board);
-    return refusal === null ? undefined : nothing(refusal);
+    if (refusal !== null) return nothing(refusal);
+    return op.change.do === 'footprint' ? sayPinsWithoutPad(host, board.id, op.change.parts) : undefined;
   }
 
   if (op.op === 'boardSymbol') {
@@ -708,6 +713,20 @@ async function sayOpenSymbols(host: StylesHost): Promise<void> {
   for (const { state } of openSymbols(circuitOf(read, document.header.pcb!), read.index).slice(0, 3)) {
     if (state.samePart !== null) host.post({ type: 'said', message: `pcbBoardSymbolSamePart:${designatorOf(state.samePart)}` });
     for (const { name, from, to } of state.joins.slice(0, 5)) host.post({ type: 'said', message: `pcbBoardSymbolOpen:${name.replaceAll(':', ' ')}:${designatorOf(from)}:${designatorOf(to)}` });
+  }
+}
+
+/** Names the wired pins of these parts that have no pad on the footprint they have on a board now: a few, as the electrical check lists them all. */
+async function sayPinsWithoutPad(host: StylesHost, board: number, parts: readonly number[]): Promise<void> {
+  if (parts.length === 0) return;
+  const document = documentOf(host.view);
+  const design = document.header.pcb!;
+  const shown = design.boards.find(({ id }) => id === board);
+  const implementation = shown === undefined ? null : implementationOf(design, shown);
+  const asked = new Set(parts);
+  const clean = (text: string): string => text.replaceAll(':', ' ');
+  for (const { designator, number, footprint } of offFootprint(document, design, await designSchematic(host, document), implementation).filter(({ part }) => asked.has(part)).slice(0, 5)) {
+    host.post({ type: 'said', message: `pcbPinNoPad:${clean(designator)}:${clean(number)}:${clean(footprint)}` });
   }
 }
 

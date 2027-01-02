@@ -30,7 +30,7 @@ export async function simulationInput(host: StylesHost, document: CadDocument, d
   const nets = netlist(schematic).nets;
   const placed = [...index.instruments];
   const blocks = document.blockRecords;
-  const { plan, grounds, unwired, supplies } = simulationPlan(design, {
+  const { plan, grounds, unwired, lost, supplies } = simulationPlan(design, {
     schematic,
     nets,
     parts,
@@ -71,6 +71,7 @@ export async function simulationInput(host: StylesHost, document: CadDocument, d
     plan,
     grounds,
     unwired,
+    lost,
     supplies,
     nets: nets.map(({ name, ground }) => ({ name, ground })),
     wires: schematic.wires.map(({ id, sheet, x0, y0, x1, y1 }) => ({ owner: ownerOf(sheet), net: ofWire.get(id) ?? -1, ends: [x0, y0, x1, y1] as const })),

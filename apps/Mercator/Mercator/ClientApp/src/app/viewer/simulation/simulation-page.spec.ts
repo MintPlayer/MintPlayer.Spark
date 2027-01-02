@@ -54,6 +54,11 @@ describe('the check in words', () => {
     expect(found(divider(), clash(0))[0]).toEqual(['stop', 'app.simShorted', 'VS1, XMM1']);
   });
 
+  it('names a part that is left out because the pins of its model are not on the sheet', () => {
+    const problem = circuitProblems({ ...divider(), lost: [2] }, soundReport()).find(({ key }) => key === 'app.simPinsNotFound');
+    expect(problem).toMatchObject({ level: 'warn', args: ['R2'], part: 2, actions: ['model'] });
+  });
+
   it('asks for a ground only when there is none to choose', () => {
     const report = soundReport({ ready: false, grounded: false });
     expect(found({ ...divider(), grounds: [] }, report)[0]).toEqual(['stop', 'app.simNoGround']);

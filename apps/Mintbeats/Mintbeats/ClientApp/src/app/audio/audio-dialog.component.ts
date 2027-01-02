@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, model, signal, untracked } from '@angular/core';
 import { findInstrument } from '@mintplayer/music-bank';
-import { canEncodeOpus, encodeOpus, encodeWav, PEAKS, peaksOf, wavePath } from '@mintplayer/music-engine';
+import { canEncodeOpus, encodeOpus, encodeWav, PEAKS, peaksOf, SONG_BITRATE, wavePath } from '@mintplayer/music-engine';
 import type { ClipAudio, NewId, Op, Song } from '@mintplayer/music-model';
 import { addTrack, apply, audioFiles, barAt, barStart, placeAudio, sampleInstrument, tracksOf } from '@mintplayer/music-model';
 import { Color } from '@mintplayer/ng-bootstrap';
@@ -238,7 +238,8 @@ export class AudioDialogComponent {
       const take = this.recorder.take();
       if (take === null) return;
       const name = this.name().trim();
-      const sound = await encodeOpus(take.channels, take.sampleRate);
+      // Other sounds are made out of a file when it is split, so it keeps more.
+      const sound = await encodeOpus(take.channels, take.sampleRate, take.source === 'file' ? SONG_BITRATE : undefined);
       const query = { name, rights: this.rights(), source: take.source };
       const added = await firstValueFrom(this.http.post<StoredFile>(`${this.address()}/audio`, sound, { params: query, headers: { 'Content-Type': 'audio/ogg' } }));
       await this.recordings.add(added.file, sound);

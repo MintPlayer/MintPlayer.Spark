@@ -47,15 +47,18 @@ export interface SimulationPlan {
   readonly grounds: readonly number[];
   /** The parts, by PcbPart.id, of which nothing is connected, or one of several units: that is not simulated, and the page says so. */
   readonly unwired: readonly number[];
+  /** The parts on a sheet, by PcbPart.id, of whose model no pin is there: they are not simulated either, and the page says so. */
+  readonly lost: readonly number[];
   readonly supplies: readonly PinSupply[];
 }
 
 /**
  * The pins on the sheets that are a pin of a model. A pin that all gates share is drawn in each of them and is one pin of the chip, whichever gate the
- * model names. Where a pin has no more than a name (EAGLE), the same name in another gate is another pin.
+ * model names. Where a pin has no more than a name (EAGLE), the same name in another gate is another pin. Designs of before 2027-01-02 keep proposals
+ * without a gate for parts that are known by their pins' numbers, such as KiCad's potentiometer: there the number alone tells the pin.
  */
 const drawnPins = (drawn: readonly SheetPin[], { gate, pin }: { readonly gate: string; readonly pin: string }): SheetPin[] =>
-  drawn.filter(({ number, name, gate: own }) => number === pin && (own === gate || name !== number));
+  drawn.filter(({ number, name, gate: own }) => number === pin && (own === gate || gate === '' || name !== number));
 
 function grouped<K, T>(all: readonly T[], keyOf: (one: T) => K): Map<K, T[]> {
   const groups = new Map<K, T[]>();
@@ -110,6 +113,7 @@ export function simulationPlan(design: PcbDesign, { schematic, nets, parts, bloc
     return at >= 0 && (nets[at].pins.length > 1 || nets[at].ground || measured.has(at));
   };
   const unwired: number[] = [];
+  const lost: number[] = [];
   const supplies: PinSupply[] = [];
 
   for (const part of parts.values()) {
@@ -125,10 +129,12 @@ export function simulationPlan(design: PcbDesign, { schematic, nets, parts, bloc
       placed.model = simulation.part;
       placed.source = source;
       placed.settings = simulation.settings.map(({ name, value }) => new PlacedSetting(name, value));
-      const { pins, whole } = placedPins(simulation, drawn.get(part.id) ?? [], netOf, wired, () => --open);
+      const own = drawn.get(part.id) ?? [];
+      const { pins, whole } = placedPins(simulation, own, netOf, wired, () => --open);
       placed.pins = pins;
       // What has no pins on a model, such as a connector, or a part without a model, is not there to be connected.
       if (simulation.pins.length > 0 && !whole) unwired.push(part.id);
+      if (simulation.pins.length > 0 && own.length > 0 && !simulation.pins.some((pin) => drawnPins(own, pin).length > 0)) lost.push(part.id);
       if (simulation.pins.length > 0 && pins.length === 0) continue;
     }
     plan.parts.push(placed);
@@ -155,5 +161,5 @@ export function simulationPlan(design: PcbDesign, { schematic, nets, parts, bloc
     placed.settings = Object.keys(INSTRUMENT_SETTINGS[entity.kind] ?? {}).map((name) => new PlacedSetting(name, instrumentSetting(entity, name)));
     return placed;
   });
-  return { plan, grounds, unwired, supplies };
+  return { plan, grounds, unwired, lost, supplies };
 }

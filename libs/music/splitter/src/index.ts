@@ -1,6 +1,6 @@
-/** What a program needs around a network that splits music into its parts. The pictures of the sound are generated from MintPlayer.MusicSplitter/pg. */
+/** Splits music into its instruments, in the browser. `Spectrum` and `SplitWindows` belong to the network that we train ourselves, and are generated from MintPlayer.MusicSplitter/pg. */
 export { Spectrum, SplitWindows } from './generated/spectrum';
-export type { Part, SplitNetwork } from './net';
-export { PARTS, RATE, SplitNet } from './net';
-export type { SplitOptions, SplitRequest, SplitResponse, SplitSong, SplitWorker } from './split';
-export { split } from './split';
+export { canSplitFinely } from './graphics';
+export { RATE } from './networks';
+export type { Part, Sound, SplitOptions, SplitRequest, SplitResponse, SplitSong, SplitWith, SplitWorker } from './split';
+export { PARTS, split } from './split';

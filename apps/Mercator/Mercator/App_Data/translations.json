@@ -7590,6 +7590,11 @@
       "fr": "{0} et {1} sont en conflit : {2} avec {3}",
       "nl": "{0} en {1} botsen: {2} met {3}"
     },
+    "ercCodePinNoPad": {
+      "en": "Pin {1} of {0} has a wire, but no pad on the footprint {2}: the board misses that connection.",
+      "fr": "La broche {1} de {0} a un fil, mais pas de pastille sur l'empreinte {2} : cette liaison manque sur la carte.",
+      "nl": "Pin {1} van {0} heeft een draad, maar geen pad op de footprint {2}: die verbinding ontbreekt op de print."
+    },
     "ercCodeSheetPinUnmatched": {
       "en": "The sheet port {0} has no hierarchical label on sheet {1}",
       "fr": "Le port de feuille {0} n'a pas d'étiquette hiérarchique sur la feuille {1}",
@@ -13199,6 +13204,11 @@
       "en": "That part is on the board already.",
       "fr": "Ce composant est déjà sur la carte.",
       "nl": "Dat onderdeel staat al op de printplaat."
+    },
+    "messagePcbPinNoPad": {
+      "en": "Pin {1} of {0} has a wire, but no pad on the footprint {2}: the board misses that connection.",
+      "fr": "La broche {1} de {0} a un fil, mais pas de pastille sur l'empreinte {2} : cette liaison manque sur la carte.",
+      "nl": "Pin {1} van {0} heeft een draad, maar geen pad op de footprint {2}: die verbinding ontbreekt op de print."
     },
     "messagePcbPinOffGrid": {
       "en": "Pin {0} ({1}) ends at {2}, {3}",
@@ -29224,6 +29234,11 @@
       "en": "The maker's SPICE model",
       "fr": "Le modèle SPICE du fabricant",
       "nl": "Het SPICE-model van de fabrikant"
+    },
+    "simPinsNotFound": {
+      "en": "{0} is not in the simulation: the pins of its model were not found on the sheet.",
+      "fr": "{0} n'est pas dans la simulation : les broches de son modèle sont introuvables sur la feuille.",
+      "nl": "{0} doet niet mee in de simulatie: de pinnen van het model zijn niet gevonden op het blad."
     },
     "simPinSupplyWrong": {
       "en": "The voltage on pin {1} of {0} cannot be read.",

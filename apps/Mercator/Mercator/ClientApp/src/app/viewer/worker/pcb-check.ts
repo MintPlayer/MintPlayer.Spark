@@ -4,7 +4,7 @@ import { isPcbDesign, offGridJoints, sheetsOf } from '@mintplayer/mercator-snap'
 import type { PcbMarker } from '../annotate/annotation.protocol';
 import { boardRef, inImplementation } from '../pcb/board-refs';
 import type { StylesHost } from '../styles/styles-host';
-import { circuitOf, designPlan, designSchematic, type DesignPlan, type DesignSheets } from './pcb-board';
+import { circuitOf, designPlan, designSchematic, offFootprint, type DesignPlan, type DesignSheets } from './pcb-board';
 import { openSymbols } from './pcb-board-symbols';
 import { connectionMarkers } from './pcb-connection-state';
 import { addSheet, connectionPoints, newSheetIndex, sheetItems } from './pcb-sheet';
@@ -89,7 +89,7 @@ export async function pcbCheck(host: StylesHost): Promise<PcbMarker[]> {
   });
   const all = await designPlan(host, document, design);
   const connections = connectionMarkers(document, design, all, (code, place, args) => markerKey(code, place, 0, 0, args));
-  const divided = [...symbolMarkers(read, circuit), ...boardMarkers(design, read, all), ...connections];
+  const divided = [...padMarkers(document, design, read), ...symbolMarkers(read, circuit), ...boardMarkers(design, read, all), ...connections];
   return [...divided.map((marker) => ({ ...marker, excluded: excluded.get(marker.key) ?? null })), ...own];
 }
 
@@ -100,6 +100,35 @@ function namedPerSide(circuit: Circuit, labels: readonly number[]): boolean {
 }
 
 type Found = Omit<PcbMarker, 'excluded'>;
+
+/** The wired pins without a pad on their part's footprint, each at its pin: once for a footprint, however many implementations have it. */
+function padMarkers(document: CadDocument, design: PcbDesign, read: DesignSheets): Found[] {
+  const { schematic, index, sheets } = read;
+  const found = new Map<string, Found>();
+  for (const implementation of design.implementations.length > 0 ? design.implementations : [null]) {
+    for (const { part, gate, number, designator, footprint } of offFootprint(document, design, read, implementation)) {
+      const pin = schematic.pins.find((one) => one.part === part && one.gate === gate && one.number === number);
+      const layout = pin === undefined ? undefined : sheets[pin.sheet - 1];
+      if (pin === undefined || layout === undefined) continue;
+      const args = [designator, number, footprint];
+      const key = markerKey('pinNoPad', layout.name, pin.x, pin.y, args);
+      const handle = index.handles.get(pin.id);
+      found.set(key, {
+        code: 'pinNoPad',
+        severity: 'error',
+        board: null,
+        sheet: layout.name,
+        owner: hex(layout.associatedBlock!.handle),
+        x: pin.x,
+        y: pin.y,
+        args,
+        handles: handle === undefined ? [] : [handle],
+        key,
+      });
+    }
+  }
+  return [...found.values()];
+}
 
 /** The symbols that don't part the circuit (D44): what still joins their sides, one marker for each net, or the part that stands on both. */
 function symbolMarkers({ index, sheets, parts, schematic }: DesignSheets, circuit: Circuit): Found[] {

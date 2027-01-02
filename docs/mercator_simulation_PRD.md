@@ -869,3 +869,6 @@ KiCad's `Sim.*` fields (D17) are apart from this and can go before or after any 
   member of an imported class is compared with `null`: https://github.com/MintPlayer/MintPlayer.Polyglot/issues/139; the workaround is to import the type.
 - **2026-12-31, last:** P3 is written: the bench, the instruments in their windows, the live run, the analyses, digital parts and the flowchart. The check by hand found six mistakes, all fixed (§8.3).
   The owner asked for cursors for time and voltage and for ground symbols that the mouse can move (D33). The makers' terms are noted (D35): no model of theirs goes in.
+- **2027-01-02:** the owner replaced the resistor of an RC circuit with KiCad's potentiometer, and the scope's channel B stayed flat. The rule that knows a part by its pins' numbers
+  (potentiometers, relays, optocouplers) proposed them without their gate, so the plan did not find them on the sheet and left the part out without a word. The proposal now keeps the gate,
+  and the plan reads the proposals without one that designs already keep (D35). A part on a sheet of whose model no pin is found there is now named in a warning (D18).

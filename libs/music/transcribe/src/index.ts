@@ -15,6 +15,6 @@ export type { Activations, Networks } from './net';
 export { PitchNet, RATE } from './net';
 export type { HeardNote, NoteOptions } from './notes';
 export { notesOf, STRICTNESS } from './notes';
-export { ownersOf } from './owners';
+export { ownNotesOf } from './owners';
 export { toneOf } from './tone';
 export { tuningOf } from './tuning';

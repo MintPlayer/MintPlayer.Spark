@@ -1,7 +1,7 @@
 import type { Beat, HeardBeats, HeardNote, Hearing, Networks } from '@mintplayer/music-transcribe';
 import { beatOf, hear, hearBeats, steadyBeat } from '@mintplayer/music-transcribe';
 import type { SplitSong } from '@mintplayer/music-splitter';
-import { split } from '@mintplayer/music-splitter';
+import { canSplitFinely, split } from '@mintplayer/music-splitter';
 
 // The networks that listen to a recording, each in workers of its own.
 
@@ -17,7 +17,7 @@ export interface Listening {
   readonly progress: (part: number) => void;
 }
 
-const runtime = (): string => new URL('/models/ort-wasm-simd-threaded.wasm', document.baseURI).href;
+const runtime = (kind = ''): string => new URL(`/models/ort-wasm-simd-threaded${kind}.wasm`, document.baseURI).href;
 
 async function load(name: string, signal: AbortSignal): Promise<ArrayBuffer> {
   const response = await fetch(`/models/${name}`, { signal });
@@ -46,21 +46,35 @@ export const mono = (channels: readonly Float32Array[]): Float32Array =>
   channels.length === 1 ? channels[0] : channels[0].map((_, i) => channels.reduce((sum, c) => sum + c[i], 0) / channels.length);
 
 /** The notes and the beats of a sound with one channel at the RATE of music-transcribe. */
-export async function listen(sound: Float32Array, { signal, progress }: Listening): Promise<{ readonly hearing: Hearing; readonly beats: HeardBeats | null }> {
+export async function listen(sound: Float32Array, listening: Listening): Promise<{ readonly hearing: Hearing; readonly beats: HeardBeats | null }> {
+  const { hearings: [hearing], beats } = await listenApart(sound, [sound], listening);
+  return { hearing, beats };
+}
+
+/** The beats of a whole sound, and the notes of each of its parts. */
+export async function listenApart(
+  whole: Float32Array,
+  parts: readonly Float32Array[],
+  { signal, progress }: Listening,
+): Promise<{ readonly hearings: readonly Hearing[]; readonly beats: HeardBeats | null }> {
   const done = { notes: 0, beats: 0 };
   const count = (what: keyof typeof done, part: number): void => {
     done[what] = part;
     progress(NOTES_SHARE * done.notes + (1 - NOTES_SHARE) * done.beats);
   };
-  const beats = beatsOf(sound, { signal, progress: (part) => count('beats', part) });
-  const hearing = await hear(sound, {
-    networks: await networks(signal),
-    workers: listeners(),
-    signal,
-    createWorker: () => new Worker(new URL('./pitch.worker', import.meta.url), { type: 'module' }),
-    progress: (part) => count('notes', part),
-  });
-  return { hearing, beats: await beats };
+  const beats = beatsOf(whole, { signal, progress: (part) => count('beats', part) });
+  const own = await networks(signal);
+  const hearings: Hearing[] = [];
+  for (const [i, sound] of parts.entries()) {
+    hearings.push(await hear(sound, {
+      networks: own,
+      workers: listeners(),
+      signal,
+      createWorker: () => new Worker(new URL('./pitch.worker', import.meta.url), { type: 'module' }),
+      progress: (part) => count('notes', (i + part) / parts.length),
+    }));
+  }
+  return { hearings, beats: await beats };
 }
 
 /** The tempo, and where a bar begins; `usual` is the tempo when nothing says it. */
@@ -71,7 +85,24 @@ export function beatIn(notes: readonly HeardNote[], beats: HeardBeats | null, us
 
 /** The parts of a sound with one or two channels at the RATE of music-splitter. */
 export async function splitSound(channels: readonly Float32Array[], { signal, progress }: Listening): Promise<SplitSong> {
-  const network = new Uint8Array(await load('splitter.bin', signal));
-  const createWorker = (): Worker => new Worker(new URL('./split.worker', import.meta.url), { type: 'module' });
-  return split(channels, { network: { network, runtime: runtime() }, workers: listeners(), signal, progress, createWorker });
+  const bytes = async (name: string): Promise<Uint8Array> => new Uint8Array(await load(name, signal));
+  const mayBeFine = await canSplitFinely();
+  const [simple, fine] = await Promise.all([bytes('splitter-simple.bin'), mayBeFine ? bytes('splitter-fine.bin') : null]);
+  return split(channels, {
+    simple: {
+      network: simple,
+      runtime: runtime(),
+      workers: listeners(),
+      createWorker: () => new Worker(new URL('./split-simple.worker', import.meta.url), { type: 'module' }),
+    },
+    fine: fine === null ? undefined : {
+      network: fine,
+      runtime: runtime('.asyncify'),
+      workers: 1,
+      createWorker: () => new Worker(new URL('./split-fine.worker', import.meta.url), { type: 'module' }),
+    },
+    signal,
+    progress,
+    gaveUp: (error) => console.warn('The graphics chip can\'t split this recording, so it is split in fewer parts:', error),
+  });
 }
