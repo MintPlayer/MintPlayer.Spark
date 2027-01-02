@@ -92,10 +92,8 @@ public sealed class SplitCampaign : ITrainingCampaign
         var (loss, inputs) = network.Record(_options.Weigh);
         _trainer = new DeviceGraphTrainer(_backend, loss, inputs, network.Parameters(), [], _options.Batch,
             new(ClipNorm: 1f, AverageDecay: 0.999f, Libraries: _options.Libraries is { } folder ? new(folder) : null, HalfPrecision: _options.HalfPrecision));
-        RecordedGraph.Forget(loss);
         var (output, used) = network.RecordUse();
         _forward = _trainer.CreateForward(output, used, 1, average: true);
-        RecordedGraph.Forget(output);
     }
 
     public string Environment => "splitter";
@@ -256,7 +254,6 @@ public sealed class SplitCampaign : ITrainingCampaign
         if (_options.OnnxFile is null || _trainer.StepCount == 0) return;
         _trainer.CopyToNetwork(average: true);
         WriteOnnx(Network, _options.OnnxFile, _trainer.StepCount);
-        RecordedGraph.TidyUp();
     }
 
     internal static void WriteOnnx(SplitNet network, string file, int step)

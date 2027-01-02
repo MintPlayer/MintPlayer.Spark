@@ -3,7 +3,7 @@ using MintPlayer.AI.ReinforcementLearning.Core.Onnx;
 
 namespace MintPlayer.NoteHearing.Training;
 
-/// <summary>Recordings of a <see cref="NoteNet"/>, from which it is compiled for the device.</summary>
+/// <summary>Recordings of a <see cref="NoteNet"/>, from which it is compiled for the device. Nothing is calculated: the results have sizes and no numbers.</summary>
 public static class NoteNetTraining
 {
     /// <summary>The network and its loss, with a batch of one. The inputs are: the picture of the sound, the targets, and the weight of each target.</summary>
@@ -27,19 +27,18 @@ public static class NoteNetTraining
         return new(output, input, [NoteNetShape.Harmonics, net.Shape.Frames, net.Shape.Bins], net.NamedParameters().Concat(net.NamedBuffers()));
     }
 
-    /// <summary>Running a network in training moves its statistics, which a recording of silence must not do.</summary>
     private static Tensor Recorded(NoteNet net, bool training, Func<Tensor> run)
     {
-        var (mode, statistics) = (net.Training, net.Buffers().Select(b => b.Data.ToArray()).ToArray());
+        bool mode = net.Training;
         net.Training = training;
         try
         {
+            using var _ = GradMode.ShapesOnly();
             return run();
         }
         finally
         {
             net.Training = mode;
-            foreach (var (buffer, before) in net.Buffers().Zip(statistics)) before.CopyTo(buffer.Data, 0);
         }
     }
 }

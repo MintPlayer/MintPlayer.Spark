@@ -19,13 +19,15 @@ internal static class NoteNetBench
         {
             var net = new NoteNet(new(Depth: depth), new Xoshiro256StarStar(1));
             var (loss, recorded) = NoteNetTraining.Record(net);
-            using var trainer = new DeviceGraphTrainer(backend, loss, recorded, net.Parameters(), net.Buffers(), batch, new(ClipNorm: 1f, AverageDecay: 0.999f, ReuseBuffers: reuse));
-            string row = $"  {depth,-8}{(reuse ? "yes" : "no"),-24}{trainer.IntermediateBytes / 1e6,8:F0} MB{"",-11}";
+            DeviceTrainingOptions options = new(ClipNorm: 1f, AverageDecay: 0.999f, ReuseBuffers: reuse);
+            var memory = DeviceGraphTrainer.Measure(backend, loss, recorded, net.Parameters(), net.Buffers(), batch, options);
+            string row = $"  {depth,-8}{(reuse ? "yes" : "no"),-24}{memory.Intermediate / 1e6,8:F0} MB{"",-11}";
             if (!run)
             {
                 Console.WriteLine(row + "(not run: does not fit)");
                 continue;
             }
+            using var trainer = new DeviceGraphTrainer(backend, loss, recorded, net.Parameters(), net.Buffers(), batch, options);
             var random = new System.Random(1);
             var inputs = recorded.Select((r, i) => Enumerable.Range(0, batch * r.Length).Select(_ => i == 0 ? random.NextSingle() * 4f - 2f : i == 1 ? random.Next(20) / 19 : 1f).ToArray()).ToArray();
             float first = trainer.Step(inputs, 1e-3f), last = 0;
