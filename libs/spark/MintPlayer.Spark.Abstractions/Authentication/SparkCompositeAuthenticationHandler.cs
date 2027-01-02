@@ -88,6 +88,13 @@ internal sealed partial class SparkCompositeAuthenticationHandler
             ? rejections[0]
             : new AggregateException("No registered credential scheme accepted the presented credential.", rejections);
 
+        // Somebody signed out, or was signed out: every browser that was away then comes back with such a cookie once.
+        if (rejections.TrueForAll(r => r is SparkSignInEndedException))
+        {
+            Logger.LogDebug("The sign-in session of the presented cookie has ended. The request continues as anonymous.");
+            return AuthenticateResult.Fail(failure);
+        }
+
         Logger.LogWarning(failure,
             "A credential was presented and refused by every registered scheme ({Schemes}). The request continues as anonymous.",
             string.Join(", ", registry.CredentialSchemes.Select(s => s.Name)));

@@ -69,6 +69,9 @@ internal static class SparkAuthenticationExtensions
             .AddSignInManager<SparkSignInManager<TUser>>()
             .AddUserValidator<SparkUserNameValidator<TUser>>();
 
+        // The sign-in cookie names a session in the store, so signing out ends it on the server (docs/sign_in_sessions_PRD.md).
+        SparkCookieAuthenticationHandler.Register(builder.Services);
+
         builder.Services.AddScoped<IUserStore<TUser>, UserStore<TUser>>();
         builder.Services.AddScoped<IRoleStore<SparkRole>, RoleStore>();
         builder.Services.AddScoped<SparkExternalLoginLinker<TUser>>();
@@ -164,6 +167,7 @@ internal static class SparkAuthenticationExtensions
         // #464/#490 Q4b: a remote (external-login) scheme registered behind Spark's back is refused
         // before anything is mapped — the sign-in page would offer it with no email policy.
         SparkExternalSchemeGuard.GuardAgainstUndeclaredRemoteSchemes(endpoints.ServiceProvider);
+        SparkCookieAuthenticationHandler.Guard(endpoints.ServiceProvider);
 
         // Microsoft's mapper is all-or-nothing and its defaults attach no IAntiforgeryMetadata, so
         // both the filtering and the CSRF stamping live in LocalCredentialEndpointFilter.
