@@ -1,7 +1,7 @@
 import { PcbInstrumentKind, PcbModelKind, PcbPinType, PcbSimulation } from '@mintplayer/mercator-cad';
 import { build, Fault } from '@mintplayer/mercator-simulation';
 import { describe, expect, it } from 'vitest';
-import { storedSimulation } from './pcb-simulation';
+import { proposedSimulation, storedSimulation } from './pcb-simulation';
 import { simulationPlan } from './pcb-simulation-plan';
 import { Drawing, follower, LM358, TWO, type Pin } from './pcb-simulation-test-kit';
 
@@ -98,6 +98,28 @@ describe('a schematic as the circuit builder takes it (simulation PRD §8.3)', (
     const on = (at: number) => plan.parts[at].pins.filter(({ node }) => node === 'com').map(({ id, net }) => [id, net]);
     expect(on(0)).toEqual([[d.pin('U1.B.9'), com]]);
     expect(on(1)).toEqual([[d.pin('U2.A.9'), com], [d.pin('U2.B.9'), -1]]);
+  });
+
+  it.each(['as it is proposed now', 'as older designs keep it, without a gate'])("takes KiCad's potentiometer as a variable resistor, %s", (how) => {
+    const d = new Drawing();
+    const component = d.component('R_Potentiometer', 'RV', 'Potentiometer', [['1', '1'], ['2', '2'], ['3', '3']]);
+    if (how.includes('without')) {
+      component.simulation = proposedSimulation(component, d.sheets.blocks);
+      for (const pin of component.simulation.pins) pin.gate = '';
+    }
+    d.part('RV1', component, '200');
+    d.part('R1', d.component('R', 'R', 'Resistor', TWO), '100');
+    const input = d.net('IN', 'RV1.A.1');
+    const wiper = d.net('OUT', 'RV1.A.2 R1.A.1');
+    d.net('OPEN', 'RV1.A.3');
+    const gnd = d.net('GND', 'R1.A.2', true);
+    d.instrument(PcbInstrumentKind.Supply, [input, gnd], { volt: '5V' });
+    const { plan, unwired } = simulationPlan(d.design, d.sheets);
+    expect([plan.parts.length, unwired]).toEqual([2, []]);
+    const built = build(plan);
+    expect([built.flaws, built.islands, built.engine.operatingPoint()]).toEqual([[], [], true]);
+    // Half of the 200 ohm above 100 ohm.
+    expect(built.volt(wiper)).toBeCloseTo(2.5, 3);
   });
 
   it("keeps EAGLE's pins of the same name in two gates apart", () => {

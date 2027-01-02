@@ -52,10 +52,11 @@ export interface SimulationPlan {
 
 /**
  * The pins on the sheets that are a pin of a model. A pin that all gates share is drawn in each of them and is one pin of the chip, whichever gate the
- * model names. Where a pin has no more than a name (EAGLE), the same name in another gate is another pin.
+ * model names. Where a pin has no more than a name (EAGLE), the same name in another gate is another pin. Designs of before 2027-01-02 keep proposals
+ * without a gate for parts that are known by their pins' numbers, such as KiCad's potentiometer: there the number alone tells the pin.
  */
 const drawnPins = (drawn: readonly SheetPin[], { gate, pin }: { readonly gate: string; readonly pin: string }): SheetPin[] =>
-  drawn.filter(({ number, name, gate: own }) => number === pin && (own === gate || name !== number));
+  drawn.filter(({ number, name, gate: own }) => number === pin && (own === gate || gate === '' || name !== number));
 
 function grouped<K, T>(all: readonly T[], keyOf: (one: T) => K): Map<K, T[]> {
   const groups = new Map<K, T[]>();
