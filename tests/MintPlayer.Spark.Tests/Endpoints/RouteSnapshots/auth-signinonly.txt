@@ -23,8 +23,9 @@ POST /spark/auth/manage/password | antiforgery=required | authorize(policy=;role
 GET /spark/auth/manage/personal-data | authorize(policy=;roles=;schemes=)
 GET /spark/auth/manage/profile | authorize(policy=;roles=;schemes=)
 POST /spark/auth/manage/profile | antiforgery=required | authorize(policy=;roles=;schemes=)
+GET /spark/auth/manage/reauthenticate | authorize(policy=;roles=;schemes=)
+POST /spark/auth/manage/reauthenticate | antiforgery=required | authorize(policy=;roles=;schemes=)
 GET /spark/auth/me
-POST /spark/auth/refresh | accepts(application/json)
 POST /spark/auth/resetPassword | antiforgery=required
 GET /spark/culture
 CONNECT,GET /spark/live

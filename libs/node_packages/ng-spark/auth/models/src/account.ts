@@ -26,12 +26,24 @@ export interface SparkAccountInfo {
 
 /** Answer of `POST /spark/auth/manage/2fa` (ASP.NET Core Identity's contract). */
 export interface SparkTwoFactorState {
+  /** Empty when the last proof of who the user is was too long ago. */
   sharedKey: string | null;
   recoveryCodesLeft: number;
   /** Only present right after codes were (re)generated — show them once. */
   recoveryCodes?: string[] | null;
   isTwoFactorEnabled: boolean;
   isMachineRemembered: boolean;
+}
+
+/** `GET /spark/auth/manage/reauthenticate`: whether the user proved who they are recently, and how they can. */
+export interface SparkReauthenticationState {
+  recent: boolean;
+  /** The account has a password that the app accepts. */
+  password: boolean;
+  /** The account has a passkey that the app accepts. */
+  passkey: boolean;
+  /** The providers of the account's external logins. */
+  externalLogins: string[];
 }
 
 /** The body of `POST /spark/auth/manage/2fa`. An empty body reads the state (and creates a key if none). */

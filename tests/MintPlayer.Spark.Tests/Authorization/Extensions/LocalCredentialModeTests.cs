@@ -140,7 +140,7 @@ public class LocalCredentialModeTests(SparkSharedDatabase database)
     [
         "/spark/auth/register",
         "/spark/auth/login",
-        "/spark/auth/refresh",
+        // Nor /refresh: no mode maps it unless the app turns bearer tokens on (#919 D18).
         // Not /confirmEmail: since #460 (D7) it is mapped in every mode, because an external sign-up
         // from a provider without a verified-email signal is confirmed by mail even when local
         // credentials are Disabled. AccountRouteClassificationTests pins the full table.

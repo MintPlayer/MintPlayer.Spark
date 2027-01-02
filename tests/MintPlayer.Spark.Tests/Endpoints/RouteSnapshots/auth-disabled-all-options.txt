@@ -53,6 +53,9 @@ GET /spark/auth/manage/info | authorize(policy=;roles=;schemes=)
 GET /spark/auth/manage/personal-data | authorize(policy=;roles=;schemes=)
 GET /spark/auth/manage/profile | authorize(policy=;roles=;schemes=)
 POST /spark/auth/manage/profile | antiforgery=required | authorize(policy=;roles=;schemes=)
+GET /spark/auth/manage/reauthenticate | authorize(policy=;roles=;schemes=)
+POST /spark/auth/manage/reauthenticate | antiforgery=required | authorize(policy=;roles=;schemes=)
+POST /spark/auth/manage/reauthenticate/passkey-options | antiforgery=required | authorize(policy=;roles=;schemes=)
 GET /spark/auth/me
 POST /spark/auth/passkeys/request-options
 POST /spark/auth/passkeys/sign-in

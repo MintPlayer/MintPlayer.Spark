@@ -90,7 +90,7 @@ internal sealed partial class SparkPasskeyAccount<TUser> : ISparkPasskeyAccount
     [Inject] private readonly SignInManager<TUser> signInManager;
     [Inject] private readonly IOptions<SparkAuthenticationOptions> options;
     [Inject] private readonly Abstractions.Authentication.ISparkReauthentication reauthentication;
-    [Inject] private readonly RemovedSignInMethod removed;
+    [Inject] private readonly IRemovedSignInMethod removed;
 
     private TUser? user;
     private bool resolved;

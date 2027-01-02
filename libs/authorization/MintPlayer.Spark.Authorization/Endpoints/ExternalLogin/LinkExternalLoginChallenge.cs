@@ -53,8 +53,7 @@ internal sealed partial class LinkExternalLoginChallenge<TUser> : IGetEndpoint
         var safeReturnUrl = SparkAuthenticationExtensions.SanitizeReturnUrl(
             string.IsNullOrEmpty(returnUrl) ? null : returnUrl);
 
-        // A linked login signs in for good, so a session alone doesn't get to add one (#919 D15). Here, and not again at the
-        // callback: that one accepts only the round trip this challenge started for this user (the user id below).
+        // A linked login signs in for good, so a session alone doesn't get to add one (#919 D15). The callback asks again.
         if (!await reauthentication.IsRecentAsync())
             return SparkAuthenticationExtensions.ExternalLoginOutcome(httpContext, safeReturnUrl, ExternalLoginErrors.ReauthenticationRequired);
 

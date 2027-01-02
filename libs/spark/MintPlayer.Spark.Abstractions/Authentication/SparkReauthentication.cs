@@ -14,6 +14,9 @@ public interface ISparkReauthentication
     /// <summary>Whether the proof is recent enough (<c>SparkAuthenticationOptions.AccountChangeMaxAge</c>, 15 minutes by default).</summary>
     Task<bool> IsRecentAsync();
 
+    /// <summary>The same with a time of the caller's own, for something stricter.</summary>
+    Task<bool> IsWithinAsync(TimeSpan maxAge);
+
     /// <exception cref="SparkReauthenticationRequiredException">It isn't.</exception>
     async Task RequireAsync()
     {

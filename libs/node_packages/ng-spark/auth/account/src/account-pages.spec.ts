@@ -21,6 +21,7 @@ import { accountMessages } from './account-messages';
 import { SparkAccountOverviewComponent } from './spark-account-overview.component';
 import { SparkAccountProfileComponent } from './spark-account-profile.component';
 import { SparkChangePasswordComponent } from './spark-change-password.component';
+import { SparkReauthenticationService } from '@mintplayer/ng-spark/auth/reauthentication';
 import { SparkTwoFactorSetupComponent } from './spark-two-factor-setup.component';
 import { SparkExternalLoginsComponent } from './spark-external-logins.component';
 import { SparkPersonalDataComponent } from './spark-personal-data.component';
@@ -350,8 +351,13 @@ describe('SparkExternalLoginsComponent', () => {
     expect(el.querySelector('.spark-linked-login button')?.hasAttribute('disabled')).toBe(true);
     expect(el.querySelector('.spark-available-login')?.textContent).toContain('Google');
 
+    const asked = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
     await fixture.componentInstance.unlink('GitHub', '1');
+    expect(unlinkProvider).not.toHaveBeenCalled();
+    await fixture.componentInstance.unlink('GitHub', '1');
+    expect(asked).toHaveBeenCalledWith('auth.confirmRemoveLogin');
     expect(fixture.componentInstance.errorKey()).toBe('auth.unlinkError.last_credential');
+    asked.mockRestore();
   });
 
   it('says so when linking is not enabled (404)', async () => {
@@ -373,6 +379,17 @@ describe('SparkExternalLoginsComponent', () => {
     expect(takeExternalLoginResult).toHaveBeenCalledTimes(1);
     expect(fixture.componentInstance.errorKey()).toBe('auth.externalLoginError.login_already_associated');
     expect(text(fixture)).toContain('auth.externalLoginError.login_already_associated');
+  });
+
+  it('opens no window when the user does not confirm who they are', async () => {
+    const linkProvider = vi.fn();
+    const ensure = vi.fn().mockResolvedValue(false);
+    configure({ externalLogins: someLogins(), linkProvider }, [{ provide: SparkReauthenticationService, useValue: { ensure } }]);
+    const fixture = await render(TestBed.createComponent(SparkExternalLoginsComponent));
+
+    await fixture.componentInstance.link('Google');
+    expect(ensure).toHaveBeenCalledTimes(1);
+    expect(linkProvider).not.toHaveBeenCalled();
   });
 
   it("shows a failed link's translated error, and nothing for popup_closed", async () => {

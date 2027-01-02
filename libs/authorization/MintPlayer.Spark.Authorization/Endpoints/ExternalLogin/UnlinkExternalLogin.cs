@@ -42,7 +42,7 @@ internal sealed partial class UnlinkExternalLogin<TUser> : IPostEndpoint
     [Inject] private readonly SignInManager<TUser> signInManager;
     [Inject] private readonly IOptions<SparkAuthenticationOptions> options;
     [Inject] private readonly IUserStore<TUser> store;
-    [Inject] private readonly RemovedSignInMethod removed;
+    [Inject] private readonly IRemovedSignInMethod removed;
 
     public async Task<IResult> HandleAsync(HttpContext httpContext)
     {

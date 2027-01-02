@@ -17,7 +17,7 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261206001928_SparkVersionToken";
+    public override string LastMigrationId => "20270102170837_SignInSessions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -111,6 +111,50 @@ partial class SparkDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("SparkExpiresAt");
 
                 b.ToTable("AgentGrants");
+            });
+
+        modelBuilder.Entity("MintPlayer.Spark.Authorization.Identity.SignInSession", b =>
+            {
+                b.Property<string>("Id")
+                    .HasMaxLength(450)
+                    .HasColumnType("character varying(450)")
+                    .UseCollation("C");
+
+                b.Property<DateTime>("CreatedAtUtc")
+                    .HasColumnType("timestamp without time zone");
+
+                b.Property<DateTime?>("ExpiresAtUtc")
+                    .HasColumnType("timestamp without time zone");
+
+                b.Property<ulong>("SparkChangeStamp")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid8")
+                    .HasDefaultValueSql("pg_current_xact_id()");
+
+                b.Property<DateTimeOffset?>("SparkExpiresAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long>("SparkVersion")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint")
+                    .HasColumnName("Version");
+
+                b.Property<string>("StartedWith")
+                    .HasColumnType("text")
+                    .UseCollation("spark_ignore_case");
+
+                b.Property<string>("UserId")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .UseCollation("spark_ignore_case");
+
+                b.HasKey("Id");
+
+                b.HasIndex("SparkChangeStamp");
+
+                b.HasIndex("SparkExpiresAt");
+
+                b.ToTable("SignInSessions");
             });
 
         modelBuilder.Entity("MintPlayer.Spark.Authorization.Identity.SparkPendingExternalLogin", b =>

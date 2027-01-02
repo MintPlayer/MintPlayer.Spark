@@ -27,6 +27,7 @@ import {
   SparkExternalLogins,
   SparkPasskeyError,
   SparkPasskeyResult,
+  SparkReauthenticationState,
   passkeysSupported,
   sparkPasskeyError,
   SparkUnlinkResult,
@@ -645,6 +646,36 @@ export class SparkAuthService {
     return this.accountCall(() =>
       firstValueFrom(this.http.post<SparkExternalLoginTwoFactor>(`${this.config.apiBasePath}/manage/external-login-two-factor`,
         bypass && code ? { bypass, code } : { bypass })));
+  }
+
+  /** `GET /manage/reauthenticate`: whether the user proved who they are recently, and how they can. */
+  reauthenticationState(): Promise<SparkReauthenticationState> {
+    return firstValueFrom(this.http.get<SparkReauthenticationState>(`${this.config.apiBasePath}/manage/reauthenticate`));
+  }
+
+  /** `POST /manage/reauthenticate`: proof by the password, for what gives lasting access. `locked_out` after too many wrong ones. */
+  reauthenticate(password: string): Promise<SparkAccountResult> {
+    return this.accountCall(async () => {
+      await firstValueFrom(this.http.post<void>(`${this.config.apiBasePath}/manage/reauthenticate`, { password }));
+    });
+  }
+
+  /** The same proof by one of the user's own passkeys. */
+  async reauthenticateWithPasskey(): Promise<SparkPasskeyResult> {
+    if (!passkeysSupported()) return { success: false, error: 'unsupported' };
+    try {
+      const optionsJson = await firstValueFrom(
+        this.http.post(`${this.config.apiBasePath}/manage/reauthenticate/passkey-options`, {}, { responseType: 'text' }));
+      const credential = await navigator.credentials.get({
+        publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(JSON.parse(optionsJson)),
+      });
+      if (!credential) return { success: false, error: 'no_credential' };
+      await firstValueFrom(
+        this.http.post<void>(`${this.config.apiBasePath}/manage/reauthenticate`, { credentialJson: JSON.stringify(credential) }));
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: this.passkeyError(error) };
+    }
   }
 
   /** `GET /manage/personal-data` — the account and every contributor's data, as JSON. */

@@ -49,6 +49,24 @@ public class PasskeysPageTests
     private ClaimsPrincipal principal = SignedIn("users/alice");
     private ClientAccessor client = new();
     private RetryAccessor retry = null!;
+    private bool recent = true;
+    private readonly List<string> endedFor = [];
+
+    private sealed class Proof(Func<bool> recent) : MintPlayer.Spark.Abstractions.Authentication.ISparkReauthentication
+    {
+        public Task<bool> IsRecentAsync() => Task.FromResult(recent());
+        public Task<bool> IsWithinAsync(TimeSpan maxAge) => Task.FromResult(recent());
+    }
+
+    private sealed class Removed(List<string> endedFor) : IRemovedSignInMethod
+    {
+        public Task EndAsync(string userId, Func<string?, bool> startedWith)
+        {
+            if (startedWith(SignInMethods.Passkey(AliceCredential)) && !startedWith(SignInMethods.Password) && !startedWith(SignInMethods.Passkey(BobCredential)))
+                endedFor.Add(userId);
+            return Task.CompletedTask;
+        }
+    }
 
     public PasskeysPageTests()
     {
@@ -101,6 +119,8 @@ public class PasskeysPageTests
             .AddSingleton(signInManager)
             .AddSingleton(Options.Create(options))
             .AddSingleton(manager)
+            .AddSingleton<MintPlayer.Spark.Abstractions.Authentication.ISparkReauthentication>(new Proof(() => recent))
+            .AddSingleton<IRemovedSignInMethod>(new Removed(endedFor))
             .AddScoped<ISparkPasskeyAccount, SparkPasskeyAccount<SparkUser>>()
             .BuildServiceProvider();
 
@@ -368,6 +388,23 @@ public class PasskeysPageTests
         await userManager.Received(1).RemovePasskeyAsync(alice, Arg.Is<byte[]>(id => id.SequenceEqual(AliceCredential)));
         Notifications.Should().ContainSingle(n => n.Kind == NotificationKind.Success && n.Message == "auth.passkeyRemovedNotice");
         Refreshed.Should().Equal(SparkPasskeysPage.QueryAlias);
+        endedFor.Should().Equal(["users/alice"], "a phone that was lost is signed in with it (#919 D12)");
+    }
+
+    /// <summary>#919 D15, on both passes: the one that hands out the options and the one that stores the passkey.</summary>
+    [Fact]
+    public async Task Adding_asks_for_a_recent_proof_of_who_the_user_is()
+    {
+        recent = false;
+
+        foreach (var answers in new RetryResult[][] { [], [Answer(0, "OK", "{\"id\":\"cred\",\"type\":\"public-key\"}")] })
+        {
+            var act = () => Pass<AddPasskeyAction>(answers).ExecuteAsync(new CustomActionArgs());
+            await act.Should().ThrowAsync<MintPlayer.Spark.Abstractions.Authentication.SparkReauthenticationRequiredException>();
+        }
+
+        await userManager.DidNotReceive().AddOrUpdatePasskeyAsync(Arg.Any<SparkUser>(), Arg.Any<UserPasskeyInfo>());
+        await signInManager.DidNotReceive().MakePasskeyCreationOptionsAsync(Arg.Any<PasskeyUserEntity>());
     }
 
     [Fact]

@@ -52,7 +52,7 @@ public class AccountFlowTests : SparkTestDriver
 
         resetResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         (await host.FindByEmailAsync("new@example.com"))!.EmailConfirmed.Should().BeTrue("the reset link reached the mailbox");
-        (await client.PostAsJsonAsync("/spark/auth/login", new { email = "new@example.com", password = "Brand-new-password-2" }))
+        (await client.PostAsJsonAsync("/spark/auth/login?useCookies=true", new { email = "new@example.com", password = "Brand-new-password-2" }))
             .StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
@@ -120,12 +120,12 @@ public class AccountFlowTests : SparkTestDriver
         using var client = host.Client();
 
         await client.PostAsJsonAsync("/spark/auth/register", new { email = "gate@example.com", password = AccountTestHost.Password, userName = "gatekeeper" });
-        var before = await client.PostAsJsonAsync("/spark/auth/login", new { email = "gate@example.com", password = AccountTestHost.Password, userName = "gatekeeper" });
+        var before = await client.PostAsJsonAsync("/spark/auth/login?useCookies=true", new { email = "gate@example.com", password = AccountTestHost.Password, userName = "gatekeeper" });
 
         var link = host.Mail.Sent.Single();
         var badCode = await client.PostAsJsonAsync("/spark/auth/confirm-email", new { userId = link.Query("userId"), code = "bm90LWEtdG9rZW4" });
         var confirm = await client.PostAsJsonAsync("/spark/auth/confirm-email", new { userId = link.Query("userId"), code = link.Query("code") });
-        var after = await client.PostAsJsonAsync("/spark/auth/login", new { email = "gate@example.com", password = AccountTestHost.Password, userName = "gatekeeper" });
+        var after = await client.PostAsJsonAsync("/spark/auth/login?useCookies=true", new { email = "gate@example.com", password = AccountTestHost.Password, userName = "gatekeeper" });
 
         before.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         (await before.Content.ReadAsStringAsync()).Should().Contain("NotAllowed");
@@ -301,7 +301,7 @@ public class AccountFlowTests : SparkTestDriver
         set.StatusCode.Should().Be(HttpStatusCode.OK);
         changeWithout.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await changeWithout.Content.ReadAsStringAsync()).Should().Contain("CurrentPasswordRequired");
-        (await client.PostAsJsonAsync("/spark/auth/login", new { email = "social@example.com", password = "First-password-1" }))
+        (await client.PostAsJsonAsync("/spark/auth/login?useCookies=true", new { email = "social@example.com", password = "First-password-1" }))
             .StatusCode.Should().Be(HttpStatusCode.OK);
     }
 

@@ -14,7 +14,9 @@ internal sealed partial class SparkReauthentication<TUser> : ISparkReauthenticat
     [Inject] private readonly IOptions<SparkAuthenticationOptions> options;
     [Inject] private readonly TimeProvider time;
 
-    public Task<bool> IsRecentAsync() => IsRecentAsync(signInManager, time, options.Value.AccountChangeMaxAge);
+    public Task<bool> IsRecentAsync() => IsWithinAsync(options.Value.AccountChangeMaxAge);
+
+    public Task<bool> IsWithinAsync(TimeSpan maxAge) => IsRecentAsync(signInManager, time, maxAge);
 
     /// <summary>A session that doesn't say when its user last proved who they are is not recent.</summary>
     internal static async Task<bool> IsRecentAsync(SignInManager<TUser> signInManager, TimeProvider? time, TimeSpan maxAge)

@@ -35,7 +35,7 @@ internal static class McpAccountHost
         return models;
     }
 
-    public static SparkEndpointFactory<GuardedContext> Create(ISparkTestDatabase database, Action<SparkMcpOptions>? configure = null)
+    public static SparkEndpointFactory<GuardedContext> Create(ISparkTestDatabase database, Action<SparkMcpOptions>? configure = null, Action<SparkAuthenticationOptions>? authentication = null)
         => new(
             database,
             Models(),
@@ -45,6 +45,7 @@ internal static class McpAccountHost
                 {
                     auth.LocalCredentials = SparkLocalCredentials.Full;
                     auth.AllowUnconfirmedRegistration = true;
+                    authentication?.Invoke(auth);
                 });
                 spark.AddMcp(mcp =>
                 {

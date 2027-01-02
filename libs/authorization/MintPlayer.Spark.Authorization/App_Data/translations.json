@@ -527,14 +527,14 @@
       "nl": "Het verwijderen van uw account kan niet ongedaan worden gemaakt."
     },
     "deletePasswordHint": {
-      "en": "Without a password, you must have signed in during the last few minutes.",
-      "fr": "Sans mot de passe, vous devez vous être connecté au cours des dernières minutes.",
-      "nl": "Zonder wachtwoord moet u zich de afgelopen minuten hebben aangemeld."
+      "en": "Without a password here, you may be asked who you are another way.",
+      "fr": "Sans mot de passe ici, votre identité peut vous être demandée autrement.",
+      "nl": "Zonder wachtwoord hier kan u op een andere manier worden gevraagd wie u bent."
     },
     "deleteRecentSignIn": {
-      "en": "Your account has no password, so it can be deleted only within a few minutes of signing in. If you signed in longer ago, sign out and sign in again first.",
-      "fr": "Votre compte n'a pas de mot de passe : il ne peut être supprimé que dans les minutes qui suivent la connexion. Si vous vous êtes connecté il y a plus longtemps, déconnectez-vous puis reconnectez-vous d'abord.",
-      "nl": "Uw account heeft geen wachtwoord en kan daarom alleen binnen enkele minuten na het aanmelden worden verwijderd. Hebt u zich langer geleden aangemeld, meld u dan eerst af en opnieuw aan."
+      "en": "If you signed in more than a few minutes ago, you are asked to confirm that it's you.",
+      "fr": "Si votre connexion date de plus de quelques minutes, il vous est demandé de confirmer votre identité.",
+      "nl": "Hebt u zich langer dan enkele minuten geleden aangemeld, dan wordt u gevraagd te bevestigen dat u het bent."
     },
     "deleteAccountConfirm": {
       "en": "I understand that my account will be deleted permanently.",
@@ -556,11 +556,66 @@
       "fr": "Ceci n'est pas disponible pour votre compte.",
       "nl": "Dit is niet beschikbaar voor uw account."
     },
+    "reauthenticateTitle": {
+      "en": "Confirm that it's you",
+      "fr": "Confirmez votre identité",
+      "nl": "Bevestig dat u het bent"
+    },
+    "reauthenticateDescription": {
+      "en": "This changes who can get into your account, and you signed in a while ago.",
+      "fr": "Ceci modifie l'accès à votre compte, et votre connexion date d'il y a un moment.",
+      "nl": "Dit verandert wie toegang heeft tot uw account, en u hebt zich al een tijd geleden aangemeld."
+    },
+    "reauthenticateConfirm": {
+      "en": "Confirm",
+      "fr": "Confirmer",
+      "nl": "Bevestigen"
+    },
+    "reauthenticatePasskey": {
+      "en": "Use a passkey",
+      "fr": "Utiliser une clé d'accès",
+      "nl": "Een passkey gebruiken"
+    },
+    "reauthenticateProvider": {
+      "en": "Sign in again with",
+      "fr": "Se reconnecter avec",
+      "nl": "Opnieuw aanmelden met"
+    },
+    "reauthenticateNothing": {
+      "en": "Sign out, sign in again, and retry.",
+      "fr": "Déconnectez-vous, reconnectez-vous et réessayez.",
+      "nl": "Meld u af, meld u opnieuw aan en probeer het opnieuw."
+    },
+    "reauthenticateCancel": {
+      "en": "Cancel",
+      "fr": "Annuler",
+      "nl": "Annuleren"
+    },
+    "reauthenticatePasswordFailed": {
+      "en": "That password is not correct.",
+      "fr": "Ce mot de passe est incorrect.",
+      "nl": "Dat wachtwoord is niet juist."
+    },
+    "reauthenticatePasskeyFailed": {
+      "en": "The passkey could not be verified.",
+      "fr": "La clé d'accès n'a pas pu être vérifiée.",
+      "nl": "De passkey kon niet worden gecontroleerd."
+    },
+    "reauthenticateLockedOut": {
+      "en": "Too many attempts. Try again later.",
+      "fr": "Trop de tentatives. Réessayez plus tard.",
+      "nl": "Te veel pogingen. Probeer het later opnieuw."
+    },
+    "confirmRemoveLogin": {
+      "en": "Remove this login? Devices that signed in with it are signed out, and your connected agents and access tokens are disconnected.",
+      "fr": "Supprimer cette connexion ? Les appareils connectés avec elle sont déconnectés, ainsi que vos agents et jetons d'accès.",
+      "nl": "Deze aanmelding verwijderen? Apparaten die ermee zijn aangemeld worden afgemeld, en uw gekoppelde agents en toegangstokens worden losgekoppeld."
+    },
     "accountError": {
       "reauthentication_required": {
-        "en": "Enter your password, or sign in again and retry within 5 minutes.",
-        "fr": "Saisissez votre mot de passe, ou reconnectez-vous et réessayez dans les 5 minutes.",
-        "nl": "Voer uw wachtwoord in, of meld u opnieuw aan en probeer het binnen 5 minuten opnieuw."
+        "en": "Confirm that it's you, and try again.",
+        "fr": "Confirmez votre identité, puis réessayez.",
+        "nl": "Bevestig dat u het bent, en probeer het opnieuw."
       },
       "deletion_failed": {
         "en": "The account could not be deleted. Nothing was removed; please try again.",
@@ -614,6 +669,11 @@
       }
     },
     "externalLoginError": {
+      "reauthentication_required": {
+        "en": "Confirm that it's you, and try again.",
+        "fr": "Confirmez votre identité, puis réessayez.",
+        "nl": "Bevestig dat u het bent, en probeer het opnieuw."
+      },
       "login_already_associated": {
         "en": "That login is already connected to another account.",
         "fr": "Cette connexion est déjà liée à un autre compte.",
@@ -964,9 +1024,9 @@
         "nl": "Verwijderen"
       },
       "confirmation": {
-        "en": "Remove this passkey? You can no longer sign in with it.",
-        "fr": "Supprimer cette clé d'accès ? Vous ne pourrez plus vous connecter avec elle.",
-        "nl": "Deze passkey verwijderen? Je kunt er dan niet meer mee aanmelden."
+        "en": "Remove this passkey? You can no longer sign in with it, devices that signed in with it are signed out, and your connected agents and access tokens are disconnected.",
+        "fr": "Supprimer cette clé d'accès ? Vous ne pourrez plus vous connecter avec elle, les appareils connectés avec elle sont déconnectés, ainsi que vos agents et jetons d'accès.",
+        "nl": "Deze passkey verwijderen? Je kunt er dan niet meer mee aanmelden, apparaten die ermee zijn aangemeld worden afgemeld, en je gekoppelde agents en toegangstokens worden losgekoppeld."
       }
     }
   },

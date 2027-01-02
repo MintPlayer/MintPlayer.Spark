@@ -35,6 +35,49 @@ public class OidcSessionLogoutTests(OidcSessionLogoutTests.LogoutHost host)
                 .ConfigurePrimaryHttpMessageHandler(() => new RecordingHandler(BackChannelPosts));
     }
 
+    /// <summary>
+    /// #919 D24: the security stamp check builds the principal anew, in production every 30 minutes and here on every request.
+    /// The sid was a claim then, and was lost with the old principal: signing out ended nothing.
+    /// </summary>
+    public class AfterTheStampCheck(AfterTheStampCheck.Host host) : OidcTestHost(host), IClassFixture<AfterTheStampCheck.Host>
+    {
+        public sealed class Host : OidcSharedHost
+        {
+            protected override void ConfigureHostServices(IServiceCollection services)
+                => services.Configure<Microsoft.AspNetCore.Identity.SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.Zero);
+        }
+
+        [Fact]
+        public async Task The_session_keeps_its_sid()
+        {
+            var app = await SeedApplicationAsync(ClientId("rp"), allowedScopes: ["openid", "profile", "offline_access"], grantTypes: ["authorization_code", "refresh_token"]);
+            var email = UserEmail("alice");
+            await SeedUserAsync(email);
+            var browser = await SignInAsync(email);
+
+            async Task<string> SidAsync()
+            {
+                var response = await Client.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["grant_type"] = "authorization_code",
+                    ["client_id"] = app.ClientId,
+                    ["client_secret"] = Secret,
+                    ["code"] = await AuthorizeAsync(browser, app, ["openid", "profile"]),
+                    ["redirect_uri"] = app.RedirectUris[0],
+                }));
+                response.StatusCode.Should().Be(HttpStatusCode.OK);
+                return SidOf(JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("id_token").GetString()!);
+            }
+
+            var first = await SidAsync();
+            (await SidAsync()).Should().Be(first);
+            await browser.GetAsync("/connect/logout");
+
+            using var session = Store.OpenSession();
+            (await session.LoadAsync<OidcToken>(OidcSessionStore.DocumentId(first)))!.Status.Should().NotBe("valid", "signing out found the session");
+        }
+    }
+
     private sealed class RecordingHandler(ConcurrentQueue<(Uri Uri, Dictionary<string, string> Form)> posts) : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
