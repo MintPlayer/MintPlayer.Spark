@@ -122,6 +122,19 @@ describe('a schematic as the circuit builder takes it (simulation PRD §8.3)', (
     expect(built.volt(wiper)).toBeCloseTo(2.5, 3);
   });
 
+  it('names a part on the sheet of whose model no pin is there', () => {
+    const d = new Drawing();
+    const component = d.component('R', 'R', 'Resistor', TWO);
+    component.simulation = proposedSimulation(component, d.sheets.blocks);
+    for (const pin of component.simulation.pins) pin.pin = `9${pin.pin}`;
+    d.part('R1', component, '1k');
+    d.part('R2', d.component('R', 'R', 'Resistor', TWO), '1k');
+    d.net('A', 'R1.A.1 R2.A.1');
+    d.net('GND', 'R1.A.2 R2.A.2', true);
+    const { plan, unwired, lost } = simulationPlan(d.design, d.sheets);
+    expect([plan.parts.map(({ id }) => id), unwired, lost]).toEqual([[2], [], [1]]);
+  });
+
   it("keeps EAGLE's pins of the same name in two gates apart", () => {
     const d = new Drawing();
     const half: Pin[] = [['+', '+'], ['-', '-'], ['OUT', 'OUT', PcbPinType.Output]];

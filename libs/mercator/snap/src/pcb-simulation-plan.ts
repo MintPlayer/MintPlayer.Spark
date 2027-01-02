@@ -47,6 +47,8 @@ export interface SimulationPlan {
   readonly grounds: readonly number[];
   /** The parts, by PcbPart.id, of which nothing is connected, or one of several units: that is not simulated, and the page says so. */
   readonly unwired: readonly number[];
+  /** The parts on a sheet, by PcbPart.id, of whose model no pin is there: they are not simulated either, and the page says so. */
+  readonly lost: readonly number[];
   readonly supplies: readonly PinSupply[];
 }
 
@@ -111,6 +113,7 @@ export function simulationPlan(design: PcbDesign, { schematic, nets, parts, bloc
     return at >= 0 && (nets[at].pins.length > 1 || nets[at].ground || measured.has(at));
   };
   const unwired: number[] = [];
+  const lost: number[] = [];
   const supplies: PinSupply[] = [];
 
   for (const part of parts.values()) {
@@ -126,10 +129,12 @@ export function simulationPlan(design: PcbDesign, { schematic, nets, parts, bloc
       placed.model = simulation.part;
       placed.source = source;
       placed.settings = simulation.settings.map(({ name, value }) => new PlacedSetting(name, value));
-      const { pins, whole } = placedPins(simulation, drawn.get(part.id) ?? [], netOf, wired, () => --open);
+      const own = drawn.get(part.id) ?? [];
+      const { pins, whole } = placedPins(simulation, own, netOf, wired, () => --open);
       placed.pins = pins;
       // What has no pins on a model, such as a connector, or a part without a model, is not there to be connected.
       if (simulation.pins.length > 0 && !whole) unwired.push(part.id);
+      if (simulation.pins.length > 0 && own.length > 0 && !simulation.pins.some((pin) => drawnPins(own, pin).length > 0)) lost.push(part.id);
       if (simulation.pins.length > 0 && pins.length === 0) continue;
     }
     plan.parts.push(placed);
@@ -156,5 +161,5 @@ export function simulationPlan(design: PcbDesign, { schematic, nets, parts, bloc
     placed.settings = Object.keys(INSTRUMENT_SETTINGS[entity.kind] ?? {}).map((name) => new PlacedSetting(name, instrumentSetting(entity, name)));
     return placed;
   });
-  return { plan, grounds, unwired, supplies };
+  return { plan, grounds, unwired, lost, supplies };
 }

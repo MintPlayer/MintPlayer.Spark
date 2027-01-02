@@ -29225,6 +29225,11 @@
       "fr": "Le modèle SPICE du fabricant",
       "nl": "Het SPICE-model van de fabrikant"
     },
+    "simPinsNotFound": {
+      "en": "{0} is not in the simulation: the pins of its model were not found on the sheet.",
+      "fr": "{0} n'est pas dans la simulation : les broches de son modèle sont introuvables sur la feuille.",
+      "nl": "{0} doet niet mee in de simulatie: de pinnen van het model zijn niet gevonden op het blad."
+    },
     "simPinSupplyWrong": {
       "en": "The voltage on pin {1} of {0} cannot be read.",
       "fr": "La tension sur la broche {1} de {0} est illisible.",

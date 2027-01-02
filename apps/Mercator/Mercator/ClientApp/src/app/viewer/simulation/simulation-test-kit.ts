@@ -63,6 +63,7 @@ export function divider({ values = ['1k', '1k'], volt = '5V', settings = {} }: D
     ],
     grounds: [0],
     unwired: [],
+    lost: [],
     supplies: [],
     parts: [part(1, values[0], 0, settings), part(2, values[1], 20, {})],
     pins: [pin(100, 1, '1', 1, 0), pin(101, 1, '2', 2, 10), pin(200, 2, '1', 2, 20), pin(201, 2, '2', 0, 30)],
