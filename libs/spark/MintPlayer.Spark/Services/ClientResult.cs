@@ -61,6 +61,10 @@ internal static class ClientResult
     public static IResult ActionDisabled(IClientAccessor client, SparkActionDisabledException ex)
         => Envelope(client, new { error = ex.Message, action = ex.ActionName }, StatusCodes.Status403Forbidden);
 
+    /// <summary>What the user asked for needs a recent proof of who they are (#919 D14): <c>403</c>, on which the client asks for it.</summary>
+    public static IResult ReauthenticationRequired(IClientAccessor client, Abstractions.Authentication.SparkReauthenticationRequiredException ex)
+        => Envelope(client, new { error = ex.Message }, StatusCodes.Status403Forbidden);
+
     /// <summary>
     /// A write refused by a business quota (#460, M12): <c>429</c> in the envelope, with a
     /// <c>Retry-After</c> header (whole seconds, rounded up) when the exception knows it.

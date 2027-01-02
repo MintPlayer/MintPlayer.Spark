@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Endpoints.PersistentObject;
 using MintPlayer.Spark.Endpoints.Queries;
 using MintPlayer.Spark.Exceptions;
@@ -50,6 +51,9 @@ internal sealed class LiveConnection
     private readonly LiveChannelKind[] channelKinds;
     private readonly TimeProvider time;
     private readonly DateTimeOffset deadline;
+    /// <summary>The sign-in session the socket was opened in; none for an anonymous caller.</summary>
+    private readonly ISparkSignInSessionFeature? signIn;
+    private volatile bool signInEnded;
     private readonly Dictionary<string, LiveSubscription> subscriptions = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim wake = new(0);
     private readonly SemaphoreSlim pumpWake = new(0);
@@ -59,8 +63,9 @@ internal sealed class LiveConnection
     /// <summary>Runs from the first channel on; started by the receive loop alone.</summary>
     private Task pump = Task.CompletedTask;
 
-    public LiveConnection(WebSocket socket, IServiceProvider services, DateTimeOffset deadline)
+    public LiveConnection(WebSocket socket, IServiceProvider services, DateTimeOffset deadline, ISparkSignInSessionFeature? signIn = null)
     {
+        this.signIn = signIn;
         this.socket = socket;
         this.deadline = deadline;
         hub = services.GetRequiredService<LiveHub>();
@@ -91,6 +96,13 @@ internal sealed class LiveConnection
             wake.Release();
     }
 
+    /// <summary>The session of this socket ended in this process: nothing more is read for it, and it closes.</summary>
+    public void SignInEnded()
+    {
+        signInEnded = true;
+        Wake();
+    }
+
     /// <summary>A channel has something to send.</summary>
     public void WakePump()
     {
@@ -102,6 +114,9 @@ internal sealed class LiveConnection
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(requestAborted, lifetime.Token);
         lastSend = time.GetTimestamp();
+        // Before the worker's first check, so a session that ends in between is seen by one of the two.
+        if (signIn is not null)
+            hub.Follow(signIn.SessionId, this);
         // Same execution context as the request, so IHttpContextAccessor resolves the socket's context in
         // every scope the worker creates.
         var worker = Task.Run(() => WorkAsync(linked.Token), CancellationToken.None);
@@ -114,6 +129,8 @@ internal sealed class LiveConnection
         }
         finally
         {
+            if (signIn is not null)
+                hub.Unfollow(signIn.SessionId, this);
             lifetime.Cancel();
             try { await worker; } catch { /* already logged */ }
             await pump;
@@ -333,6 +350,8 @@ internal sealed class LiveConnection
     private async Task WorkAsync(CancellationToken cancellationToken)
     {
         var revalidateAt = time.GetUtcNow() + options.Revalidate;
+        // At once the first time: the session can have ended since the handshake.
+        var checkSignInAt = signIn is null ? DateTimeOffset.MaxValue : DateTimeOffset.MinValue;
         try
         {
             while (!cancellationToken.IsCancellationRequested)
@@ -342,6 +361,19 @@ internal sealed class LiveConnection
                     // The principal frozen at the handshake is as old as it may get: the client reconnects with
                     // its current cookie, which the authentication middleware validates afresh.
                     await CloseAsync((WebSocketCloseStatus)LiveCodes.CloseReauthenticate, "Re-authenticate");
+                    return;
+                }
+
+                // Ended in this process, or, seen by asking now and then, in another one.
+                if (time.GetUtcNow() >= checkSignInAt)
+                {
+                    checkSignInAt = time.GetUtcNow() + options.Revalidate;
+                    if (!await IsSignedInAsync(cancellationToken))
+                        return;
+                }
+                if (signInEnded)
+                {
+                    await CloseAsync((WebSocketCloseStatus)LiveCodes.CloseReauthenticate, LiveCodes.SessionEnded);
                     return;
                 }
 
@@ -366,6 +398,9 @@ internal sealed class LiveConnection
                     }
                     if (!subscription.IsDirty)
                         continue;
+                    // Closed at the top of the loop, without reading anything more for somebody who signed out.
+                    if (signInEnded)
+                        break;
                     var since = subscription.LastRun == 0 ? TimeSpan.MaxValue : time.GetElapsedTime(subscription.LastRun);
                     if (since < options.Throttle)
                     {
@@ -381,6 +416,9 @@ internal sealed class LiveConnection
                         nextDue = nextDue is null || until < nextDue ? until : nextDue;
                     }
                 }
+
+                if (signInEnded)
+                    continue;
 
                 var silence = time.GetElapsedTime(Interlocked.Read(ref lastSend));
                 if (silence >= options.Heartbeat)
@@ -399,6 +437,26 @@ internal sealed class LiveConnection
         catch (Exception ex) when (ex is WebSocketException or SlowConsumerException)
         {
             lifetime.Cancel();
+        }
+    }
+
+    /// <summary>
+    /// Asks the store whether the session still exists. False when the socket was closed because the store didn't answer: an
+    /// unknown session is not a signed-in one. The client then comes back with a delay, as after any lost connection.
+    /// </summary>
+    private async Task<bool> IsSignedInAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (!await signIn!.IsActiveAsync(cancellationToken))
+                signInEnded = true;
+            return true;
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            Logger.LogError(exception, "The sign-in session of a live connection could not be checked, so the connection closes.");
+            await CloseAsync(WebSocketCloseStatus.InternalServerError, "Session check failed");
+            return false;
         }
     }
 

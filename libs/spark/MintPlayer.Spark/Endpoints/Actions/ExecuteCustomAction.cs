@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using MintPlayer.AspNetCore.Endpoints;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Abstractions.Retry;
@@ -92,6 +93,10 @@ internal sealed partial class ExecuteCustomAction : IPostEndpoint<CustomActionRe
         catch (SparkThrottledException ex)
         {
             return ClientResult.Throttled(clientAccessor, httpContext, ex);
+        }
+        catch (SparkReauthenticationRequiredException ex)
+        {
+            return ClientResult.ReauthenticationRequired(clientAccessor, ex);
         }
         // ⚠️ The filter is load-bearing, and this is the only endpoint that needs one. A retry is not
         // a failure — it is the server asking the caller a question, and the middleware turns it into

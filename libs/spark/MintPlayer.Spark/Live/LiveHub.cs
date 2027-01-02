@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Live;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.SourceGenerators.Attributes;
@@ -27,7 +28,8 @@ internal readonly record struct LiveChange(string? DocumentId, string? Collectio
 /// </remarks>
 [Register(ServiceLifetime.Singleton)]
 [Register(typeof(ISparkLiveNotifier), ServiceLifetime.Singleton, Forward = true)]
-internal sealed class LiveHub : ISparkLiveNotifier, IDisposable
+[Register(typeof(ISparkSignInSessionListener), ServiceLifetime.Singleton, Forward = true)]
+internal sealed class LiveHub : ISparkLiveNotifier, ISparkSignInSessionListener, IDisposable
 {
     /// <summary>How long a seen (id, change vector) pair suppresses its echo from the other source.</summary>
     internal static readonly TimeSpan DedupeWindow = TimeSpan.FromSeconds(5);
@@ -249,6 +251,38 @@ internal sealed class LiveHub : ISparkLiveNotifier, IDisposable
     }
 
     // ---- sockets per user (D36) -------------------------------------------------------------------------------
+
+    // ---- sign-in sessions (#919 D21) ------------------------------------------------------------------------
+
+    private readonly Dictionary<string, HashSet<LiveConnection>> bySession = new(StringComparer.Ordinal);
+
+    public void Follow(string sessionId, LiveConnection connection)
+    {
+        lock (bySession)
+        {
+            if (!bySession.TryGetValue(sessionId, out var connections))
+                bySession[sessionId] = connections = [];
+            connections.Add(connection);
+        }
+    }
+
+    public void Unfollow(string sessionId, LiveConnection connection)
+    {
+        lock (bySession)
+        {
+            if (bySession.TryGetValue(sessionId, out var connections) && connections.Remove(connection) && connections.Count == 0)
+                bySession.Remove(sessionId);
+        }
+    }
+
+    void ISparkSignInSessionListener.SessionEnded(string sessionId)
+    {
+        LiveConnection[] connections;
+        lock (bySession)
+            connections = bySession.TryGetValue(sessionId, out var found) ? [.. found] : [];
+        foreach (var connection in connections)
+            connection.SignInEnded();
+    }
 
     public bool TryAcquireSocket(string userKey)
     {

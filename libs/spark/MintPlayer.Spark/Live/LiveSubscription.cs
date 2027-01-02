@@ -293,6 +293,11 @@ internal static class LiveCodes
 
     /// <summary>The login ticket expired or the socket reached its maximum lifetime: reconnect now with the current cookie.</summary>
     public const int CloseReauthenticate = 4401;
+    /// <summary>
+    /// The reason beside <see cref="CloseReauthenticate"/> when the sign-in session ended. The client waits a moment: when this
+    /// browser ended it, with a new password for instance, the answer with its new cookie is still on its way.
+    /// </summary>
+    public const string SessionEnded = "Session ended";
     /// <summary>Over <see cref="SparkLiveOptions.MaxSocketsPerUser"/>: do not reconnect until a socket closes.</summary>
     public const int CloseTooManySockets = 4429;
 }

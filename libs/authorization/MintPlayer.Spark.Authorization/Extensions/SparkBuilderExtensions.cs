@@ -106,7 +106,9 @@ public static class SparkBuilderAuthorizationExtensions
         // which half did it, and the antiforgery gate needs exactly that: the cookie is ambient and
         // must be defended against CSRF, the bearer is not and must not be obstructed by it.
         builder.AddCredentialScheme(IdentityConstants.ApplicationScheme, isAmbient: true);
-        builder.AddCredentialScheme(IdentityConstants.BearerScheme);
+        // Off unless the app asks for it: no session ends these tokens (#919 D18).
+        if (options.BearerTokens)
+            builder.AddCredentialScheme(IdentityConstants.BearerScheme);
 
         builder.AddAgentAccess();
         // Setup 2's mapping (MCP PRD D22): Identity's login lookup for this user type.

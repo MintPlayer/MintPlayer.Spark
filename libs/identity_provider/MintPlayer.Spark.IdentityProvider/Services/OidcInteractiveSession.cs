@@ -48,7 +48,7 @@ internal sealed record OidcInteractiveSession(string UserId, string? UserName, D
             amr.Add("pwd");
 
         return new OidcInteractiveSession(userId, principal.Identity?.Name, authTime, amr.Distinct().ToList(),
-            principal.FindFirstValue(OidcSessions.SessionIdClaim));
+            result.Properties?.Items.TryGetValue(OidcSessions.SessionIdItem, out var sid) == true ? sid : null);
     }
 }
 
@@ -74,6 +74,9 @@ public static class OidcAcr
 /// <summary>Provider sessions (<c>sid</c>), for back- and front-channel logout (I10).</summary>
 internal static class OidcSessions
 {
-    /// <summary>The claim the provider's sign-in cookie carries its session id in.</summary>
-    public const string SessionIdClaim = "spark_idp_sid";
+    /// <summary>
+    /// The item of the sign-in ticket's properties with the session id. Not a claim: the security stamp check builds the
+    /// principal anew about every 30 minutes, and signing out would then no longer know which session to end.
+    /// </summary>
+    public const string SessionIdItem = ".spark.idp_sid";
 }

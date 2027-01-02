@@ -51,8 +51,17 @@ public class SparkSignInManager<TUser> : SignInManager<TUser>
     /// </remarks>
     public const string AuthenticatedAtItem = ".spark.authenticated_at";
 
+    /// <summary>
+    /// When the user last proved who they are within the session, by password or passkey, without signing in. Apart from
+    /// <see cref="AuthenticatedAtItem"/>: an identity provider states that one as <c>auth_time</c>, next to the factors of the
+    /// sign-in, and a password alone must not make those factors look recent.
+    /// </summary>
+    internal const string ProvenAtItem = ".spark.proven_at";
+
     private readonly TimeProvider timeProvider;
     private readonly SparkSignInIdentifiers signInIdentifiers;
+    // The passkey this request was signed in with, between the assertion and the sign-in.
+    private byte[]? assertedPasskey;
 
     public SparkSignInManager(
         UserManager<TUser> userManager,
@@ -133,10 +142,95 @@ public class SparkSignInManager<TUser> : SignInManager<TUser>
         {
             authenticationProperties.Items[AuthenticatedAtItem] =
                 timeProvider.GetUtcNow().UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+            // The framework calls a passkey sign-in "pwd", as it only tells external logins apart.
+            if (assertedPasskey is not null)
+                additionalClaims = [new Claim(ClaimTypes.AuthenticationMethod, PasskeyMethod)];
+            authenticationProperties.Items[SignInMethods.Item] = StartedWith(user, additionalClaims);
             await RunSignedInHandlersAsync(user);
         }
 
         await base.SignInWithClaimsAsync(user, authenticationProperties, additionalClaims);
+    }
+
+    private const string PasskeyMethod = "passkey";
+
+    /// <summary>
+    /// What the session is started with (#919 D12). The framework says which provider it was, and not which of its logins: with
+    /// two logins of one provider, removing either ends the session.
+    /// </summary>
+    private string StartedWith(TUser user, IEnumerable<Claim> additionalClaims)
+    {
+        if (assertedPasskey is { } passkey)
+            return SignInMethods.Passkey(passkey);
+        if (additionalClaims.FirstOrDefault(c => c.Type == ClaimTypes.AuthenticationMethod)?.Value is not { Length: > 0 } provider)
+            return SignInMethods.Password;
+        var logins = user.Logins.Where(l => string.Equals(l.LoginProvider, provider, StringComparison.Ordinal)).ToArray();
+        return SignInMethods.External(provider, logins is [var only] ? only.ProviderKey : null);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Remembers which passkey it was, for the sign-in that follows.</remarks>
+    public override async Task<SignInResult> PasskeySignInAsync(string credentialJson)
+    {
+        signingInWithPasskey = true;
+        try
+        {
+            return await base.PasskeySignInAsync(credentialJson);
+        }
+        finally
+        {
+            signingInWithPasskey = false;
+            assertedPasskey = null;
+        }
+    }
+
+    private bool signingInWithPasskey;
+
+    /// <inheritdoc />
+    public override async Task<PasskeyAssertionResult<TUser>> PerformPasskeyAssertionAsync(string credentialJson)
+    {
+        var result = await base.PerformPasskeyAssertionAsync(credentialJson);
+        if (signingInWithPasskey && result.Succeeded)
+            assertedPasskey = result.Passkey.CredentialId;
+        return result;
+    }
+
+    /// <summary>
+    /// Records that the signed-in user proved who they are just now, in a new session that replaces this one. False when the
+    /// request isn't signed in with the cookie, or as somebody else.
+    /// </summary>
+    internal async Task<bool> ProvenAsync(TUser user)
+    {
+        var current = await Context.AuthenticateAsync(IdentityConstants.ApplicationScheme);
+        if (!current.Succeeded || UserManager.GetUserId(current.Principal) is not { } id || !string.Equals(id, user.Id, StringComparison.Ordinal))
+            return false;
+
+        var properties = current.Properties ?? new AuthenticationProperties();
+        properties.Items[ProvenAtItem] = timeProvider.GetUtcNow().UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+        await base.SignInWithClaimsAsync(user, properties, SignInFacts.Of(current.Principal));
+        return true;
+    }
+
+    /// <summary>The later of the sign-in and the last proof since, or <see langword="null"/> when the session says neither.</summary>
+    internal async Task<DateTimeOffset?> GetLastProofAtAsync()
+    {
+        var signedIn = await GetAuthenticatedAtAsync();
+        try
+        {
+            var current = await Context.AuthenticateAsync(IdentityConstants.ApplicationScheme);
+            if (current.Succeeded
+                && current.Properties?.Items.TryGetValue(ProvenAtItem, out var raw) == true
+                && DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var proven)
+                && !(signedIn > proven))
+            {
+                return proven;
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            // The cookie scheme is not registered in this host.
+        }
+        return signedIn;
     }
 
     /// <summary>

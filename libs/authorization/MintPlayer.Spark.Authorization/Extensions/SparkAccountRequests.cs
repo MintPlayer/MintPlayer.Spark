@@ -34,6 +34,21 @@ public sealed class SparkSetPasswordRequest
     public string? NewPassword { get; set; }
 }
 
+/// <summary>Body of <c>POST /spark/auth/manage/reauthenticate</c>: the password, or a passkey's answer.</summary>
+public sealed class SparkReauthenticationRequest
+{
+    public string? Password { get; set; }
+    /// <summary>The browser's answer to the options of <c>/reauthenticate/passkey-options</c>, as JSON.</summary>
+    public string? CredentialJson { get; set; }
+}
+
+/// <summary>Answer of <c>GET /spark/auth/manage/reauthenticate</c>.</summary>
+/// <param name="Recent">Whether nothing has to be asked.</param>
+/// <param name="Password">Whether the account has a password that the app accepts.</param>
+/// <param name="Passkey">Whether the account has a passkey that the app accepts.</param>
+/// <param name="ExternalLogins">The providers of the account's external logins: signing in again with one is the proof.</param>
+public sealed record SparkReauthenticationState(bool Recent, bool Password, bool Passkey, IReadOnlyList<string> ExternalLogins);
+
 /// <summary>Body of <c>POST /spark/auth/manage/profile</c>.</summary>
 public sealed class SparkProfileRequest
 {

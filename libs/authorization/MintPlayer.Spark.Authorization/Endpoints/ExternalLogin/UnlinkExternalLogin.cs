@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using MintPlayer.AspNetCore.Endpoints;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Authorization.Configuration;
+using MintPlayer.Spark.Authorization.Endpoints.Account;
 using MintPlayer.Spark.Authorization.Extensions;
 using MintPlayer.Spark.Authorization.Identity;
 
@@ -40,6 +41,8 @@ internal sealed partial class UnlinkExternalLogin<TUser> : IPostEndpoint
     [Inject] private readonly UserManager<TUser> userManager;
     [Inject] private readonly SignInManager<TUser> signInManager;
     [Inject] private readonly IOptions<SparkAuthenticationOptions> options;
+    [Inject] private readonly IUserStore<TUser> store;
+    [Inject] private readonly RemovedSignInMethod removed;
 
     public async Task<IResult> HandleAsync(HttpContext httpContext)
     {
@@ -72,13 +75,18 @@ internal sealed partial class UnlinkExternalLogin<TUser> : IPostEndpoint
             return Results.BadRequest(new { error = ExternalLoginErrors.LastCredential });
         }
 
-        var result = await userManager.RemoveLoginAsync(user, provider, providerKey);
+        // Not UserManager.RemoveLoginAsync: that renews the security stamp, which signs the user out on every device. Only the
+        // sessions this login started have to end (#919 D12).
+        if (store is not IUserLoginStore<TUser> loginStore)
+            return Results.BadRequest(new { error = ExternalLoginErrors.UnlinkFailed });
+        await loginStore.RemoveLoginAsync(user, provider, providerKey, CancellationToken.None);
+        var result = await userManager.UpdateAsync(user);
         if (!result.Succeeded)
             return Results.BadRequest(new { error = ExternalLoginErrors.UnlinkFailed });
 
-        // The security stamp carries into the cookie, so refreshing it is what makes the removal
-        // take effect on sessions other than this one.
-        await signInManager.RefreshSignInAsync(user);
+        await removed.EndAsync(user.Id!, startedWith => SignInMethods.IsExternal(startedWith, provider, providerKey));
+        // This device stays signed in, with a new session, also when that login started it.
+        await SparkAccount.RefreshCookieAsync(signInManager, httpContext.User, user);
         return Results.Ok(new { unlinked = true });
     }
 }

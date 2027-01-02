@@ -121,10 +121,6 @@ internal sealed partial class DeleteAccount<TUser> : IDeleteEndpoint
             return check.Succeeded;
         }
 
-        if (signInManager is not SparkSignInManager<TUser> spark || await spark.GetAuthenticatedAtAsync() is not { } at)
-            return false;
-
-        var now = (timeProvider ?? TimeProvider.System).GetUtcNow();
-        return now - at <= options.Value.ReauthenticationMaxAge;
+        return await SparkReauthentication<TUser>.IsRecentAsync(signInManager, timeProvider, options.Value.ReauthenticationMaxAge);
     }
 }

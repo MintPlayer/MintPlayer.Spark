@@ -71,7 +71,11 @@ public enum SparkLinkConfirmationOutcome
 /// </param>
 public readonly record struct SparkLinkConfirmationResult(
     SparkLinkConfirmationOutcome Outcome,
-    string? UserId);
+    string? UserId)
+{
+    /// <summary>The provider of the login that was linked, when it was.</summary>
+    public string? LoginProvider { get; init; }
+}
 
 /// <summary>
 /// Owns the <see cref="Configuration.SparkExternalLoginLinking.ConfirmByEmail"/> half of external
@@ -279,12 +283,12 @@ public partial class SparkExternalLoginLinker<TUser> where TUser : SparkUser, ne
             if (result.Errors.Any(e => e.Code == "LoginAlreadyAssociated")
                 && await userManager.FindByLoginAsync(pending.LoginProvider, pending.ProviderKey) is { } owner
                 && string.Equals(owner.Id, user.Id, StringComparison.Ordinal))
-                return new(SparkLinkConfirmationOutcome.Linked, user.Id);
+                return new(SparkLinkConfirmationOutcome.Linked, user.Id) { LoginProvider = pending.LoginProvider };
 
             return new(SparkLinkConfirmationOutcome.InvalidOrExpired, null);
         }
 
-        return new(SparkLinkConfirmationOutcome.Linked, user.Id);
+        return new(SparkLinkConfirmationOutcome.Linked, user.Id) { LoginProvider = pending.LoginProvider };
     }
 
     /// <summary>

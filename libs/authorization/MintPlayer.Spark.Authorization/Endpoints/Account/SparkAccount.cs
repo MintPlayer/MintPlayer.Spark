@@ -100,8 +100,8 @@ internal static class SparkAccount
     }
 
     /// <summary>
-    /// A password change rotates the security stamp; without a refresh the cookie that made the call
-    /// would be refused at the next stamp validation. A bearer caller refreshes via <c>/refresh</c>.
+    /// A password change rotates the security stamp, which ends every session of the user; this signs the device that made
+    /// the call in again, with a new one. A bearer caller refreshes via <c>/refresh</c>.
     /// </summary>
     internal static async Task RefreshCookieAsync<TUser>(SignInManager<TUser> signInManager, ClaimsPrincipal principal, TUser user)
         where TUser : SparkUser
@@ -109,6 +109,10 @@ internal static class SparkAccount
         if (principal.Identity?.AuthenticationType == IdentityConstants.ApplicationScheme)
             await signInManager.RefreshSignInAsync(user);
     }
+
+    /// <summary>The 403 on which the client asks who the user is, and sends the request again (#919 D17).</summary>
+    internal static IResult ReauthenticationRequired()
+        => Results.Json(new { error = Abstractions.Authentication.SparkReauthenticationRequiredException.Code }, statusCode: StatusCodes.Status403Forbidden);
 
     internal static string? DecodeCode(string? code)
     {

@@ -84,7 +84,7 @@ public static class SparkIdentityProviderExtensions
                 var previous = cookie.Events.OnSigningIn;
                 cookie.Events.OnSigningIn = async context =>
                 {
-                    OidcSessionStore.StampSessionId(context.Principal!);
+                    OidcSessionStore.StampSessionId(context.Properties);
                     await previous(context);
                 };
             });

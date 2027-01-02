@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using MintPlayer.Spark.Abstractions;
@@ -45,6 +46,22 @@ internal static class SignInSessionIds
 
     /// <summary>A new session id: 32 random bytes. It exists only inside the encrypted cookie.</summary>
     public static string NewSessionId() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+}
+
+/// <summary>
+/// How the user signed in, which is known at the sign-in only (D24). The framework's security stamp check builds the principal
+/// anew from the account about every 30 minutes, and these claims are carried over to it.
+/// </summary>
+internal static class SignInFacts
+{
+    public static IEnumerable<Claim> Of(ClaimsPrincipal? principal)
+        => principal is null ? [] : principal.FindAll(c => c.Type is "amr" or ClaimTypes.AuthenticationMethod);
+
+    public static void Carry(ClaimsPrincipal? from, ClaimsPrincipal? to)
+    {
+        if (to?.Identities.FirstOrDefault() is { } identity)
+            identity.AddClaims(Of(from).Where(c => !to.HasClaim(c.Type, c.Value)).ToArray());
+    }
 }
 
 /// <summary>What started a session (D12), by a hash of its key: the key of a login or a passkey is not repeated in the session.</summary>
