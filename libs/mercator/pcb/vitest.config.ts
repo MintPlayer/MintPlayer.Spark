@@ -5,6 +5,8 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    // The autorouter's tests only calculate, and CI's computers differ by a factor of three: one that took 2.3 to 4.4 s took 6.6 on #963.
+    testTimeout: 30_000,
     include: ['src/**/*.test.ts'],
     coverage: {
       provider: 'v8',

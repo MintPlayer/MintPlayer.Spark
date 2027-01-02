@@ -6,7 +6,7 @@ import { oggOpus } from './ogg-opus';
 /** What Opus works in. */
 export const OPUS_RATE = 48_000;
 const BITRATE = 96_000;
-/** For a finished song: nothing is made out of it again, so it may be larger. */
+/** For a finished song, and for a sound file and the parts that it is split into: these may be larger. */
 export const SONG_BITRATE = 160_000;
 /** The encoder looks ahead: silence at the end pushes the last real frames out. */
 const PADDING = 4_800;

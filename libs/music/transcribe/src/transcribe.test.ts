@@ -4,9 +4,10 @@ import { beatOf } from './beat';
 import type { HearRequest, HearResponse, HearWorker } from './hear';
 import { hear } from './hear';
 import { keyOf } from './key';
-import { Hearing, timeOf, windowAt, windowsIn } from './listen';
+import { kindOf } from './kinds';
+import { frameAt, Hearing, timeOf, windowAt, windowsIn } from './listen';
 import type { Networks } from './net';
-import { HOP, KEYS, PitchNet, RATE, WINDOW } from './net';
+import { FRAMES, HOP, KEYS, KINDS, PitchNet, RATE, WINDOW } from './net';
 import type { HeardNote } from './notes';
 import { notesOf, STRICTNESS } from './notes';
 import { gainAt, toneOf } from './tone';
@@ -257,5 +258,35 @@ describe('the beat', () => {
     expect(beatOf([])).toBeNull();
     expect(beatOf(Array.from({ length: 7 }, (_, i) => note(60, i, i + 1)))).toBeNull();
     expect(beatOf(Array.from({ length: 20 }, (_, i) => note(60, i / 20, i / 20 + 0.05)))).toBeNull();
+  });
+});
+
+describe('the kind of instrument', () => {
+  it('is what most of the notes sound like, not what one of them does', () => {
+    const hearing = new Hearing(5 * RATE);
+    const say = (note: HeardNote, kind: (typeof KINDS)[number], sure: number): void => {
+      hearing.kinds[((frameAt(note.from) + 1) * KEYS + note.key - 21) * KINDS.length + KINDS.indexOf(kind)] = Math.round(sure * 255);
+    };
+    const notes = [60, 64, 67].map((key, i): HeardNote => ({ key, from: timeOf(20 + 150 * i), to: timeOf(20 + 150 * i) + 0.3, level: 0.8 }));
+    say(notes[0], 'guitar', 0.5);
+    say(notes[1], 'guitar', 0.5);
+    say(notes[2], 'keys', 0.9);
+    say(notes[0], 'bass', 1);
+    say(notes[1], 'bass', 1);
+    expect(kindOf(notes, hearing, ['keys', 'guitar'])).toBe('guitar');
+    expect(kindOf(notes, hearing)).toBe('bass');
+    expect(kindOf([], hearing)).toBeNull();
+  });
+
+  it('is kept in the frame in which it was heard, in each window', () => {
+    for (const frame of [0, 77, 141, 142, 300]) expect(frameAt(timeOf(frame))).toBe(frame);
+    const hearing = new Hearing(5 * RATE);
+    const kinds = new Float32Array(KINDS.length * FRAMES * KEYS);
+    // Frame 10 of what is kept of the second window, key 50, guitar.
+    kinds[(2 * FRAMES + 15 + 10) * KEYS + 50] = 1;
+    const nothing = new Float32Array(FRAMES * KEYS);
+    hearing.add(1, { notes: nothing, onsets: nothing, kinds });
+    expect(hearing.kinds.indexOf(255)).toBe(((142 + 10) * KEYS + 50) * KINDS.length + 2);
+    expect(hearing.kinds.filter((v) => v > 0).length).toBe(1);
   });
 });

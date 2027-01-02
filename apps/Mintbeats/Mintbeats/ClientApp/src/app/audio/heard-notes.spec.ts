@@ -1,10 +1,11 @@
 import type { Op, Song } from '@mintplayer/music-model';
-import { apply, emptySong, invert, placeAudio, placedIn, setKey, setTempo, toNumber, tracksOf } from '@mintplayer/music-model';
+import { apply, emptySong, invert, placeAudio, placedIn, removeClip, setKey, setTempo, toNumber, tracksOf } from '@mintplayer/music-model';
 import { counter, songWithTracks } from '@mintplayer/music-model/src/testing';
 import type { HeardNote } from '@mintplayer/music-transcribe';
 import { describe, expect, it } from 'vitest';
 import { SERVER_LIMITS } from '../files/song-files';
-import { placeHeard } from './heard-notes';
+import type { SplitPart } from './heard-notes';
+import { placeHeard, placeParts } from './heard-notes';
 
 const sound = { file: 'a'.repeat(64), name: 'Guitar', seconds: 12 };
 /** Quarter notes at 90, of which the first is at 1.5 s. */
@@ -106,5 +107,61 @@ describe('the notes that were heard', () => {
     const choice = { beat, bar: 0, together: false };
     expect(placeHeard(song, sound, { ...choice, notes: notes(1.5) }, 'Heard', counter('h'))).toEqual({ refusal: { code: 'tooManyTracks', limit: SERVER_LIMITS.tracks } });
     expect(placeHeard(song, sound, { ...choice, notes: [] }, 'Heard', counter('h'))).toBeNull();
+  });
+});
+
+describe('the parts of a recording that was split', () => {
+  const part = (name: string, letter: string, instrument: string, heard: readonly HeardNote[] = []): SplitPart => ({
+    audio: { file: letter.repeat(64), name, seconds: 12 }, instrument, notesName: `${name}, notes`, notes: heard,
+  });
+  const parts = [part('Bass', 'b', 'gm:33', notes(1.5, 4)), part('Drums', 'd', 'drums:0'), part('Other', 'e', 'gm:0', notes(1.5 + quarter, 4))];
+
+  it('get a track each with their sound, and a silent one with their notes', () => {
+    const song = emptySong(4);
+    const ops = opsOf(placeParts(song, sound, parts, { beat, bar: 1, together: true }, counter('p')));
+    const next = apply(song, ops);
+
+    expect(tracksOf(next).slice(tracksOf(song).length).map((t) => [t.name, t.instrument, t.mute])).toEqual([
+      ['Bass', 'gm:33', false], ['Bass, notes', 'gm:33', true], ['Drums', 'drums:0', false], ['Other', 'gm:0', false], ['Other, notes', 'gm:0', true],
+    ]);
+    // All begin together, at the bar of the first note.
+    expect(recordings(next).map((p) => [toNumber(p.start), p.clip.audio?.start])).toEqual([[1, 1.5], [1, 1.5], [1, 1.5]]);
+    expect(written(next, 'Bass, notes').map(([at]) => at)).toEqual([1, 1.25, 1.5, 1.75]);
+    expect(written(next, 'Other, notes')[0][0]).toBe(1.25);
+    expect(next.tempos.at(-1)).toEqual({ at: [1, 1], bpm: 90 });
+    expect(apply(next, invert(ops))).toEqual(song);
+  });
+
+  it('take the place of the recording and its volume, also when the song keeps its tempo', () => {
+    const { song, voices } = songWithTracks(1, 8);
+    // In the middle of a bar, without its first half second.
+    const there = apply(song, placeAudio(song, voices[0].track, [5, 2], { ...sound, start: 0.5, volume: 0.5 }, counter('r')));
+    const next = apply(there, opsOf(placeParts(there, sound, parts, { beat, bar: 0, together: false }, counter('p'))));
+
+    expect(next.tempos).toEqual(there.tempos);
+    expect(recordings(next).some((p) => p.clip.audio?.file === sound.file)).toBe(false);
+    // Its track held a clip for notes as well.
+    expect(next.tracks[voices[0].track]).toBeDefined();
+    expect(recordings(next).map((p) => [toNumber(p.start), p.clip.audio?.start, p.clip.audio?.volume])).toEqual([[2.5, 0.5, 0.5], [2.5, 0.5, 0.5], [2.5, 0.5, 0.5]]);
+    // The first note sounds a second after the recording begins.
+    const perSecond = there.tempos[0].bpm / 240;
+    expect(Math.abs(written(next, 'Bass, notes')[0][0] - (2.5 + perSecond))).toBeLessThan(1 / 16);
+  });
+
+  it('take along the track that held nothing but the recording', () => {
+    const { song, voices } = songWithTracks(2, 8);
+    const { track } = voices[0];
+    const [placement] = Object.values(song.tracks[track].placements);
+    const empty = apply(song, removeClip(song, { track, placement: placement.id }));
+    const there = apply(empty, placeAudio(empty, track, [1, 1], { ...sound, start: 0, volume: 1 }, counter('r')));
+    const next = apply(there, opsOf(placeParts(there, sound, parts, { beat, bar: 0, together: false }, counter('p'))));
+    expect(next.tracks[track]).toBeUndefined();
+    expect(next.tracks[voices[1].track]).toBeDefined();
+  });
+
+  it('are none when nothing was chosen, and too many when the song is full', () => {
+    expect(placeParts(emptySong(4), sound, [], { beat, bar: 0, together: true }, counter('p'))).toBeNull();
+    const { song } = songWithTracks(SERVER_LIMITS.tracks - 2, 4);
+    expect(placeParts(song, sound, parts, { beat, bar: 0, together: true }, counter('p'))).toMatchObject({ refusal: { code: 'tooManyTracks' } });
   });
 });

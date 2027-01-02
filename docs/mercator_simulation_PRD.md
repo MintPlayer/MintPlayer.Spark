@@ -10,9 +10,10 @@ scope (PCB §1 and §6, on the owner's word of 2026-12-16; MB §9). The owner's 
 
 - **Every question is answered** (grill, 2026-12-30, §5).
 - **P1, the engine, is merged** (#966, 2026-12-31). §8.1 says what it is; **P2, the analogue parts, is merged too** (#967, 2026-12-31, §8.2).
-- **NOW: P3 (§8.3): all seven steps are written and tried by hand,** and its pull request #964 is what is left. What still needs the owner is S8 (their phone) and the requests to the makers. On this branch, `feat/mercator-simulation`, which was rebased onto master after P2. It is worked on in `C:\Repos\a\MintPlayer.Spark`.
-- The spikes of before P1 are run (§6.1): S2, S4, S5, S6 and S9 passed, S1 and S3 passed for what they covered, **S10 missed its target**. S8 needs the owner's phone.
-- **The order:** P1 the engine, P2 the analogue parts, then P3, the whole simulation in Mercator in **one** pull request (#964, which holds this file and stays a draft until then).
+- **P3, the simulation, is merged and live** (#964, 2026-12-31, §8.3): it runs on mercator.mintplayer.com.
+- **Nothing in this plan is open** (2027-01-01). The comparison with Multisim, which the owner wants later, is issue #971.
+- The spikes of before P1 are run (§6.1): S2, S4, S5, S6 and S9 passed, S1 and S3 passed for what they covered, **S10 missed its target**. S8 was done on the owner's phone, after P3.
+- **The order was:** P1 the engine, P2 the analogue parts, then P3, the whole simulation in Mercator in **one** pull request (#964).
 - **The one result to know:** we can write the engine ourselves. A test solver of 160 lines gave ngspice's answers within 0.1 % on three circuits, took a changed part while
   running, and was faster on small circuits (§2.3, E14 to E16).
 - **What the spikes changed:** the engine must also check that currents have settled (D28), models from datasheets need held-back numbers as their test (D35), and an oscilloscope is drawn as bars, not
@@ -205,6 +206,11 @@ Three pieces with a narrow edge between them:
     own phone layout applies.
   - Which panels are open and where is remembered as the dock's layout is. Deleting an instrument closes its panel.
   - **Its context menu has the same** (owner: "or a context menu item"): "Open panel", with a long press on a touch screen. So does a button in its properties.
+  - **With a finger the page finds both itself** (S8, the owner on their phone, 2026-12-31: "I cannot double-tap, or hold down the oscilloscope symbol to view the signals"). A phone's
+    browser can't be counted on for a `dblclick`, and the menu of a hold opens only with Select armed, in the tab that edits. So two taps on an instrument within 450 ms open its window, and
+    so does a hold while the circuit runs or wherever the menu can't open. The instrument is found by its place, and a press on it is never its wires', however near a finger is to them.
+  - **On a phone an instrument takes half of the room when it opens** (2026-12-31). It is a tab below the drawing, across the screen, and there the windows were as high as a row of tools,
+    which cut the lower part of the oscilloscope's screen off. A height that the user made larger stays.
   - The keymap decides what a double click does, as for a sheet symbol, whose double click opens its sheet (PCB §5.9 A9).
   - A closed panel stops drawing, but its instrument goes on measuring.
   - Nothing is left out on a phone: placing, wiring, operating and reading all work there. S8 measures speed and legibility.
@@ -272,6 +278,10 @@ Three pieces with a narrow edge between them:
       | Vishay | Only with written permission. Its site also forbids downloading by a script | privacy@vishay.com, for questions about its terms |
       | Microchip | Only with written permission (copyright page, seen in a search result) | legal.department@microchip.com, with its form |
       | Diodes Incorporated | Only with written permission; a model's header allows copies for research and design only | legal@diodes.com |
+
+      **The requests** (owner's approval of the text, 2026-12-31): seven emails, from the owner's address, are scheduled in their Outlook for Monday 2027-01-04 at
+      9:00: Texas Instruments, STMicroelectronics, Diodes Incorporated, Infineon, Nexperia, Vishay and Microchip. Microchip's goes without its form, which asks for a postal
+      address, and offers to send it. onsemi's form was submitted on 2026-12-31. Its server accepted it; the page showed no confirmation.
 
       So no maker's model is included yet. Those that Analog Devices made itself may be, by its licence.
   - **For the other parts, our own model** with the values of the datasheet, the datasheet named (as for footprints, PCB D7).
@@ -426,7 +436,7 @@ S7 grows with P1, because it becomes its tests.
 - **Polyglot** wrote it without a missing feature. `Float64Array` through an `extern class` works.
 - **To change in P1:**
   - The trapezoidal rule rings after an edge much faster than the step: the generator's 0.4 V too much. Gear's second-order method beside it, chosen where ringing shows.
-  - About one step in five is refused in the switching supplies. A better guess of the next step saves time.
+  - About one step in five is refused in the switching supplies. A better guess of the next step saves time. (Dropped by the owner, 2027-01-01: it is about speed alone. A circuit that is too slow in practice is looked at then.)
 - **Not shown yet:** charge inside transistors and diodes (the capacitors stood outside them), MOSFET level 3 and power MOSFETs, vendors' models (S5), and AC analysis. In .NET it was not run.
 
 **S4, which parts get a model by themselves (2026-12-30): the common ones, from few drawings.** Of the 22,937 symbols of KiCad 10.0.9, by library, prefix and pin names:
@@ -483,9 +493,9 @@ S7 grows with P1, because it becomes its tests.
 - **What the reader needed:** sub-circuits with parameters, formulas with `IF`, `LIMIT` and `TABLE`, `POLY`, voltage-controlled switches, a delay line, and charge inside diodes, transistors and MOSFETs (levels 1 and
   3). That charge was one of S2's gaps. No LAPLACE, and no nested definitions, in these twenty.
 - **Speed:** a small part answers in 10 to 70 ms. A whole switching regulator is slow: 3 ms of the LM2596 took 28 s. So live simulation wants our averaged kind, not the maker's model.
-- **Encrypted** versions exist for four of these parts. They were set aside by hand; recognising them (D20) is still to be written.
+- **Encrypted** versions exist for four of these parts. They were set aside by hand; the reader recognises them since P1 (D20).
 - **Terms, from the files' own headers only:** none gives permission to pass it on, and one of onsemi's forbids commercial use or resale without another company's licence. So nothing is included for now
-  (D35). The makers' legal pages are still to be read.
+  (D35). The makers' legal pages were read on 2026-12-31 (D35).
 - **Not covered:** Infineon, Nexperia, Diodes, Microchip, ST and Analog Devices refused a script or did not answer. The LTspice dialect was not met. The reader is JavaScript; in P1 it is written in Polyglot.
 
 **S10, models from datasheets (2026-12-30): useful, but the target is missed.** 17 parts instead of 20 had a readable sheet (no DC-DC module, no P-channel MOSFET, no digital isolator). One rule per kind of
@@ -532,7 +542,7 @@ part makes the model from the tables. Some numbers were held back, and the finis
 - Every net gives what was worked out by hand (4.4999 for 4.5 V, 3.3749 for 3.375 V), and each voltage is traced back to its wires on the sheets. The voltmeter reads the output's 3.3749 V.
 - `designSchematic` needed two things: the instruments' terminals as pins, and which labels are a ground (D22).
 - The value parser read 21 of 21 samples, among them "4k7", "10µF 50V", "1M", and "BC547" as no value.
-- **Not covered:** a sheet inside a sheet, swapped pins, a variant with parts left out. Two of the three designs asked for are still to be done, in P3's first step.
+- **Not covered:** a sheet inside a sheet, swapped pins, a variant with parts left out. P3's first step covers them (§8.3): the netlist solves the first two, and a part that the variant does not have is left out.
 
 **S6, the oscilloscope (2026-12-30): yes, with bars.** Four channels of a million samples at unequal times, new ones coming in, the window going from 1 ms to everything. On the owner's laptop (Iris Xe):
 
@@ -575,11 +585,11 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
 - [x] Research by three agents, and the experiments of §2.3 (2026-12-30).
 - [x] This file.
 - [x] The owner's answers of 2026-12-30, in §4 and §5. The test solver (E14 to E16).
-- [ ] The spikes, before P1:
+- [x] The spikes, before P1:
   - [x] S2, our own engine. [x] S4, the families of parts.
   - [x] S5, vendors' models. [x] S10, datasheets (target missed). [x] S9, digital. [x] S6, the oscilloscope.
   - [x] S3, the instrument: model and files. [x] S1, from sheet to answer: one design of three. What they did not cover is P3's first step.
-  - [ ] S8, the phone.
+  - [x] S8, the phone. The owner tried it on 2026-12-31: an oscilloscope's window could not be opened with a finger. That is fixed (D36) and live since the same day (#969), and the owner tried it again in their Android browser: "It works perfectly fine now". With that the owner called the test finished (2027-01-01). Speed and battery over 10 minutes were not measured: what turns out slow or hard to read is an ordinary bug.
 - [x] P1, the engine (#966, merged 2026-12-31):
   - [x] What S2 left: Gear's method, a sparse way to choose the order, charge inside the parts, and a run in .NET.
   - [x] What S5 and S10 found (D28): the check on currents, limiting for switches, a start that finds the LM358's resting point, the TPS54331. [x] What S9 found: digital events without an analogue step.
@@ -595,12 +605,15 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
   - [x] The model in the part's properties, the pin map, and adding a vendor's model: tried by hand on a desktop and at 390 px (§8.2, steps 5 to 7).
   - [x] Its pull request: #967, merged 2026-12-31.
 - [x] Read and note the terms (D35, 2026-12-31) of Analog Devices, Texas Instruments, onsemi, Infineon, STMicroelectronics, Nexperia, Vishay, Microchip and Diodes Incorporated (D35).
-- [ ] Later, with the owner: the requests to the makers whose terms do not allow it.
-- [ ] Later, with the owner: **a comparison with Multisim** (the owner's offer, 2026-12-31: a trial, which runs for 7 days, so it is installed only when everything below is ready).
-  - The engine's numbers are already held against theory and ngspice (S7, §8.1). Multisim is for what those can't show: the **instruments'** readings (multimeter on AC, wattmeter, Bode, oscilloscope measurements),
-    digital parts beside analogue ones, and how a run feels to use.
-  - Before the trial starts: about ten circuits as drawings, our own answer to each, a list of what to read off in Multisim, and the model values typed in on both sides, so that the same part is compared.
-  - Its terms are read first: what may be written down of its results in a public repository.
+- [x] With the owner: the requests to the makers whose terms do not allow it. Seven are scheduled for 2027-01-04, and onsemi's form is submitted (D35). The asking is this plan's part
+  (owner, 2027-01-01): a maker's yes makes adding its models a task of its own, and until then its models stay out.
+- [x] **The instruments' readings beside theory and ngspice** (2026-12-31, [mercator_simulation_comparison.md](mercator_simulation_comparison.md)): twelve circuits, with the
+  multimeter, wattmeter, Bode plotter, oscilloscope and logic analyser. The largest difference is under 0.25 %.
+- [x] **A comparison with Multisim** (owner, 2026-12-31: "I still want to do the multisim comparison, but later"), with a trial of 7 days: not done here, but moved to issue #971
+  (owner, 2027-01-01).
+  - Its terms, read on 2026-12-31: a trial is "for internal evaluation purposes only", and its results or "other performance data" may not be disclosed without NI's
+    written approval. So Multisim's numbers can't stand in this public repository.
+  - So its numbers stay with the owner, unless NI allows it in writing. The twelve circuits above are ready to be drawn there.
 - [x] P3, the simulation: the seven steps of §7 (§8.3). Its pull request is #964.
   - [x] Moved here from P2: KiCad's `Sim.*` fields in a user's own import (D17).
 
@@ -661,7 +674,7 @@ Branch `feat/circuit-engine`, from master, in the working copy `C:\Repos\a\MintP
 - **Released on 2026-12-31** by the two release lines, from CI: the three npm packages as 1.0.0, the three NuGet packages as 11.0.0. All six were seen on their registries, so the date above is met.
 - **Beside it:** the other six Polyglot projects of the repository moved from 0.12.0 to 0.13.3 in a pull request of their own. Their TypeScript came out the same, byte for byte.
 - **The flowchart editor of D34 is released:** `@mintplayer/ng-bootstrap/flowchart` in 22.45.0 (its #187). By its types it has what D34 needs: kinds of our own, marks for the active block and for
-  mistakes, view-only, undo, loops, rules for connections, and a document that is plain JSON. It has not been tried in Mercator.
+  mistakes, view-only, undo, loops, rules for connections, and a document that is plain JSON. P3 uses it in Mercator (§8.3).
 
 ### 8.2 P2, the design and its steps
 
@@ -856,3 +869,6 @@ KiCad's `Sim.*` fields (D17) are apart from this and can go before or after any 
   member of an imported class is compared with `null`: https://github.com/MintPlayer/MintPlayer.Polyglot/issues/139; the workaround is to import the type.
 - **2026-12-31, last:** P3 is written: the bench, the instruments in their windows, the live run, the analyses, digital parts and the flowchart. The check by hand found six mistakes, all fixed (§8.3).
   The owner asked for cursors for time and voltage and for ground symbols that the mouse can move (D33). The makers' terms are noted (D35): no model of theirs goes in.
+- **2027-01-02:** the owner replaced the resistor of an RC circuit with KiCad's potentiometer, and the scope's channel B stayed flat. The rule that knows a part by its pins' numbers
+  (potentiometers, relays, optocouplers) proposed them without their gate, so the plan did not find them on the sheet and left the part out without a word. The proposal now keeps the gate,
+  and the plan reads the proposals without one that designs already keep (D35). A part on a sheet of whose model no pin is found there is now named in a warning (D18).

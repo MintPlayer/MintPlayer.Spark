@@ -520,6 +520,95 @@
         "fr": "Enregistrements du propriétaire du morceau : {used} sur {max} Mo",
         "nl": "Opnames van de eigenaar van het nummer: {used} van {max} MB"
       },
+      "split": {
+        "about": {
+          "en": "Voice, guitar, piano, bass, drums and the other instruments get a track of their own. This happens on your own device and takes about four times as long as the song, or longer. Keep this page open.",
+          "fr": "La voix, la guitare, le piano, la basse, la batterie et les autres instruments reçoivent chacun leur piste. Cela se fait sur votre appareil et prend environ quatre fois la durée du morceau, ou plus. Gardez cette page ouverte.",
+          "nl": "Stem, gitaar, piano, bas, drums en de andere instrumenten krijgen elk een eigen track. Dat gebeurt op je eigen toestel en duurt ongeveer vier keer zo lang als het nummer, of langer. Hou deze pagina open."
+        },
+        "add": {
+          "en": "Put the parts in the song",
+          "fr": "Mettre les parties dans le morceau",
+          "nl": "Zet de delen in het nummer"
+        },
+        "busy": {
+          "en": "Somebody else is changing the song. Try again in a moment.",
+          "fr": "Quelqu'un d'autre modifie le morceau. Réessayez dans un instant.",
+          "nl": "Iemand anders wijzigt het nummer. Probeer het zo meteen opnieuw."
+        },
+        "failed": {
+          "en": "The recording could not be split. Try again.",
+          "fr": "L'enregistrement n'a pas pu être séparé. Réessayez.",
+          "nl": "De opname kon niet gesplitst worden. Probeer het opnieuw."
+        },
+        "make": {
+          "en": "Split audio",
+          "fr": "Séparer les pistes",
+          "nl": "Audio splitsen"
+        },
+        "noDrumNotes": {
+          "en": "Only the sound: drums get no notes yet.",
+          "fr": "Seulement le son : la batterie n'a pas encore de notes.",
+          "nl": "Alleen het geluid: drums krijgen nog geen noten."
+        },
+        "parts": {
+          "bass": {
+            "en": "Bass",
+            "fr": "Basse",
+            "nl": "Bas"
+          },
+          "drums": {
+            "en": "Drums",
+            "fr": "Batterie",
+            "nl": "Drums"
+          },
+          "guitar": {
+            "en": "Guitar",
+            "fr": "Guitare",
+            "nl": "Gitaar"
+          },
+          "other": {
+            "en": "Other instruments",
+            "fr": "Autres instruments",
+            "nl": "Andere instrumenten"
+          },
+          "piano": {
+            "en": "Piano",
+            "fr": "Piano",
+            "nl": "Piano"
+          },
+          "vocals": {
+            "en": "Voice",
+            "fr": "Voix",
+            "nl": "Stem"
+          }
+        },
+        "silent": {
+          "en": "Nothing of this was heard.",
+          "fr": "Rien de tel n'a été entendu.",
+          "nl": "Hier is niets van gehoord."
+        },
+        "simple": {
+          "en": "This device can't take the guitar and the piano apart. They are with the other instruments.",
+          "fr": "Cet appareil ne peut pas séparer la guitare et le piano. Ils sont avec les autres instruments.",
+          "nl": "Dit toestel kan de gitaar en de piano niet apart nemen. Ze zitten bij de andere instrumenten."
+        },
+        "title": {
+          "en": "Give each instrument of this recording a track of its own",
+          "fr": "Donner sa propre piste à chaque instrument de cet enregistrement",
+          "nl": "Elk instrument van deze opname een eigen track geven"
+        },
+        "what": {
+          "en": "The parts take the place of this recording. The tracks with their notes are muted at first.",
+          "fr": "Les parties remplacent cet enregistrement. Les pistes avec leurs notes sont d'abord muettes.",
+          "nl": "De delen komen in de plaats van deze opname. De tracks met hun noten zijn eerst gedempt."
+        },
+        "working": {
+          "en": "Splitting…",
+          "fr": "Séparation en cours…",
+          "nl": "Aan het splitsen…"
+        }
+      },
       "stop": {
         "en": "Stop and keep",
         "fr": "Arrêter et garder",
@@ -2586,6 +2675,21 @@
         "en": "Take away that the chosen notes are played earlier, later, longer or shorter",
         "fr": "Annuler le jeu en avance, en retard, plus long ou plus court des notes choisies",
         "nl": "Ongedaan maken dat de gekozen noten vroeger, later, langer of korter gespeeld worden"
+      },
+      "toTrack": {
+        "en": "To another track…",
+        "fr": "Vers une autre piste…",
+        "nl": "Naar een andere track…"
+      },
+      "toTrackDone": {
+        "en": "{count} notes went to {name}",
+        "fr": "{count} notes sont passées à {name}",
+        "nl": "{count} noten gingen naar {name}"
+      },
+      "toTrackTitle": {
+        "en": "Give the chosen notes to another track. They sound at the same time there.",
+        "fr": "Donner les notes choisies à une autre piste. Elles y sonnent au même moment.",
+        "nl": "De gekozen noten aan een andere track geven. Ze klinken daar op hetzelfde moment."
       },
       "velocity": {
         "en": "How hard each note is struck: drag up or down",

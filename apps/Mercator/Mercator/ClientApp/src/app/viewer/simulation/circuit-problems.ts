@@ -81,6 +81,7 @@ export function circuitProblems(input: SimulationInput, report: CircuitReport): 
     add('stop', Math.abs(volt) > 0 && names.length > 1 ? 'Clash' : 'Shorted', [namesOf([...new Set(names)])], about);
   }
   for (const part of new Set(input.unwired)) add('warn', 'Unwired', [nameOf(part)], { part });
+  for (const part of input.lost) add('warn', 'PinsNotFound', [nameOf(part)], { part, actions: ['model'] });
   if (!report.powered) add('warn', 'NoPower', []);
 
   // D5: a supply of the sheet does not go to the board, so the made board needs a way in for its power.

@@ -5,7 +5,7 @@ import { GaugeKind } from '@mintplayer/mercator-simulation';
 import type { SketchElements, SketchView } from '../sketch-view';
 import { amount, beside } from './amounts';
 import type { SimulationDesk } from './simulation-desk';
-import type { SheetBox, SimulatedPart, SimulatedPin, SimulatedWire } from './simulation-input';
+import type { SheetBox, SimulatedInstrument, SimulatedPart, SimulatedPin, SimulatedWire } from './simulation-input';
 import { markText } from './simulation-words';
 
 // A run on the sheets (docs/mercator_simulation_PRD.md D11 to D13): the voltages beside the nets, the wires in the colour of theirs, the currents as moving
@@ -32,11 +32,31 @@ const distanceTo = ([x0, y0, x1, y1]: SimulatedWire['ends'], [x, y]: Vec2): numb
   return Math.hypot(x0 + t * dx - x, y0 + t * dy - y);
 };
 
+/** The instrument whose drawing is at a point of a sheet, or within `reach` of it. */
+export function instrumentAt(instruments: readonly SimulatedInstrument[], owner: string, [x, y]: Vec2, reach: number): SimulatedInstrument | null {
+  const at = (more: number) =>
+    instruments.find(({ owner: own, box }) => own === owner && x >= box[0] - more && x <= box[2] + more && y >= box[1] - more && y <= box[3] + more) ?? null;
+  return at(0) ?? at(reach);
+}
+
+/** Two taps on one instrument within this many ms open its window. */
+const TWICE = 450;
+
+/** Finds the second of two taps on one instrument: a phone's browser sends no `dblclick` of its own on a canvas that keeps its touches. */
+export class InstrumentTaps {
+  private last: { readonly handle: string; readonly when: number } | null = null;
+  second(handle: string | null, when: number): boolean {
+    const twice = handle !== null && this.last?.handle === handle && when - this.last.when <= TWICE;
+    this.last = handle === null || twice ? null : { handle, when };
+    return twice;
+  }
+}
+
 /** What of the circuit is at a point of a sheet. A pin goes before its part, unless the middle of the part is nearer, and a switch before the wire that ends
- * at it. */
+ * at it. On an instrument it is nothing: a press there is the instrument's, however near a finger is to its wires. */
 export function hitAt(desk: Pick<SimulationDesk, 'input' | 'operable'>, owner: string, at: Vec2, reach: number): SheetHit | null {
   const input = desk.input();
-  if (input === null) return null;
+  if (input === null || instrumentAt(input.instruments, owner, at, 0) !== null) return null;
   const nearest = <T>(all: readonly T[], distance: (one: T) => number, most: number): T | null => {
     let [found, least]: [T | null, number] = [null, most];
     for (const one of all) {

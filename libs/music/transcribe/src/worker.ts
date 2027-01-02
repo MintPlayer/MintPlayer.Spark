@@ -16,8 +16,8 @@ async function answer(data: HearRequest): Promise<void> {
     return;
   }
   if (net === null) throw new Error('A window came before the networks.');
-  const { notes, onsets } = await (await net).run(data.sound);
-  scope.postMessage({ index: data.index, notes, onsets }, [notes.buffer, onsets.buffer]);
+  const { notes, onsets, kinds } = await (await net).run(data.sound);
+  scope.postMessage({ index: data.index, notes, onsets, kinds }, [notes.buffer, onsets.buffer, kinds.buffer]);
 }
 
 scope.onmessage = ({ data }) => {

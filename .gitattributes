@@ -134,6 +134,7 @@ libs/mercator/core/src/fixtures/*.json text eol=lf
 libs/mercator/cad/conformance/*.zip binary
 # The weights of the network that hears notes.
 libs/music/transcribe/assets/*.bin binary
+libs/music/splitter/assets/*.bin binary
 libs/music/transcribe/tools/*.bin binary
 
 # #700 file fixtures: exact bytes, never normalised (a sniffer test reads them as uploaded).

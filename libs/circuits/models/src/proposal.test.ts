@@ -46,6 +46,19 @@ it('proposes only parts there is a sheet for, on nodes that it has', () => {
   }
 });
 
+it('names each pin with its own gate, also where the numbers told which is which', () => {
+  for (const c of cases) {
+    const own = c.pins.map(([gate, number]) => `${gate}:${number}`);
+    for (const { gate, number } of ask(c).nodes) expect(own, c.name).toContain(`${gate}:${number}`);
+  }
+  // KiCad's potentiometer has its pins' numbers for names.
+  const pot = propose('R_Potentiometer', 'RV', 'Potentiometer', ['1', '2', '3'].map((n) => new PartPin('A', n, n, PinKind.Other)));
+  expect(pot.nodes.map(({ node, gate, number }) => [node, gate, number])).toEqual([['a', 'A', '1'], ['w', 'A', '2'], ['b', 'A', '3']]);
+  // A coil and its contact in two gates are one relay.
+  const relay = propose('Relay', 'K', 'Relay', [['A', 'A1'], ['A', 'A2'], ['B', '11'], ['B', '14']].map(([gate, n]) => new PartPin(gate, n, n, PinKind.Other)));
+  expect(relay.nodes.map(({ unit, gate, number }) => [unit, gate, number])).toEqual([[0, 'A', 'A1'], [0, 'A', 'A2'], [0, 'B', '11'], [0, 'B', '14']]);
+});
+
 it('gives no sheet without the setting it needs, and says which one the value beside the part is', () => {
   expect(sheetFor('generic Zener diode', [])).toBeNull();
   expect(sheetFor('generic Zener diode', [new ModelSetting('volt', 0)])).toBeNull();

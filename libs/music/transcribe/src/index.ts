@@ -8,10 +8,13 @@ export type { HearOptions, HearRequest, HearResponse, HearWorker } from './hear'
 export { hear } from './hear';
 export type { HeardKey } from './key';
 export { keyOf } from './key';
+export type { Kind } from './kinds';
+export { kindOf } from './kinds';
 export { Hearing, windowAt, windowsIn } from './listen';
 export type { Activations, Networks } from './net';
 export { PitchNet, RATE } from './net';
 export type { HeardNote, NoteOptions } from './notes';
 export { notesOf, STRICTNESS } from './notes';
+export { ownNotesOf } from './owners';
 export { toneOf } from './tone';
 export { tuningOf } from './tuning';
