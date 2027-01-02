@@ -2,14 +2,14 @@
 
 Issue: [#919](https://github.com/MintPlayer/MintPlayer.Spark/issues/919).
 
-**Status (2027-01-02):** researched in the code and in the source of ASP.NET Core 11 (`release/11.0`). Nothing is built, and no spike has run. Q1 to Q3 (§5) are for the owner. Every decision in §4 is
-Claude's and open to the owner's override.
+**Status (2027-01-02):** researched in the code and in the source of ASP.NET Core 11 (`release/11.0`). Nothing is built, and no spike has run. The owner answered Q1 to Q6 (§5); the
+decisions in §4 that don't name the owner are Claude's and open to the owner's override.
 
 This file is both the PRD and the plan.
 
 ## 0. Resume here
 
-- **NOW:** the owner answers Q1 to Q3, then M0 (the spikes).
+- **NOW:** M0, the spikes.
 - One pull request, with this file in it (no pull request with only documents).
 
 ## 1. Goal
@@ -21,8 +21,9 @@ Done when:
 - [ ] After `POST /spark/auth/logout` a request with the old cookie is **anonymous**, also after a restart: an endpoint that needs a sign-in refuses it, and `/spark/auth/me` says `isAuthenticated: false`.
   (The issue says "gets a 401". That doesn't hold everywhere: a refused cookie continues as anonymous, and `/spark/auth/me` answers 200.)
 - [ ] The user's other sessions stay signed in.
-- [ ] Both hold for deleting an account, except that all of its sessions end.
-- [ ] A new password is at least as good against a copy as it is today.
+- [ ] A new password, a ban and the other changes of D10 end the sessions named there at once.
+- [ ] A session of more than 15 minutes old can't add a way to sign in without proof (D14).
+- [ ] No app gives bearer tokens (D19).
 - [ ] An open `/spark/live` socket of the session closes.
 - [ ] The tests run on every store (`SparkDatabase=Any`).
 - [ ] The guide says what signing out ends, and what it doesn't.
@@ -51,6 +52,7 @@ password or a linked or unlinked login. No code that builds a cookie by hand was
 | New password (`SetPassword`), external login unlinked | end at the next stamp check | refreshed |
 | New password through `POST /manage/info`, two factors on or off, new email | end at the next stamp check | not refreshed: it ends at its own check too |
 | Password reset, ban | end at the next stamp check | – |
+| Passkey removed | **stay signed in**: the stamp doesn't change | stays |
 | Account deleted | end at the next stamp check | signed out |
 
 ### 2.3 Who else depends on the cookie
@@ -79,12 +81,12 @@ At the 30-minute check, `SecurityStampValidator` replaces the principal with a n
 |---|---|---|
 | The cookie holds | a key | the whole ticket, as now, plus a session id in its properties |
 | The store holds | the whole ticket: claims, email, roles | a user id and dates |
-| A request is checked by | the handler, through `RetrieveAsync` | `OnValidatePrincipal`: does the record exist and is it valid? |
+| A request is checked by | the handler, through `RetrieveAsync` | our handler: does the record exist and is it valid? |
 | A sign-in over a live session | **keeps the key** (T1) | gets a new id, and the old record goes |
 | Sliding | rewrites the ticket in the store (T2) | moves the record's end date |
-| Cookies from before the deploy | always refused | refused, or taken over (Q2) |
+| Cookies from before the deploy | always refused | refused (D9); taking them over was possible |
 | Reads per request | one | one |
-| Framework code | more | less: three cookie events of ours |
+| Framework code | more | less: a small handler of ours (D6) |
 
 (The issue's option B, a new stamp on sign-out, signs out every device and takes up to 30 minutes. Not considered further.)
 
@@ -98,67 +100,136 @@ At the 30-minute check, `SecurityStampValidator` replaces the principal with a n
 All three can be worked around: sign out before each sign-in, a renewal that only updates, and a removal that ignores the token. C doesn't have T1 and T2 by construction, and avoids T3 as the code is ours.
 
 **C has a trap of its own (T4).** When the stamp check fails, the validator signs out *while the cookie is still being authenticated*. An `OnSigningOut` that asks for the current ticket with `AuthenticateAsync` then waits for itself.
-The session id therefore goes into `HttpContext.Features` before the stamp is checked, and `OnSigningOut` reads it there.
+The handler of D6 therefore reads the session id from the request's cookie itself.
 
 ## 4. Decisions
 
-- **D1 (proposal, Q1).** C: a record beside the cookie, in `MintPlayer.Spark.Authorization`. Every app with `AddAuthentication` has it, with no code and no switch.
-- **D2.** The record, `SignInSession`: user id, created, expires. No claims, address or browser: an account page can add those when it exists. It is registered with `AddSparkStoredType`, so it is no part of an app's model and no generic endpoint reaches it.
+The owner's rule for all of it (2027-01-02): **introduce no vulnerability.** Where something can't be checked, the request counts as signed out.
+
+### 4.1 The session
+
+- **D1 (owner, Q1).** C: a record beside the cookie, built into Spark (`MintPlayer.Spark.Authorization`). Every app with `AddAuthentication` has it, with no code and no switch.
+- **D2.** The record, `SignInSession`: user id, created, expires, and what started it (D12). No address or browser: an account page can add those when it exists. It is registered with `AddSparkStoredType`, so it is no part of an app's
+  model and no generic endpoint reaches it.
 - **D3.** Its id is natural, `signinsessions/{userId}/{sha256(session id)}`, as `AgentGrant`'s is. The session id is 32 random bytes and exists only inside the encrypted cookie, so a row that leaks says nothing usable. The user id in
   front lets all sessions of a user be found without an index.
-- **D4.** **Missing means ended.** So does expired: the store's clean-up may come a day or more late, so the date is checked at each read.
+- **D4.** **Missing means ended.** So do expired (the store's clean-up may come a day or more late, so the date is checked at each read), a cookie without a session id, and a database that doesn't answer.
 - **D5.** Each sign-in makes a new session id, `RefreshSignInAsync` included, and ends the one it replaces.
-- **D6.** The session is checked before the security stamp: an ended one costs no user lookup.
+- **D6 (owner: out of reach of an app's own code).** The check is in **a cookie handler of Spark's own**, a subclass of `CookieAuthenticationHandler`, and not in the cookie's events. The owner asked to assign `OnValidatePrincipal` as late as
+  possible; but an app that sets `options.EventsType` replaces every event, however late it was assigned. An app keeps all events for its own use. A guard at startup refuses to start when the application scheme has another handler, as
+  `SparkExternalSchemeGuard` does for external logins.
 - **D7.** Sliding moves the record's end date in the same request that renews the cookie (at most once in seven days). It updates and never creates, and a write that lost to a sign-out is dropped.
 - **D8.** Ending a session ignores `RequestAborted`. When the store can't be reached, signing out fails visibly: the browser must not say "signed out" when the server didn't do it.
-- **D9.** Deleting an account ends all of its sessions, through the prefix (D3). A new password or a ban could do the same; Q3 asks.
-- **D10.** No cache at first. S2 measures the read. If it is too slow: 5 seconds in memory, as `AgentGrantStore` has, where signing out takes effect at once in its own process and within 5 seconds in another. Every production app is one process today.
-- **D11.** A live socket knows its session. Ending the session in the same process closes it at once with `4401`, and the re-check every minute covers the rest. The client already comes back after `4401` with the cookie it then has.
-- **D12.** An ended session is no suspicious credential: the composite handler logs it at debug level. Otherwise the first deploy writes a warning for each request with an old cookie.
-- **D13.** The provider's record stays apart from this one. Its "missing" means the opposite, and in CodeCoverage and SeoTester, which are their own provider, signing out of the site would otherwise cut off the AI agents the user allowed.
-- **D14.** §2.4 is fixed here, as the same events are touched: `sid` moves to the ticket's properties, and `amr` and the authentication method are carried over when the principal is rebuilt.
-- **D15.** **Bearer tokens are out of scope, and the guide says so.** `/spark/auth/login` without cookies gives an access token (1 hour) and a refresh token (14 days). Both Spark clients use the cookie; only tests use the tokens. A new
-  password stops the refresh token, signing out doesn't.
-- **D16.** The clean-up of expired records is asked for by the library (`RequireDocumentExpiration`), not by each app.
+- **D9 (owner, Q2).** **Cookies from before the deploy are refused:** everybody signs in once more. It leaves no path that accepts a cookie without a session, and ends every copy that exists now. S4 looks at unsaved work first; if that gets lost,
+  the page is mended, not the rule.
+
+### 4.2 What ends which sessions
+
+- **D10 (owner, Q3).** At once, instead of within 30 minutes:
+
+| Event | Other devices | This device |
+|---|---|---|
+| Signing out | stay | ends |
+| New password | end | stays signed in, with a new session |
+| Password reset | end | isn't signed in; signs in with the new password |
+| Ban | end | ends |
+| Two factors on or off, a new authenticator key | end | stays signed in, with a new session |
+| New email address | end | ends; signs in with the new address |
+| Account deleted | end | ends |
+| External login unlinked | **only the sessions started with it** | stays signed in |
+| Passkey removed | **only the sessions started with it** | stays signed in |
+| External login linked, passkey added | stay | stays signed in |
+
+  A reset never signs anybody in by itself: with two factors on, a mailbox would then be enough.
+
+- **D11.** One place does it: Spark's own `UserStore`. When a user is saved with a new security stamp, or deleted, all sessions of that user end. So an app's own code that changes the stamp is covered too, and nobody has to remember it. "This
+  device stays" is not an exception to that: the endpoint signs the device in again afterwards, with a new session. If it fails half-way, the user is signed out, and the stamp check is still there as a second lock.
+- **D12 (owner).** Unlinking a login **keeps the security stamp**, so other devices stay signed in. The record says what started a session (password, a passkey, an external login, each by a hash of its key), and the sessions started with what was removed
+  end. Two sign-ins record nothing today and get it: the first sign-in of a new external account, and a link confirmed by mail. The device on which it is done gets a new session, also when it was started with that login.
+- **D13 (owner).** As the stamp stays, unlinking and removing a passkey **disconnect the user's AI agents and personal access tokens explicitly**. For unlinking that is what the changed stamp does today (`docs/spark_mcp_PRD.md` D11, D22); for a passkey it is
+  new. The page says so before it asks for a confirmation.
+
+### 4.3 Proving who you are, for what gives lasting access
+
+- **D14 (owner, Q6).** A stolen session must not be able to give itself a way back in. What gives lasting access asks for a sign-in **of at most 15 minutes ago**, or proof. `AuthenticatedAtItem` already holds when somebody really signed in, and a
+  renewed cookie doesn't change it. Deleting an account keeps its stricter 5 minutes.
+- **D15.** It covers, from going through the account endpoints:
+
+| Action | Today |
+|---|---|
+| Link an external login (at the start *and* at the callback) | no check |
+| Add a passkey | no check |
+| A first password, for an account without one | no check |
+| A new email address | no check; the mail goes to the *new* address |
+| Two factors on, off, a new key or new recovery codes, **and seeing the key** | no check. Microsoft's `/manage/2fa` answers any signed-in session with the shared key, also to an empty request |
+| Create a personal access token; give an agent more rights | no check |
+
+  A changed password already asks for the old one. Status that holds no secret (is it on, how many codes are left) stays readable without proof.
+
+- **D16 (owner: a passkey too).** The proof is the password (counted for lockout, as for deleting an account) or a passkey, whichever the account has. The passkey must belong to the user who is signed in, not to any user it would sign in; the device must
+  have verified the person (fingerprint, face or PIN), and the server's challenge works once. Deleting an account accepts the same proof. An account with neither signs in again with its external login and comes back. Proof makes a new session (D5), so a copy of the cookie from before it ends.
+- **D17.** The server decides. The Angular pages show a dialog at `reauthentication_required`, the answer that exists for deleting an account.
+
+### 4.4 Bearer tokens
+
+- **D18 (owner, Q5).** `/spark/auth/login` gives **no bearer tokens by default**, and `/spark/auth/refresh` doesn't exist. They aren't bound to a session, so signing out can't end them. An app that needs them, as for a phone, turns on one option, whose text
+  says that signing out doesn't end them. A login that asks for no cookie gets a 400 that says why, rather than a cookie it didn't ask for.
+- **D19 (owner).** **Off in all our apps,** production and demos. A test checks each app. Spark's own tests of the tokens turn it on in their test host. Personal access tokens, agents and the identity provider's tokens are something else and stay.
+
+### 4.5 The rest
+
+- **D20.** No cache at first. S2 measures the read. If it is too slow: 5 seconds in memory, as `AgentGrantStore` has, in which ending a session also wins from a read that was under way. Every production app is one process today; in another process it would take
+  up to 5 seconds.
+- **D21.** A live socket knows its session. Ending the session in the same process closes it at once with `4401`, and the re-check every minute covers the rest. The client already comes back after `4401` with the cookie it then has.
+- **D22.** An ended session is no suspicious credential: the composite handler logs it at debug level. Otherwise the first deploy writes a warning for each request with an old cookie.
+- **D23.** The provider's record stays apart from this one. Its "missing" means the opposite, and in CodeCoverage and SeoTester, which are their own provider, signing out of the site would otherwise cut off the AI agents the user allowed.
+- **D24.** §2.4 is fixed here, as the same code is touched: `sid` moves to the ticket's properties, and `amr` and the authentication method are carried over when the principal is rebuilt.
+- **D25.** The clean-up of expired records is asked for by the library (`RequireDocumentExpiration`), not by each app.
 
 ## 5. Questions
 
-**Q1. Which way: A or C?** Recommended: **C**. Both cost a read per request. C stores no personal data beyond a user id, and can't make a new password protect less (T1). *A* follows the framework's own extension point, and keeps
-the cookie small; it needs three workarounds that a later change can break without anybody noticing.
+All answered by the owner on 2027-01-02.
 
-**Q2. The first deploy: sign everybody out once, or take old cookies over?** Recommended: **sign out once.** It is simple, and it also ends every copy that exists now. Taking over (possible only with C) means that an old copy keeps
-working, and that a list of ended old cookies has to be kept for 14 days or more. The price is that the users of the five production apps sign in again once. S4 looks at what an open editor does then.
+- **Q1. `ITicketStore` or a record beside the cookie?** The record (D1), built into the framework, and out of reach of an app's own events (D6). *Not chosen, `ITicketStore`: T1 to T3, each of which has to be worked around.*
+- **Q2. Cookies from before the deploy?** Refused (D9). *Not chosen: taking them over, which gives a copy a session too; accepting them for 14 days.*
+- **Q3. Which changes end other sessions at once?** D10. *Not chosen: ending all sessions at an unlinked login. The owner: unlinking by itself makes no vulnerability.*
+- **Q4. What does unlinking end?** Only the sessions started with that login, with agents and tokens disconnected as today (D12, D13).
+- **Q5. Bearer tokens?** Off by default, and off in all our apps (D18, D19).
+- **Q6. May any session add a login or a passkey?** Only with a sign-in of at most 15 minutes ago, or proof by password or passkey, and in this pull request (D14, D16).
 
-**Q3. Should a new password, a reset and a ban end the user's other sessions at once?** Recommended: **yes.** It is a few lines with D3, and today it takes up to 30 minutes. The issue has it under "possible afterwards", so it is the owner's choice.
+## 6. Design
 
-## 6. Design (of D1)
+- `Identity/SignInSession.cs`, `SignInSessionStore.cs`: create, is it valid, extend, end one, end all of a user, end those started with one login. Each opens its own `ISparkStore` session, so an endpoint's request budget isn't touched. Reads are by id or by
+  the prefix of a user, never through an index.
+- `Identity/SparkCookieAuthenticationHandler.cs`, set as the application scheme's handler type:
 
-- `Identity/SignInSession.cs`, `SignInSessionStore.cs`: create, is it valid, extend, end one, end all of a user except one. Each opens its own `ISparkStore` session, so an endpoint's request budget isn't touched. Reads are by id, never through an index.
-- A `PostConfigure` on the application cookie, which chains what is there, as the provider's does:
-
-| Event | Does |
+| Override | Does |
 |---|---|
-| `OnSigningIn` | ends the session it replaces, makes a new one, puts its id in the properties |
-| `OnValidatePrincipal` | reads the id, sets the feature, rejects an ended session; then the stamp check that was there |
-| `OnCheckSlidingExpiration` | moves the end date when the cookie is renewed (D7) |
-| `OnSigningOut` | ends the session in the feature (T4) |
+| `HandleSignInAsync` | ends the session it replaces, makes a new one, puts its id in the ticket's properties |
+| `HandleAuthenticateAsync` | the framework's part (the stamp check included), then: is there a session id, and is its record valid? Otherwise it fails |
+| `FinishResponseAsync` | renews nothing for an ended session; moves the end date when it does renew (D7) |
+| `HandleSignOutAsync` | ends the session, then the framework's part. It reads the id from the request's cookie itself, so it never waits for an authentication that is under way (T4) |
 
-- A rejected cookie is also deleted from the browser, so it isn't sent again.
+- A refused cookie is also deleted from the browser, so it isn't sent again.
+- Two factors stay Microsoft's endpoint. A filter of Spark's asks for the proof (D14), leaves the key out of an answer without it, and signs the device in again afterwards (D11).
+- `POST /spark/auth/reauthenticate`, with an antiforgery token, for the proof by password or passkey (D16).
 - `/spark/live`: `LiveSocket` gives the session id to `LiveConnection`; `LiveHub` keeps the connections per session.
-- **Databases:** SqlDemo and Readings (PostgreSQL) get a migration, through `--spark-synchronize-model`. The apps on RavenDB need nothing. An app of somebody else on a relational store needs the migration before it starts: that goes in the release notes.
+- **Databases:** SqlDemo and Readings (PostgreSQL) get a migration, through `--spark-synchronize-model`. The apps on RavenDB need nothing.
+- **Release notes:** everybody signs in once more; bearer tokens are off unless turned on; an app on a relational store needs the migration before it starts.
 
 ## 7. Spikes
 
-Each is small, has its answer written here, and leaves no code behind unless it says so. S1 to S3 decide whether D1 holds.
+Each is small, has its answer written here, and leaves no code behind unless it says so. S1 to S3 decide whether D1 and D6 hold.
 
 | | Question | How | Good enough |
 |---|---|---|---|
-| **S1** | Does C do it, and are T1 to T4 real? | a test host with Spark's sign-in and each of A and C in its plainest form. Copy the cookie, then: sign out; restart; new password; sign in as another user; fail the stamp check | C: the copy is anonymous in each case, no request hangs, and a second session stays. For A: T1 seen or refuted |
-| **S2** | What does the read cost? | the time of a signed-in request with and without it, on RavenDB and PostgreSQL: one after the other, and 50 at once (a screen of tiles) | at most 2 ms more at the median and 5 ms at p95. Otherwise the cache of D10 |
+| **S1** | Does the handler do it? | a test host with Spark's sign-in and the handler in its plainest form. Copy the cookie, then: sign out; restart; new password; sign in as another user; fail the stamp check. Also an app that replaces `Events`, sets `EventsType`, or sets another handler | the copy is anonymous in each case, no request hangs, a second session stays; the events change nothing, and the other handler stops the start |
+| **S2** | What does the read cost? | the time of a signed-in request with and without it, on RavenDB and PostgreSQL: one after the other, and 50 at once (a screen of tiles) | at most 2 ms more at the median and 5 ms at p95. Otherwise the cache of D20 |
 | **S3** | What happens when requests cross each other? | the cookie past half its life; a slow request under way during a sign-out, a sign-in and a `SetPassword`; also two tabs that refresh at once | the ended session stays ended, and nobody is signed out by a late `Set-Cookie` that carries the old session |
-| **S4** | What does an open page do when its session ends? | in the running app, a changed drawing in Mercator and a song in Mintbeats; end the session from outside | the page goes to sign-in and comes back, and it is known whether unsaved work survives. If it doesn't: to the owner, before Q2 is final |
+| **S4** | What does an open page do when its session ends? | in the running app, a changed drawing in Mercator and a song in Mintbeats; end the session from outside | the page goes to sign-in and comes back with the work. If it doesn't, the page is mended before the deploy (D9) |
 | **S5** | Is §2.4 real? | the provider's test host, a sign-in with two factors, the clock 31 minutes on; then `/connect/authorize` and `/connect/logout` | seen or refuted: `acr`, and whether the refresh token is revoked |
 | **S6** | Does an open socket close? | two sessions of one user, each with a socket; sign one out | that one closes within a second, the other stays; through the re-check alone within a minute |
+| **S7** | Can a login be unlinked without a new stamp? | `RemoveLoginAsync` of `UserManager` always renews it, so: through the store, with `UpdateAsync` after it; on RavenDB and PostgreSQL | one write, the same stamp, the login gone, and the concurrency check still works |
 
 S1, S3, S5 and S6 need a clock that can be moved: `CookieAuthenticationOptions.TimeProvider`, as `ModerationSuspensionSpikeTests` sets it. No tests run on the owner's machine, so a spike is a small program of its own, or the running app.
 
@@ -166,33 +237,45 @@ S1, S3, S5 and S6 need a clock that can be moved: `CookieAuthenticationOptions.T
 
 One pull request. Code and tests are written together and run in CI.
 
-- [ ] **M0** Q1 to Q3; the spikes, with their answers in §7. S1, S2, S3 and S5 don't depend on each other
-- [ ] **M1** the record, its store and the cookie events (D1 to D8, D12, D16); signing out, deleting an account, and Q3
-- [ ] **M2** the migrations of SqlDemo and Readings
-- [ ] **M3** the live socket (D11)
-- [ ] **M4** the provider (D14)
-- [ ] **M5** `docs/guide-authorization.md` (what signing out ends, and what it doesn't: bearer tokens, other apps signed in through SparkId), `docs/guide-live-updates.md`, the release note; the wrong comment at `UnlinkExternalLogin.cs:79`; the browser check
+- [ ] **M0** the spikes, with their answers in §7. S1, S2, S3, S5 and S7 don't depend on each other
+- [ ] **M1** the record, its store, the handler and its guard (D1 to D9, D22, D25); signing out and deleting an account
+- [ ] **M2** what ends which sessions (D10 to D13)
+- [ ] **M3** bearer tokens off (D18, D19)
+- [ ] **M4** the proof: the server (D14 to D16), then the dialog in `ng-spark/auth` (D17) and its translations (en, fr, nl, with the goldens)
+- [ ] **M5** the migrations of SqlDemo and Readings
+- [ ] **M6** the live socket (D21) and the provider (D24)
+- [ ] **M7** `docs/guide-authorization.md` (what signing out ends, and what it doesn't), `docs/guide-authentication-schemes.md` (tokens), `docs/guide-live-updates.md`, the release notes; the wrong comment at `UnlinkExternalLogin.cs:79`; the browser check; a
+  security review of the whole change before it is queued
 
 ### Tests
 
-| What | Store-neutral |
-|---|---|
-| A copy of the cookie after signing out, after a restart, after deleting the account; another session stays | yes |
-| A copy after a new password and after another user signed in over it (T1) | yes |
-| A renewal that loses to a sign-out; a sign-out whose request is aborted (T2, T3) | yes |
-| A failed stamp check ends the session and doesn't hang (T4) | yes |
-| An expired record that wasn't cleaned up is refused (D4) | yes |
-| The socket of the ended session closes, the other stays | yes |
-| `sid`, `amr` and `acr` after the stamp check (§2.4) | where the provider's tests are |
+Each on every store, except where the provider's tests are.
+
+| What |
+|---|
+| A copy of the cookie after signing out, after a restart, after deleting the account; another session stays |
+| A copy after a new password and after another user signed in over it (T1) |
+| A renewal that loses to a sign-out; a sign-out whose request is aborted (T2, T3); a failed stamp check that doesn't hang (T4) |
+| Refused: no session id, an expired record that wasn't cleaned up, a store that fails (D4) |
+| An app that replaces the events or sets `EventsType` is still checked; another handler stops the start (D6) |
+| Each row of D10, for another device and for this one; a stamp changed by an app's own code (D11) |
+| Unlinking ends the sessions of that login only, keeps the stamp, and disconnects agents and tokens (D12, D13); the same for a passkey |
+| Each row of D15 at 14 and at 16 minutes, and with proof; a renewed cookie doesn't count as a sign-in; a wrong password counts for lockout; another user's passkey, one without verification of the person and a challenge used twice are refused (D16); the two-factor key isn't in an answer without proof |
+| No bearer token and no `/refresh` in any app; both with the option (D18, D19) |
+| The socket of the ended session closes, the other stays (D21) |
+| `sid`, `amr` and `acr` after the stamp check (D24) |
 
 ## 9. Not in this work
 
 - A page that lists where somebody is signed in and ends a session. D3 makes it possible.
 - HR, Fleet and QnA ending their own session when SparkId's ends: a receiver for back-channel logout.
-- Ending bearer tokens at sign-out (D15).
-- Telling other server processes at once (D10, D11): no production app has more than one.
+- Proof before an AI agent is allowed on the provider's consent page. It gives lasting access too, but it is a page of the provider with rules of its own (`max_age`, `prompt`). **Open to the owner.**
+- Telling other server processes at once (D20, D21): no production app has more than one.
+- A cookie that is stolen and used within 15 minutes of signing in can still add a login (D14). A mail to the user at each such change would show it; not asked for.
 
 ## 10. Log
 
+- **2027-01-02, the questions.** The owner answered Q1 to Q6. Three things came up while asking. An app could get round a check in the cookie's events, so it moved to a handler. Removing a passkey ends nothing today. And `/manage/2fa` hands the two-factor key
+  to any signed-in session.
 - **2027-01-02, research.** Three investigations: the ways to sign in, the storage, and who else depends on the cookie. Checked afterwards in the source of ASP.NET Core 11: T1, T2, T3, and that the stamp check rebuilds the principal. They turned the
   recommendation from the issue's `ITicketStore` to a record beside the cookie.
