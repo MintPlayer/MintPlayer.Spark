@@ -89,6 +89,8 @@ public sealed class SeoTesterWebAppFactory(ISparkTestDatabase database, IReadOnl
             foreach (var client in new[] { SeoTester.Verification.SiteVerification.HttpClientName, SeoTester.Crawler.SeoHttp.Crawler, SeoTester.Crawler.SeoHttp.Lookups, SeoTester.Crawler.SeoHttp.Browser, SeoTester.Crawler.SeoHttp.PageSpeed })
                 services.AddHttpClient(client).ConfigurePrimaryHttpMessageHandler(fakeWeb.CreateHandler);
             services.AddSingleton<SeoTester.Crawler.ITlsProber>(tls ?? new FakeTls());
+            // These users come from a header and never signed in, so there is no sign-in to be recent when they make a token.
+            services.AddScoped<MintPlayer.Spark.Abstractions.Authentication.ISparkReauthentication, JustSignedIn>();
             // Last: a fixture's own replacements (the remote fetcher's client, D54).
             configureServices?.Invoke(services);
         });
@@ -146,6 +148,13 @@ internal sealed class SeoPrincipalStartupFilter : IStartupFilter
         });
         next(app);
     };
+}
+
+/// <summary>The proof of who a user is (#919 D14), for users that a header makes up.</summary>
+internal sealed class JustSignedIn : MintPlayer.Spark.Abstractions.Authentication.ISparkReauthentication
+{
+    public Task<bool> IsRecentAsync() => Task.FromResult(true);
+    public Task<bool> IsWithinAsync(TimeSpan maxAge) => Task.FromResult(true);
 }
 
 /// <summary>Requests as a given user, with Spark's antiforgery pair minted for that identity.</summary>

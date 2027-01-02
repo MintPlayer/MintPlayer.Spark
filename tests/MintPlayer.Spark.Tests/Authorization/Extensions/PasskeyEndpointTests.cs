@@ -87,16 +87,16 @@ public class PasskeyEndpointTests : SparkTestDriver
     }
 
     /// <summary>
-    /// Only sign-in is HTTP. Listing, adding, renaming and removing a passkey are the generic passkeys
+    /// Only sign-in, and the proof before a lasting change (#919 D16), is HTTP. Listing, adding, renaming and removing a passkey are the generic passkeys
     /// page's query and actions (generic passkeys page PRD D8), so no management route may come back.
     /// </summary>
     [Fact]
-    public async Task Enabled_mounts_only_the_sign_in_routes()
+    public async Task Enabled_mounts_only_the_sign_in_and_the_proof_routes()
     {
         using var host = await StartAsync(SparkPasskeys.Enabled);
 
         MappedRoutes(host).Where(r => r.Contains("passkey", StringComparison.OrdinalIgnoreCase))
-            .Should().BeEquivalentTo(["/spark/auth/passkeys/request-options", "/spark/auth/passkeys/sign-in"]);
+            .Should().BeEquivalentTo(["/spark/auth/passkeys/request-options", "/spark/auth/passkeys/sign-in", "/spark/auth/manage/reauthenticate/passkey-options"]);
     }
 
     /// <summary>The capability is derived from the route table, so it cannot advertise a phantom.</summary>

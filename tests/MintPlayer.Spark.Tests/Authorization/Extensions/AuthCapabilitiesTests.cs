@@ -242,8 +242,8 @@ public class AuthCapabilitiesTests(SparkSharedDatabase database)
     /// all, so a stand-in no route is tagged with fails here.
     /// </summary>
     [Theory]
-    [InlineData(SparkLocalCredentials.Full, "Login,Refresh,TwoFactor,AuthenticatorUri,Info,UpdateInfo,SetPassword,Register,ResendConfirmationEmail,ForgotPassword,ResetPassword,ConfirmEmailLink,ConfirmEmail,Profile,UpdateProfile,PersonalData,DeleteAccount")]
-    [InlineData(SparkLocalCredentials.SignInOnly, "Login,Refresh,TwoFactor,AuthenticatorUri,Info,UpdateInfo,SetPassword,ForgotPassword,ResetPassword,ConfirmEmailLink,ConfirmEmail,Profile,UpdateProfile,PersonalData,DeleteAccount")]
+    [InlineData(SparkLocalCredentials.Full, "Login,TwoFactor,AuthenticatorUri,Info,UpdateInfo,SetPassword,Register,ResendConfirmationEmail,ForgotPassword,ResetPassword,ConfirmEmailLink,ConfirmEmail,Profile,UpdateProfile,PersonalData,DeleteAccount")]
+    [InlineData(SparkLocalCredentials.SignInOnly, "Login,TwoFactor,AuthenticatorUri,Info,UpdateInfo,SetPassword,ForgotPassword,ResetPassword,ConfirmEmailLink,ConfirmEmail,Profile,UpdateProfile,PersonalData,DeleteAccount")]
     [InlineData(SparkLocalCredentials.Disabled, "TwoFactor,AuthenticatorUri,Info,ConfirmEmailLink,ConfirmEmail,Profile,UpdateProfile,PersonalData,DeleteAccount")]
     public async Task Identity_endpoints_are_asked_by_type(SparkLocalCredentials mode, string expected)
     {

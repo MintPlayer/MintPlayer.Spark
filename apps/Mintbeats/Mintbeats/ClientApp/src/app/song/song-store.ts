@@ -1,7 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, DestroyRef, effect, inject, Injectable, Injector, runInInjectionContext, signal, untracked } from '@angular/core';
+import { Router } from '@angular/router';
 import type { NewId, Op, Song } from '@mintplayer/music-model';
 import { emptySong, partsOf, SONG_PART, tracksOf } from '@mintplayer/music-model';
+import { SPARK_AUTH_CONFIG } from '@mintplayer/ng-spark/auth/models';
 import type { CoEditSessionHost, PartsNews } from '@mintplayer/ng-spark/co-editing';
 import type { SongRole } from './song-content';
 import { SongDocument } from './song-document';
@@ -27,7 +29,7 @@ interface Command {
 /** A track that was not edited for this long is free for somebody else. */
 const IDLE_MS = 60_000;
 const REACH_MS = 10_000;
-/** What is unsaved when the page is left is tried this many times more, 5 s apart. */
+/** What is unsaved when the page is left is tried this many times more, 5 s apart, not counting the time at the sign-in page. */
 const LAST_TRIES = 12;
 
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
@@ -38,6 +40,8 @@ export const newId: NewId = () => Array.from(crypto.getRandomValues(new Uint8Arr
 @Injectable()
 export class SongStore {
   private readonly injector = inject(Injector);
+  private readonly router = inject(Router);
+  private readonly signInUrl = inject(SPARK_AUTH_CONFIG).loginUrl;
 
   readonly status = signal<SongStatus>('loading');
   readonly title = signal('');
@@ -143,7 +147,7 @@ export class SongStore {
     if (session === null) return;
     // To the same song anew: its edits can't be saved any more. Else the last ones are, after the page has gone.
     if (keep) session.stop();
-    else void finish(session);
+    else void finish(session, () => this.router.url.startsWith(this.signInUrl));
     if (!keep) this.document = null;
   }
 
@@ -377,9 +381,12 @@ export class SongStore {
   }
 }
 
-/** Saves what is left of a song whose page has gone, and lets it go. */
-async function finish(session: SongSession): Promise<void> {
-  for (let tries = 0; tries < LAST_TRIES; tries++) {
+/**
+ * Saves what is left of a song whose page has gone, and lets it go. When the sign-in ended, the page went to the sign-in page by itself:
+ * the last edits wait there as long as the user does (docs/sign_in_sessions_PRD.md D9, S4).
+ */
+async function finish(session: SongSession, signingIn: () => boolean): Promise<void> {
+  for (let tries = 0; tries < LAST_TRIES; tries += signingIn() ? 0 : 1) {
     if ((await session.whenSaved()) || session.save() === 'conflict' || session.accessLost()) break;
     await new Promise((resolve) => setTimeout(resolve, 5_000));
   }

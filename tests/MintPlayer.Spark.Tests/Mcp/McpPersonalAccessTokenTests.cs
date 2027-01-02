@@ -231,6 +231,8 @@ public class McpPersonalAccessTokenTests(McpSharedDatabase database)
 
         (await ListToolsAsync(client, McpBrowser.Token(first))).Status.Should().Be(HttpStatusCode.Unauthorized);
         (await ListToolsAsync(client, McpBrowser.Token(second))).Status.Should().Be(HttpStatusCode.Unauthorized);
+        // The change signed the user out too (#919 D11).
+        browser = await McpBrowser.SignInAsync(factory.CreateClient(), Name("stamp"));
         (await browser.AgentsAsync())["grants"]!.AsArray().Select(g => g!["status"]!.GetValue<string>())
             .Should().Equal(["revoked", "revoked"], "the page says why the tokens stopped working");
     }

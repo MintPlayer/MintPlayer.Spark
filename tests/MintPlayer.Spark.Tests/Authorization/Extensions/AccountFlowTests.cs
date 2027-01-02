@@ -231,8 +231,10 @@ public class AccountFlowTests : SparkTestDriver
         await host.WithScopeAsync(async services =>
         {
             var users = services.GetRequiredService<UserManager<SparkUser>>();
-            var stored = await users.FindByIdAsync(user.Id!);
-            (await users.SetUserNameAsync(stored!, "after-rename")).Succeeded.Should().BeTrue();
+            var stored = (await users.FindByIdAsync(user.Id!))!;
+            // As the profile page does. UserManager's own SetUserNameAsync renews the security stamp, which signs the user out.
+            stored.UserName = "after-rename";
+            (await users.UpdateAsync(stored)).Succeeded.Should().BeTrue();
             return true;
         });
 
@@ -556,7 +558,9 @@ public class AccountFlowTests : SparkTestDriver
         {
             var users = sp.GetRequiredService<UserManager<SparkUser>>();
             var user = (await users.FindByEmailAsync("nopass@example.com"))!;
-            (await users.RemovePasswordAsync(user)).Succeeded.Should().BeTrue();
+            // Not RemovePasswordAsync, which signs the user out.
+            user.PasswordHash = null;
+            (await users.UpdateAsync(user)).Succeeded.Should().BeTrue();
             return true;
         });
 

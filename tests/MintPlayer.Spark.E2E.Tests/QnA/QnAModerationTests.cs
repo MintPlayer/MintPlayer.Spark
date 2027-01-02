@@ -165,7 +165,7 @@ public class QnAModerationTests
         (await ask.Should().ThrowAsync<SparkClientException>()).Which.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         var (voted, _) = await user.Client.VoteAsync(QuestionTypeId, target.Id!, +1);
-        voted.Should().Be(400, "a suspended account cannot vote either");
+        voted.Should().Be(401, "a suspended account cannot vote either: the suspension ended its sign-in (#919 D10)");
 
         using var fresh = host.NewClient();
         var signIn = async () => await fresh.LoginAsync(user.Email, user.Password);
