@@ -451,6 +451,18 @@ describe('an implementation copied from another', () => {
     expect([await blockOf(second), open.document.blockRecords.get('R_Axial')]).toEqual([before[0], null]);
   });
 
+  it('names a wired pin that the footprint chosen for its part has no pad for, when it is chosen and in the electrical check', async () => {
+    const open = await copied();
+    const drawing = footprintToDrawing(partTemplate(readDxf(newDrawingBytes()).document, 'Footprint'), connectorFootprint({ family: 'p254', rows: 1, pins: 2, mount: 'pins' }), { source: 'mercator' });
+    const library = { block: 'R_Axial', pinPads: [['1', '1'], ['2', 'K']].map(([number, pad]) => ({ gate: 'G$1', pin: number, pads: [pad] })), body: null, payload: partBlockPayload(drawing, 'R_Axial', 'axial') };
+    const found = async () => (await pcbCheck(open.host)).filter(({ code }) => code === 'pinNoPad').map(({ severity, args }) => [severity, ...args]);
+    expect(await found()).toEqual([]);
+    const said = vi.spyOn(open.host, 'post');
+    await open.boards({ do: 'footprint', parts: await open.ids('R1'), footprint: 'R_Axial', library }, boardsOfIt(open, 1)[0]);
+    expect(said).toHaveBeenCalledWith({ type: 'said', message: 'pcbPinNoPad:R1:2:R_Axial' });
+    expect(await found()).toEqual([['error', 'R1', '2', 'R_Axial']]);
+  });
+
   it('keeps the texts of a part on the bottom readable from there, when it gets another footprint and when a layout is taken over onto it', async () => {
     const open = await copied();
     const drawing = footprintToDrawing(partTemplate(readDxf(newDrawingBytes()).document, 'Footprint'), connectorFootprint({ family: 'p254', rows: 1, pins: 2, mount: 'pins' }), { source: 'mercator' });

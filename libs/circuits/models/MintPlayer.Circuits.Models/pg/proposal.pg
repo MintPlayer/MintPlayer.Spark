@@ -544,11 +544,19 @@ fn timer(name: string, words: string, pins: List<PartPin>): Proposal? {
   return if fit == null { null } else { made("generic 555", fit!) }
 }
 
-// The pins as if their numbers were their names.
-fn byNumber(pins: List<PartPin>): List<PartPin> {
+// The pins as if their numbers were their names. They are fitted without their gates, as the numbers go on from one gate to the next: a relay's coil and its
+// contact can be two gates of one unit. Each node then has the gate of its own pin again, or the pin is not found on the sheet.
+fn fitNumbers(pins: List<PartPin>, roles: List<Role>, idle: string): PinFit? {
   let numbered = List<PartPin>()
   for leg in pins { numbered.add(PartPin("", leg.number, leg.number, leg.kind)) }
-  return numbered
+  let fit = fitPins(numbered, roles, idle)
+  if fit == null { return null }
+  for each in fit!.nodes {
+    for leg in pins {
+      if each.gate == "" && leg.number == each.number { each.gate = leg.gate }
+    }
+  }
+  return fit
 }
 fn nameless(pins: List<PartPin>): bool {
   for leg in pins {
@@ -575,16 +583,15 @@ fn optocoupler(name: string, words: string, pins: List<PartPin>): Proposal? {
   if named != null { return if named!.units.count() == 1 { made(model, named!) } else { null } }
   // Without names the numbers tell it: every maker has these cases alike, with the transistor's base on 6.
   if !nameless(pins) || (part == "" && !anyOf(words, "vce|transistor|phototransistor")) { return null }
-  let numbered = byNumber(pins)
   let small = connected(pins) == 4
   if small {
-    let four = fitPins(numbered, [Role("a", "1"), Role("k", "2"), Role("e", "3"), Role("c", "4")], "")
+    let four = fitNumbers(pins, [Role("a", "1"), Role("k", "2"), Role("e", "3"), Role("c", "4")], "")
     if four != null { return made(model, four!) }
     // The same four in a case for six.
-    let wide = fitPins(numbered, [Role("a", "1"), Role("k", "3"), Role("e", "4"), Role("c", "6")], "")
+    let wide = fitNumbers(pins, [Role("a", "1"), Role("k", "3"), Role("e", "4"), Role("c", "6")], "")
     if wide != null { return made(model, wide!) }
   }
-  let six = fitPins(numbered, [Role("a", "1"), Role("k", "2"), Role("e", "4"), Role("c", "5")], "6")
+  let six = fitNumbers(pins, [Role("a", "1"), Role("k", "2"), Role("e", "4"), Role("c", "5")], "6")
   return if six == null { null } else { made(model, six!) }
 }
 
@@ -592,9 +599,8 @@ fn optocoupler(name: string, words: string, pins: List<PartPin>): Proposal? {
 fn relay(name: string, words: string, pins: List<PartPin>): Proposal? {
   // It keeps its place without current, which the model does not.
   if anyOf(words, "latching|bistable|latch") { return null }
-  let numbered = byNumber(pins)
-  var fit = fitPins(numbered, [Role("a", "a1"), Role("b", "a2"), Role("com", "11"), Role("nc", "12").maybe(), Role("no", "14")], "")
-  if fit == null { fit = fitPins(numbered, [Role("a", "a1"), Role("b", "a2"), Role("com", "13"), Role("no", "14")], "") }
+  var fit = fitNumbers(pins, [Role("a", "a1"), Role("b", "a2"), Role("com", "11"), Role("nc", "12").maybe(), Role("no", "14")], "")
+  if fit == null { fit = fitNumbers(pins, [Role("a", "a1"), Role("b", "a2"), Role("com", "13"), Role("no", "14")], "") }
   if fit == null { return null }
   let volt = voltAfter(name.toLowerAscii(), 0)
   let p = made("generic relay", fit!)
@@ -836,7 +842,7 @@ fn propose(name: string, prefix: string, description: string, all: List<PartPin>
     if anyOf(words, "varistor|dual") { return unknown() }
     // A wiper that is called so comes first: EAGLE's pins have their names for numbers too. Where it has no name it is on 2.
     var fit = fitPins(pins, [Role("a", "a|1"), Role("w", "w|wiper"), Role("b", "b|3")], "")
-    if fit == null && nameless(pins) { fit = fitPins(byNumber(pins), [Role("a", "1"), Role("w", "2"), Role("b", "3")], "") }
+    if fit == null && nameless(pins) { fit = fitNumbers(pins, [Role("a", "1"), Role("w", "2"), Role("b", "3")], "") }
     return if fit == null { unknown() } else { made("generic potentiometer", fit!) }
   }
   if kind == "k" || kind == "rl" || kind == "rly" {

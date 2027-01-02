@@ -83,6 +83,8 @@ export interface SimulationInput {
   /** The nets with a ground symbol. */
   readonly grounds: readonly number[];
   readonly unwired: readonly number[];
+  /** The parts of whose model no pin is on the sheets. */
+  readonly lost: readonly number[];
   readonly supplies: readonly PinSupply[];
   readonly parts: readonly SimulatedPart[];
   readonly pins: readonly SimulatedPin[];
