@@ -13,8 +13,8 @@ internal static class SplitBench
         using var backend = new IlgpuBackend(preferCpu: true);
         var network = new SplitNet(shape, new Xoshiro256StarStar(1));
         var (loss, inputs) = network.Record();
-        using var trainer = new DeviceGraphTrainer(backend, loss, inputs, network.Parameters(), [], batch, new(HalfPrecision: half));
-        Console.WriteLine($"{shape}: {network.Parameters().Sum(p => p.Length):N0} weights, batch {batch}{(half ? ", half precision" : "")}: {trainer.IntermediateBytes / 1e6:F0} MB for intermediate results");
+        var memory = DeviceGraphTrainer.Measure(backend, loss, inputs, network.Parameters(), [], batch, new(ClipNorm: 1f, AverageDecay: 0.999f, HalfPrecision: half));
+        Console.WriteLine($"{shape}: {network.Parameters().Sum(p => p.Length):N0} weights, batch {batch}{(half ? ", half precision" : "")}: {memory}");
     }
 
     public static void Step(SplitNetShape shape, int batch, string? libraries, bool half)

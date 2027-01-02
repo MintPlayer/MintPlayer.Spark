@@ -35,7 +35,7 @@ public sealed record SplitNetShape(int Fine = 8, int Channels = 32, int Levels =
 /// </summary>
 public sealed class SplitNet
 {
-    private readonly List<SplitWeight> _weights = [];
+    private readonly List<SplitLayer> _layers = [];
     private readonly Func<Tensor, Tensor> _fine, _closer, _wider, _last;
     private readonly Func<Tensor, Tensor>[] _in, _down, _up, _join, _out;
     private readonly Func<Tensor, Tensor> _middle;
@@ -60,7 +60,7 @@ public sealed class SplitNet
         for (int i = 0; i < levels; i++)
         {
             _in[i] = Blocks($"in{i}", i, c, h, w);
-            _down[i] = Norm($"down{i}", new Conv2DLayer(new(c, h, w, 2 * c, 2, 2, 2, 2), rng), 2 * c, new(i, 4), new(i + 1));
+            _down[i] = Norm($"down{i}", new Conv2DLayer(new(c, h, w, 2 * c, 2, 2, 2, 2), rng), 2 * c, new(i), new(i + 1));
             (c, h, w) = (2 * c, h / 2, w / 2);
         }
         var before = Blocks("middle_a", levels, c, h, w);
@@ -68,7 +68,7 @@ public sealed class SplitNet
         _middle = x => after(before(x));
         for (int i = levels - 1; i >= 0; i--)
         {
-            _up[i] = Norm($"up{i}", new ConvTranspose2DLayer(new(c, h, w, c / 2, 2, 2, 2, 2), rng), c / 2, new(i + 1), new(i, 4));
+            _up[i] = Norm($"up{i}", new ConvTranspose2DLayer(new(c, h, w, c / 2, 2, 2, 2, 2), rng), c / 2, new(i + 1), new(i));
             (c, h, w) = (c / 2, 2 * h, 2 * w);
             _join[i] = Norm($"join{i}", new Conv1x1Layer(2 * c, c, h, w, rng), c, new(i, Twice: true), new(i));
             _out[i] = Blocks($"out{i}", i, c, h, w);
@@ -96,7 +96,7 @@ public sealed class SplitNet
 
     public SplitNetShape Shape { get; }
 
-    internal IReadOnlyList<SplitWeight> Weights => _weights;
+    internal IReadOnlyList<SplitLayer> Layers => _layers;
 
     /// <summary>Each part, as large as <paramref name="mix"/>.</summary>
     public Tensor[] Forward(Tensor picture, Tensor mix)
@@ -121,30 +121,32 @@ public sealed class SplitNet
     }
 
     public IEnumerable<(string Name, Tensor Tensor)> NamedParameters()
-        => _weights.Select(w => (w.Name, w.Tensor));
+        => _layers.SelectMany(l => l.Layer.Parameters().Zip([".weight", ".bias"], (tensor, what) => (l.Name + what, tensor)));
 
     public IEnumerable<Tensor> Parameters() => NamedParameters().Select(p => p.Tensor);
 
     /// <summary>
     /// The network and its loss, with a batch of one: how far each part is from the true one, as it is and squared. The first alone lets a part
     /// that is silent in most places, such as the bass, go to nothing; the second asks for what is loud, as decibels do. The inputs are the loudness, the mix, the
-    /// true parts, and the weight of each number.
+    /// true parts, and the weight of each number. Nothing is calculated: the results have sizes and no numbers.
     /// </summary>
     /// <param name="weigh">How much each part counts; empty for all alike.</param>
     public (Tensor Loss, Tensor[] Inputs) Record(IReadOnlyList<float>? weigh = null)
     {
         if (weigh is { Count: > 0 } && weigh.Count != SplitNetShape.Parts.Length) throw new ArgumentException($"There are {SplitNetShape.Parts.Length} parts, and not {weigh.Count}.", nameof(weigh));
         Tensor[] inputs = [Tensor.Zeros(1, SplitNetShape.Picture * Shape.Spots), .. Enumerable.Range(0, SplitNetShape.Parts.Length + 2).Select(_ => Tensor.Zeros(1, SplitNetShape.Mix * Shape.Spots))];
+        using var _ = GradMode.ShapesOnly();
         var parts = Forward(inputs[0], inputs[1]);
         return (Tensor.SumLosses([.. parts.SelectMany((part, p) => new[] { (part.L1Loss(inputs[2 + p], inputs[^1]), Counts(p)), (part.SquaredLoss(inputs[2 + p], inputs[^1]), Counts(p)) })]), inputs);
 
         float Counts(int part) => weigh is { Count: > 0 } ? weigh[part] : 1f;
     }
 
-    /// <summary>The network as it is used: loudness and mix in, and all parts behind each other out.</summary>
+    /// <summary>The network as it is used: loudness and mix in, and all parts behind each other out. Nothing is calculated.</summary>
     public (Tensor Output, Tensor[] Inputs) RecordUse()
     {
         Tensor[] inputs = [Tensor.Zeros(1, SplitNetShape.Picture * Shape.Spots), Tensor.Zeros(1, SplitNetShape.Mix * Shape.Spots)];
+        using var _ = GradMode.ShapesOnly();
         var parts = Forward(inputs[0], inputs[1]);
         var all = parts[0];
         for (int p = 1; p < parts.Length; p++) all = all.ConcatChannels(parts[p], p * SplitNetShape.Mix, SplitNetShape.Mix, Shape.Frames, Shape.Bins);
@@ -161,12 +163,12 @@ public sealed class SplitNet
     /// <summary>Looks around in time and tones, then along all tones of a moment, and adds what it found to what came in.</summary>
     private Func<Tensor, Tensor> Block(string name, int level, int channels, int height, int width, Xoshiro256StarStar rng)
     {
-        Side filters = new(level, 9), one = new(level);
-        var first = Norm($"{name}_first", new Conv2DLayer(new(channels, height, width, channels, 3, 3, PadH: 1, PadW: 1), rng), channels, filters, one);
-        var second = Norm($"{name}_second", new Conv2DLayer(new(channels, height, width, channels, 3, 3, PadH: 1, PadW: 1), rng), channels, filters, one);
+        Side here = new(level);
+        var first = Norm($"{name}_first", new Conv2DLayer(new(channels, height, width, channels, 3, 3, PadH: 1, PadW: 1), rng), channels, here, here);
+        var second = Norm($"{name}_second", new Conv2DLayer(new(channels, height, width, channels, 3, 3, PadH: 1, PadW: 1), rng), channels, here, here);
         int neck = Math.Max(1, width / Shape.Neck);
-        var narrow = Norm($"{name}_narrow", new WidthLinearLayer(channels, height, width, neck, rng), channels, Side.Fixed, Side.Fixed, one);
-        var wide = Norm($"{name}_wide", new WidthLinearLayer(channels, height, neck, width, rng), channels, Side.Fixed, Side.Fixed, one);
+        var narrow = Norm($"{name}_narrow", new WidthLinearLayer(channels, height, width, neck, rng), channels, Side.Fixed, Side.Fixed, here);
+        var wide = Norm($"{name}_wide", new WidthLinearLayer(channels, height, neck, width, rng), channels, Side.Fixed, Side.Fixed, here);
         return x =>
         {
             var y = x.Add(second(first(x)));
@@ -174,11 +176,9 @@ public sealed class SplitNet
         };
     }
 
-    private T Layer<T>(string name, T layer, Side? from, Side to) where T : IModule
+    private T Layer<T>(string name, T layer, Side from, Side to) where T : IModule
     {
-        var numbers = layer.Parameters().ToArray();
-        _weights.Add(new(name + ".weight", numbers[0], from, to, layer is ConvTranspose2DLayer));
-        _weights.Add(new(name + ".bias", numbers[1], null, to with { Each = 1 }, false));
+        _layers.Add(new(name, layer, from, to));
         return layer;
     }
 
@@ -186,8 +186,8 @@ public sealed class SplitNet
     private Func<Tensor, Tensor> Norm(string name, IModule layer, int channels, Side from, Side to, Side? channelsOf = null)
     {
         Layer(name, layer, from, to);
-        var normed = (channelsOf ?? to) with { Each = 1 };
-        var norm = Layer(name + "_norm", new GroupNorm(Math.Min(normed.Level < 0 ? SplitNetShape.FineGroups : Shape.Groups, channels), channels), null, normed);
+        var normed = channelsOf ?? to;
+        var norm = Layer(name + "_norm", new GroupNorm(Math.Min(normed.Level < 0 ? SplitNetShape.FineGroups : Shape.Groups, channels), channels), normed, normed);
         return x => norm.Forward(layer.Forward(x)).Relu();
     }
 }

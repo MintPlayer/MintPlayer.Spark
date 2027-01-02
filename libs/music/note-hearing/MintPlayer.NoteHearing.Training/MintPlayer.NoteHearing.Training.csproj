@@ -13,8 +13,8 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<PackageReference Include="MintPlayer.AI.ReinforcementLearning.Core" Version="10.2.0" />
-		<PackageReference Include="MintPlayer.AI.ReinforcementLearning.Ilgpu" Version="10.2.0" />
+		<PackageReference Include="MintPlayer.AI.ReinforcementLearning.Core" Version="10.4.0" />
+		<PackageReference Include="MintPlayer.AI.ReinforcementLearning.Ilgpu" Version="10.4.0" />
 	</ItemGroup>
 
 	<ItemGroup>
